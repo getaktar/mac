@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Copy Text from Screen: select an area (the panel's More menu, or a
+  shortcut) and its text is copied, read on this Mac with Vision. The
+  notification says how many lines, never the text (docs/text-from-screen.md).
+- Before Upload script per destination: runs on a copy of each file before
+  it's uploaded, can change it, rename it (first line it prints) or stop the
+  upload (any exit but 0, with its last error line as the reason)
+  (docs/destination-automation.md, "Before upload").
+- Other S3-Compatible has a Service list: Wasabi, Hetzner, Tigris, Storj,
+  IDrive e2, Scaleway, OVHcloud, Akamai (Linode), Vultr, Yandex, Filebase,
+  Synology C2 and Bunny Storage fill in their endpoint, region, addressing
+  and public URL, with notes where public buckets or lifecycle rules aren't
+  available (docs/s3-providers.md). Lists show the service's name.
+- Image Processing can convert photos to JPEG (HEIC photos become JPEGs
+  every app opens; transparency goes onto white) or PNG.
 - Read QR Code: select an area of the screen (the panel's More menu, or a
   shortcut in Settings > Shortcuts) and Aktar shows what its QR codes say,
   read on this Mac with Vision. A web link offers Open Link and Copy;

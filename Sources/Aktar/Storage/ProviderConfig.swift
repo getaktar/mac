@@ -120,6 +120,12 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     /// Which link is copied after an upload here; nil is `.best` (the
     /// short link, else the page's, else the file's). docs/copied-link.md.
     var copiedLink: CopiedLink?
+    /// A script in Aktar's Application Scripts folder run on a copy of each
+    /// file before it's uploaded here; nil is none. See `BeforeUploadHook`.
+    var beforeUploadScript: String?
+    /// The S3-compatible service an Other S3-Compatible destination was set
+    /// up for (`S3Providers`), for its name in lists; nil is none.
+    var s3Provider: String?
     /// The page origin whose CORS rule file requests set up in this
     /// bucket; set again when it changes or a request fails. Not
     /// transferred.
@@ -174,6 +180,8 @@ extension DestinationConfig {
         sharePage = container.lenient(Bool.self, .sharePage)
         encryption = container.lenient(ShareEncryption.Mode.self, .encryption)
         copiedLink = container.lenient(CopiedLink.self, .copiedLink)
+        beforeUploadScript = container.lenient(String.self, .beforeUploadScript)
+        s3Provider = container.lenient(String.self, .s3Provider)
         requestCorsOrigin = container.lenient(String.self, .requestCorsOrigin)
         sshHostKey = container.lenient(String.self, .sshHostKey)
     }

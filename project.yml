@@ -71,6 +71,8 @@ targets:
       # so there's one copy; see ShortLinkProviders.
       - path: docs/short-link-providers.json
         buildPhase: resources
+      - path: docs/s3-providers.json
+        buildPhase: resources
       # The share page, bundled straight from the docs: the same file ships
       # in every app, byte for byte; see SharePages.
       - path: docs/share-page/template.html
@@ -223,7 +225,10 @@ targets:
       - path: Sources/Aktar/Upload/ImageProcessing.swift
       - path: Sources/Aktar/Upload/UploadExpiry.swift
       - path: Sources/Aktar/Upload/CopiedLink.swift
+      - path: Sources/Aktar/Upload/BeforeUploadOutput.swift
+      - path: Sources/Aktar/Storage/S3Providers.swift
       - path: Sources/Aktar/Capture/QRPayloads.swift
+      - path: Sources/Aktar/Capture/TextRecognition.swift
       - path: Sources/Aktar/Upload/ImagePixelLimit.swift
       - path: Sources/Aktar/Upload/DuplicateReuse.swift
       - path: Sources/Aktar/Upload/PublicURLResolver.swift
@@ -258,6 +263,8 @@ targets:
       - path: Sources/Aktar/SharePages
       - path: Sources/Aktar/Transfer/ShareXConfigImport.swift
       - path: docs/short-link-providers.json
+        buildPhase: resources
+      - path: docs/s3-providers.json
         buildPhase: resources
       - path: docs/share-page/template.html
         buildPhase: resources

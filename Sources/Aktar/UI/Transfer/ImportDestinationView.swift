@@ -424,7 +424,7 @@ struct ImportDestinationView: View {
                         systemImage: "checkmark.circle.fill"
                     )
                     .foregroundStyle(.green)
-                    Text(verbatim: "\(config.preset.displayName) · \(config.storageLocation)")
+                    Text(verbatim: "\(config.providerDisplayName) · \(config.storageLocation)")
                         .foregroundStyle(.secondary)
                 }
 

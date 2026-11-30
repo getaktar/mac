@@ -12,6 +12,11 @@ struct DestinationFormView: View {
     @State private var name: String
     @State private var accountID: String
     @State private var endpoint: String
+    /// The S3-compatible service picked under Other S3-Compatible.
+    @State private var s3Provider: String?
+    /// The public URL the picked service last filled in: while the field
+    /// still holds it, a new bucket or region fills it in again.
+    @State private var autoPublicURL: String?
     @State private var region: String
     @State private var accessKeyId: String = ""
     @State private var secretAccessKey: String = ""
@@ -38,6 +43,7 @@ struct DestinationFormView: View {
     private let hasSavedCloudflareToken: Bool
     @State private var purgeCheck: PurgeCheck?
     @State private var hooks: [WatchHook]
+    @State private var beforeUploadScript: String?
     @State private var sharePage: Bool
     @State private var encryption: ShareEncryption.Mode?
     @State private var shortLinks: ShortLinkFormState
@@ -112,6 +118,7 @@ struct DestinationFormView: View {
         _name = State(initialValue: existing?.name ?? "")
         _accountID = State(initialValue: existing?.accountID ?? "")
         _endpoint = State(initialValue: existing?.endpoint ?? "")
+        _s3Provider = State(initialValue: existing?.preset == .customS3 ? existing?.s3Provider : nil)
         _region = State(initialValue: existing?.region ?? ProviderPreset.cloudflareR2.defaultRegion)
         _bucket = State(initialValue: existing?.bucket ?? "")
         _publicBaseURL = State(initialValue: existing?.publicBaseURL ?? "")
@@ -130,6 +137,7 @@ struct DestinationFormView: View {
         _shortCache = State(initialValue: existing?.shortCache ?? false)
         _cloudflareZoneId = State(initialValue: existing?.cloudflareZoneId ?? "")
         _hooks = State(initialValue: existing?.hooks ?? [])
+        _beforeUploadScript = State(initialValue: existing?.beforeUploadScript)
         _sharePage = State(initialValue: existing?.sharePage ?? false)
         _encryption = State(initialValue: existing?.encryption)
         _shortLinks = State(initialValue: ShortLinkFormState(existing?.shortLinks))
@@ -182,6 +190,7 @@ struct DestinationFormView: View {
                 Section {
                     if preset.kind == .s3 {
                         TextField("Bucket", text: $bucket, prompt: Text("screenshots"))
+                            .onChange(of: bucket) { if let provider = pickedProvider { fillPublicURL(provider) } }
                     }
                     TextField("Public Base URL", text: $publicBaseURL, prompt: Text("img.example.com"))
                 } header: {
@@ -259,6 +268,8 @@ struct DestinationFormView: View {
                     existing.flatMap { try? KeychainService.load(for: $0.id).shortLinkToken }
                 }
 
+                beforeUploadSection
+
                 afterUploadSection
 
                 if let hostKeyChange {
@@ -305,9 +316,25 @@ struct DestinationFormView: View {
                         endpoint = DestinationConfig.deriveR2Endpoint(accountID: newValue)
                     }
             } else {
+                if preset == .customS3, !S3Providers.all.isEmpty {
+                    Picker("Service", selection: Binding(get: { s3Provider }, set: { pickProvider($0) })) {
+                        Text("Other").tag(String?.none)
+                        Divider()
+                        ForEach(S3Providers.all) { provider in
+                            Text(verbatim: provider.name).tag(String?.some(provider.id))
+                        }
+                    }
+                }
                 TextField("Endpoint", text: $endpoint, prompt: Text("s3.example.com"))
             }
-            TextField("Region", text: $region)
+            if let provider = pickedProvider, !provider.regions.isEmpty {
+                Picker("Region", selection: Binding(get: { region }, set: { pickRegion($0, of: provider) })) {
+                    ForEach(provider.regions, id: \.self) { Text(verbatim: $0).tag($0) }
+                    if !provider.regions.contains(region) { Text(verbatim: region).tag(region) }
+                }
+            } else {
+                TextField("Region", text: $region)
+            }
         } header: {
             Text("Connection")
         } footer: {
@@ -315,6 +342,22 @@ struct DestinationFormView: View {
                 Text(endpoint.isEmpty ? String(localized: "Endpoint is derived from the Account ID.") : endpoint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else if let provider = pickedProvider {
+                VStack(alignment: .leading, spacing: 4) {
+                    if provider.publicBuckets == "no" {
+                        Text("\(provider.name) has no public buckets: set Link to a temporary link, or put a CDN in front and use its address as the Public Base URL.")
+                    } else if provider.publicBuckets == "limited" {
+                        Text("\(provider.name) lets only some accounts make buckets public; a temporary link works for every account.")
+                    }
+                    if !provider.lifecycle {
+                        Text("\(provider.name) doesn\u{2019}t take lifecycle rules, so Delete after isn\u{2019}t available here.")
+                    }
+                    if let docs = URL(string: provider.docs) {
+                        Link(String(localized: "\(provider.name) documentation"), destination: docs)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
 
@@ -723,6 +766,29 @@ struct DestinationFormView: View {
         }
     }
 
+    private var beforeUploadSection: some View {
+        Section {
+            Picker("Script", selection: $beforeUploadScript) {
+                Text("None").tag(String?.none)
+                let scripts = WatchHookRunner.availableScripts()
+                ForEach(scripts, id: \.self) { name in
+                    Text(verbatim: name).tag(String?.some(name))
+                }
+                // A saved script that's no longer in the folder still shows.
+                if let beforeUploadScript, !scripts.contains(beforeUploadScript) {
+                    Text(verbatim: beforeUploadScript).tag(String?.some(beforeUploadScript))
+                }
+            }
+            Button("Open Scripts Folder") { WatchHookRunner.openScriptsFolder() }
+        } header: {
+            Text("Before Upload")
+        } footer: {
+            Text("Runs on a copy of each file before it\u{2019}s uploaded here (not a watched folder\u{2019}s files or a replace), with the copy\u{2019}s path, the file name and the destination as its arguments. Exit 0 to upload the copy as the script left it; print a new name on the first line to rename it. Any other exit code stops the upload, with the last line of standard error as the reason. It gets 30 seconds.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var afterUploadSection: some View {
         Section {
             HookListEditor(hooks: $hooks) { hook in
@@ -1094,6 +1160,8 @@ struct DestinationFormView: View {
             sharePage: sharePage ? true : nil,
             encryption: encryption,
             copiedLink: copiedLink == .best ? nil : copiedLink,
+            beforeUploadScript: beforeUploadScript,
+            s3Provider: pickedProvider?.id,
             // The CORS rule was set up for this bucket and these links.
             requestCorsOrigin: existing.flatMap { old in
                 isS3 && Connection(old) == Connection(endpoint: endpoint, bucket: bucket, region: region)
@@ -1172,10 +1240,40 @@ struct DestinationFormView: View {
         return prefix == ThumbnailKeys.defaultPrefix ? nil : prefix
     }
 
+    private var pickedProvider: S3ProviderPreset? {
+        preset == .customS3 ? S3Providers.find(s3Provider) : nil
+    }
+
+    /// Fills in what the service decides; Other leaves the fields as they are.
+    private func pickProvider(_ id: String?) {
+        s3Provider = id
+        guard let provider = S3Providers.find(id) else { return }
+        region = provider.defaultRegion
+        endpoint = provider.endpoint(region: region)
+        fillPublicURL(provider)
+    }
+
+    private func pickRegion(_ newRegion: String, of provider: S3ProviderPreset) {
+        region = newRegion
+        endpoint = provider.endpoint(region: newRegion)
+        fillPublicURL(provider)
+    }
+
+    /// Only while the field is empty or still holds what was filled in.
+    private func fillPublicURL(_ provider: S3ProviderPreset) {
+        guard publicBaseURL.isEmpty || publicBaseURL == autoPublicURL,
+              let url = provider.publicURL(bucket: bucket, region: region) else { return }
+        publicBaseURL = url
+        autoPublicURL = url
+    }
+
     /// The preset decides, except that a saved destination (an imported
     /// one can differ from its preset) keeps its own setting while its
-    /// provider isn't changed here.
+    /// provider isn't changed here, and a picked service decides for itself.
     private var forcePathStyle: Bool {
+        if let provider = pickedProvider, existing?.s3Provider != provider.id {
+            return provider.pathStyle
+        }
         if let existing, existing.preset == preset {
             return existing.forcePathStyle
         }

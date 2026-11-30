@@ -109,6 +109,32 @@ Two independent per-destination settings:
 - Watched folders that replace their upload so the link stays use the same
   two settings.
 
+## 3b. Before upload (per destination)
+
+`destination.beforeUploadScript` (Mac: a script name in Aktar's Application
+Scripts folder; Windows/Linux: the script's full path). Runs on a **copy** of
+each file before anything else happens to it (after a folder is zipped,
+before image processing, metadata removal, the key and the instant link), so
+the script can change the file, rename it or stop the upload. Not for a
+watched folder's files, a replace or a collected file request. Mobile has no
+scripts and ignores it.
+
+- Arguments: the copy's path, the file name, the destination's name. Standard
+  input: `{"event":"beforeUpload","file":{"path","name","size"},"destination":{"id","name"}}`.
+  Windows/Linux also set `AKTAR_FILE`, `AKTAR_FILENAME`, `AKTAR_DESTINATION`;
+  `.ps1` runs through PowerShell, `.sh` through sh.
+- Exit 0: the copy is uploaded as the script left it. The first non-empty
+  line on standard output, when it's a plain file name (no path, not hidden,
+  at most 255 characters), is the new name; without an extension it keeps
+  the original one.
+- Any other exit, the copy gone, or no answer in 30 seconds: the upload stops
+  (not retried), with "“script” stopped the upload: <last line of stderr>".
+- The copy's folder is removed when the upload is done with it; the original
+  file is never touched.
+- Code: Mac `Upload/BeforeUploadHook.swift`, `Upload/BeforeUploadOutput.swift`
+  (tested); Windows/Linux `src-tauri/src/before_upload.rs` (tested, including a
+  real script on Unix).
+
 ## 4. Hooks after upload (per destination)
 
 `destination.hooks`: the same list as a watched folder's Automation

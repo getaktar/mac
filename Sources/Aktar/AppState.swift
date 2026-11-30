@@ -44,6 +44,9 @@ final class AppState {
         KeyboardShortcuts.onKeyDown(for: .readQRCode) {
             Task { @MainActor in await QRCodeReader.readFromScreen() }
         }
+        KeyboardShortcuts.onKeyDown(for: .copyTextFromScreen) {
+            Task { @MainActor in await ScreenTextReader.copyTextFromScreen() }
+        }
         KeyboardShortcuts.onKeyDown(for: .undoLastUpload) { [weak self] in
             Task { @MainActor in
                 if self?.uploadManager.undoLatest() != true { NSSound.beep() }

@@ -8,6 +8,11 @@ struct ImageProcessing: Codable, Hashable {
         case original
         case webp
         case avif
+        /// Every app and site opens it: HEIC photos from an iPhone become
+        /// shareable. Transparency is flattened onto white.
+        case jpeg
+        /// Lossless; quality doesn't apply.
+        case png
 
         var id: String { rawValue }
     }
@@ -60,6 +65,8 @@ extension ImageProcessing.Format {
         case .original: return String(localized: "Keep Original")
         case .webp: return "WebP"
         case .avif: return "AVIF"
+        case .jpeg: return "JPEG"
+        case .png: return "PNG"
         }
     }
 }

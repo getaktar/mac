@@ -78,6 +78,13 @@ enum ImageProcessor {
         switch format {
         case .webp: targetType = webpType
         case .avif: targetType = avifType
+        case .jpeg, .png:
+            targetType = format == .jpeg ? UTType.jpeg.identifier : UTType.png.identifier
+            // Already that format: only a resize or a new quality changes it.
+            if targetType == type {
+                let recompress = settings.quality != nil && format == .jpeg
+                guard needsResize || recompress else { return nil }
+            }
         case .original:
             let recompress = settings.quality != nil && lossyTypes.contains(type)
             guard needsResize || recompress else { return nil }
@@ -97,6 +104,10 @@ enum ImageProcessor {
             guard let resized = resize(decoded, longestSide: maxLongEdge) else { return nil }
             image = resized
         }
+        if format == .jpeg, hasAlpha(image) {
+            guard let flat = onWhite(image) else { return nil }
+            image = flat
+        }
 
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AktarProcessing", isDirectory: true)
@@ -105,6 +116,8 @@ enum ImageProcessor {
         let newExtension: String = switch format {
         case .webp: "webp"
         case .avif: "avif"
+        case .jpeg: type == UTType.jpeg.identifier ? (filename as NSString).pathExtension : "jpg"
+        case .png: "png"
         case .original: (filename as NSString).pathExtension
         }
         let base = (filename as NSString).deletingPathExtension
@@ -142,6 +155,20 @@ enum ImageProcessor {
             }
         }
         return Output(url: output, filename: outputName)
+    }
+
+    /// `image` drawn on white, without an alpha channel (JPEG has none).
+    static func onWhite(_ image: CGImage) -> CGImage? {
+        let colorSpace = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: colorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(rect)
+        context.draw(image, in: rect)
+        return context.makeImage()
     }
 
     /// Deletes a copy made by `process`.

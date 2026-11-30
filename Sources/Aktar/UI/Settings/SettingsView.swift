@@ -248,6 +248,12 @@ private struct GeneralSettingsView: View {
                     )
                     SettingsCardDivider()
                     ShortcutRow(
+                        name: .copyTextFromScreen,
+                        title: "Copy text from screen",
+                        subtitle: "Select an area and its text is copied, read on this Mac. Nothing is uploaded."
+                    )
+                    SettingsCardDivider()
+                    ShortcutRow(
                         name: .readQRCode,
                         title: "Read QR code",
                         subtitle: "Select an area with a QR code in it. Aktar shows what it says, with Open Link for a web link and Copy. Nothing is uploaded."
@@ -607,7 +613,7 @@ private struct DestinationRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(destination.name)
-                Text(verbatim: "\(destination.preset.displayName) · \(destination.storageLocation)")
+                Text(verbatim: "\(destination.providerDisplayName) · \(destination.storageLocation)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

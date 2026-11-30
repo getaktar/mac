@@ -102,6 +102,47 @@ final class ImagePipelineTests: XCTestCase {
         try Self.assertDecodes(output.url, width: 80, height: 120)
     }
 
+    func testConvertsHEICToJPEGUpright() throws {
+        let photo = try writeImage("IMG_0001.HEIC", type: UTType.heic.identifier, width: 120, height: 80, withLocation: true)
+        let output = try XCTUnwrap(ImageProcessor.process(photo, filename: "IMG_0001.HEIC", settings: ImageProcessing(format: .jpeg, quality: 80), policy: .removeLocation))
+        defer { ImageProcessor.removeCopy(output.url) }
+        XCTAssertEqual(output.filename, "IMG_0001.jpg")
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(output.url as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetType(source) as String?, UTType.jpeg.identifier)
+        XCTAssertNil(try Self.properties(of: output.url)[kCGImagePropertyGPSDictionary])
+        try Self.assertDecodes(output.url, width: 80, height: 120)
+    }
+
+    func testJPEGFlattensTransparencyOntoWhite() throws {
+        let url = directory.appendingPathComponent("clear.png")
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 10, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.clear(CGRect(x: 0, y: 0, width: 10, height: 10))
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+        let output = try XCTUnwrap(ImageProcessor.process(url, filename: "clear.png", settings: ImageProcessing(format: .jpeg), policy: .keepAll))
+        defer { ImageProcessor.removeCopy(output.url) }
+        XCTAssertEqual(output.filename, "clear.jpg")
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(try XCTUnwrap(CGImageSourceCreateWithURL(output.url as CFURL, nil)), 0, nil))
+        let pixel = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        pixel.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let bytes = try XCTUnwrap(pixel.data).assumingMemoryBound(to: UInt8.self)
+        XCTAssertGreaterThan(bytes[0], 240, "white, not black")
+    }
+
+    func testSameFormatWithoutChangesIsLeftAlone() throws {
+        let photo = try writeJPEG("a.jpg", width: 40, height: 30, withLocation: false)
+        XCTAssertNil(try ImageProcessor.process(photo, filename: "a.jpg", settings: ImageProcessing(format: .jpeg), policy: .keepAll))
+        let png = try writeImage("b.png", type: UTType.png.identifier, width: 40, height: 30, withLocation: false)
+        let output = try XCTUnwrap(ImageProcessor.process(png, filename: "b.png", settings: ImageProcessing(format: .png, maxLongEdge: 20), policy: .keepAll))
+        defer { ImageProcessor.removeCopy(output.url) }
+        XCTAssertEqual(output.filename, "b.png")
+    }
+
     func testResizesTheLongestSide() throws {
         let photo = try writeJPEG("wide.jpg", width: 400, height: 200, withLocation: false, orientation: 1)
         let output = try XCTUnwrap(ImageProcessor.process(photo, filename: "wide.jpg", settings: ImageProcessing(maxLongEdge: 100), policy: .removeLocation))

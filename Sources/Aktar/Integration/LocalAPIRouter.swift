@@ -720,7 +720,7 @@ final class LocalAPIRouter {
             name: destination.name,
             kind: destination.kind.rawValue,
             provider: destination.preset.rawValue,
-            providerName: destination.preset.displayName,
+            providerName: destination.providerDisplayName,
             bucket: destination.bucket,
             publicBaseURL: destination.publicBaseURL,
             isDefault: destination.id == appState.destinationStore.defaultDestination?.id,

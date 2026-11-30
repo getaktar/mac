@@ -94,6 +94,10 @@ struct MenuBarView: View {
                 }
                 Button("Requests") { openAppWindow("library") }
                 Divider()
+                Button("Copy Text from Screen\u{2026}") {
+                    NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
+                    Task { await ScreenTextReader.copyTextFromScreen() }
+                }
                 Button("Read QR Code\u{2026}") {
                     NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
                     Task { await QRCodeReader.readFromScreen() }
@@ -274,7 +278,7 @@ struct MenuBarView: View {
     }
 
     private func destinationLabel(_ destination: DestinationConfig) -> String {
-        "\(destination.name) · \(destination.preset.displayName)"
+        "\(destination.name) · \(destination.providerDisplayName)"
     }
 
     // MARK: - Dropzone

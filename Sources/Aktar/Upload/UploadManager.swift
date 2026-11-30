@@ -615,6 +615,17 @@ final class UploadManager {
                 }
                 defer { if let zipped { FolderUpload.removeZip(zipped) } }
 
+                // The destination's Before Upload script works on a copy,
+                // first: it may change the file, rename it or stop here.
+                var hooked: URL?
+                if let script = destination.beforeUploadScript, job.input.watch == nil, job.input.replacing == nil, job.input.request == nil {
+                    let result = try await BeforeUploadHook.run(script: script, fileURL: fileURL, filename: filename, destination: destination)
+                    hooked = result.fileURL.deletingLastPathComponent()
+                    fileURL = result.fileURL
+                    filename = result.filename
+                }
+                defer { if let hooked { try? FileManager.default.removeItem(at: hooked) } }
+
                 // Photos are converted, recompressed or resized as the
                 // destination says (not inside a ZIP), on a copy that has
                 // the metadata policy applied already.

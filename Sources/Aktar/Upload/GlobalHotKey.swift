@@ -29,6 +29,10 @@ extension KeyboardShortcuts.Name {
     /// `QRCodeReader`. Unset by default.
     static let readQRCode = Self("readQRCode")
 
+    /// Copies the text in a selected area of the screen; see
+    /// `ScreenTextReader`. Unset by default.
+    static let copyTextFromScreen = Self("copyTextFromScreen")
+
     /// Takes back the latest upload while Undo is offered for it. Unset by
     /// default.
     static let undoLastUpload = Self("undoLastUpload")

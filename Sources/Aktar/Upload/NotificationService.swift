@@ -253,6 +253,16 @@ enum NotificationService {
         post(content)
     }
 
+    /// Copy Text from Screen: never the text itself, which may hold a
+    /// secret and would stay in Notification Center.
+    static func notifyTextCopied(_ text: String) {
+        let lines = text.split(whereSeparator: \.isNewline).count
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Text copied")
+        content.body = lines == 1 ? String(localized: "1 line from the screen is on the clipboard.") : String(localized: "\(lines) lines from the screen are on the clipboard.")
+        post(content)
+    }
+
     /// Rule 5: the file is gone, a short link to it may not be.
     static func notifyShortLinkCleanupFailed(filename: String) {
         let content = UNMutableNotificationContent()
