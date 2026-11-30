@@ -55,11 +55,18 @@ enum LifecycleXML {
 
     /// The durations whose rule isn't in place yet.
     static func missingDurations(_ rules: [Rule]) -> [Int] {
-        UploadExpiry.options.filter { days in
-            !rules.contains {
-                $0.id == UploadExpiry.ruleID(days: days) && $0.prefix == UploadExpiry.prefix(days: days)
-                    && $0.expirationDays == days && $0.status == "Enabled"
-            }
+        UploadExpiry.options.filter { !isInPlace(days: $0, rules) }
+    }
+
+    /// The durations whose rule is in place, shortest first.
+    static func durationsInPlace(_ rules: [Rule]) -> [Int] {
+        UploadExpiry.options.filter { isInPlace(days: $0, rules) }
+    }
+
+    private static func isInPlace(days: Int, _ rules: [Rule]) -> Bool {
+        rules.contains {
+            $0.id == UploadExpiry.ruleID(days: days) && $0.prefix == UploadExpiry.prefix(days: days)
+                && $0.expirationDays == days && $0.status == "Enabled"
         }
     }
 

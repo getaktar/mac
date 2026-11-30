@@ -22,6 +22,7 @@ struct DestinationFormView: View {
     @State private var outputMode: OutputMode?
     @State private var expiryDays: Int
     @State private var temporaryLink: TemporaryLinkDuration?
+    @State private var copiedLink: CopiedLink
     @State private var imageMetadata: ImageMetadataPolicy
     @State private var folderUpload: FolderUploadMode
     @State private var imageFormat: ImageProcessing.Format
@@ -59,9 +60,15 @@ struct DestinationFormView: View {
     /// Why the test couldn't reach the bucket at all.
     @State private var testError: String?
     @State private var isTesting = false
-    @State private var expiryRulesActive: Bool
-    /// Whether the saved destination had the rules when the form opened.
-    private let initialExpiryRulesActive: Bool
+    /// The durations whose rule the bucket has, as last checked here.
+    @State private var expiryDurations: [Int]
+    /// The saved destination's durations when the form opened.
+    private let initialExpiryDurations: [Int]
+    private var expiryRulesActive: Bool { !expiryDurations.isEmpty }
+    /// Durations an older version didn't set up on this bucket.
+    private var missingExpiryDurations: [Int] {
+        expiryRulesActive ? UploadExpiry.options.filter { !expiryDurations.contains($0) } : []
+    }
     @State private var expiryRulesError: String?
     /// The bucket refused the rules, as opposed to the keys not loading.
     @State private var expiryRulesRefused = false
@@ -111,6 +118,7 @@ struct DestinationFormView: View {
         _objectPathTemplate = State(initialValue: existing?.objectPathTemplate ?? DestinationConfig.defaultObjectPathTemplate)
         _outputMode = State(initialValue: existing?.outputMode)
         _temporaryLink = State(initialValue: existing?.temporaryLink)
+        _copiedLink = State(initialValue: existing?.copiedLink ?? .best)
         _imageMetadata = State(initialValue: existing?.imageMetadata ?? .default)
         _folderUpload = State(initialValue: existing?.folderUpload ?? .default)
         _imageFormat = State(initialValue: existing?.imageProcessing?.format ?? .original)
@@ -133,8 +141,8 @@ struct DestinationFormView: View {
         let id = existing?.id ?? UUID()
         _destinationID = State(initialValue: id)
         _cleanURLSuggestionDismissed = State(initialValue: UserDefaults.standard.bool(forKey: Self.cleanURLSuggestionKey(id)))
-        initialExpiryRulesActive = existing.map { ExpiryRuleStore.shared.isActive($0.id) } ?? false
-        _expiryRulesActive = State(initialValue: initialExpiryRulesActive)
+        initialExpiryDurations = existing.map { ExpiryRuleStore.shared.durations($0.id) } ?? []
+        _expiryDurations = State(initialValue: initialExpiryDurations)
         let savedSecret = existing?.kind == .sftp ? existing.flatMap { try? KeychainService.load(for: $0.id).secretAccessKey } : nil
         let savedKey = savedSecret.map(SSHPrivateKey.looksLikeKey) ?? false
         _sftpSignIn = State(initialValue: savedKey ? .privateKey : .password)
@@ -569,9 +577,20 @@ struct DestinationFormView: View {
                     }
                 }
             }
+            Picker("Link to copy", selection: $copiedLink) {
+                ForEach(CopiedLink.allCases) { choice in
+                    Text(choice.label).tag(choice)
+                }
+            }
+            if copiedLink != .best {
+                Text("No short link is made for uploads here. Hold Shift while uploading to copy another link once (Settings \u{203A} General).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if capabilities.expiryRules {
                 Picker("Delete after", selection: $expiryDays) {
-                    ForEach([0] + UploadExpiry.options, id: \.self) { days in
+                    ForEach(UploadExpiry.choices(offered: expiryRulesActive ? expiryDurations : UploadExpiry.options, selected: expiryDays), id: \.self) { days in
                         Text(UploadExpiry.label(days: days)).tag(days)
                     }
                 }
@@ -858,6 +877,12 @@ struct DestinationFormView: View {
             } message: {
                 Text("\u{201C}Delete after\u{201D} won't be offered for this destination. Files already under tmp/ are still deleted on schedule while the bucket keeps Aktar's rules; removing the rules keeps those files for good.")
             }
+            if !missingExpiryDurations.isEmpty, expiryRulesError == nil {
+                Text(String(localized: "Not set up on this bucket yet: \(UploadExpiry.listLabel(missingExpiryDurations)). Check Again adds them."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let expiryRulesError {
                 Text(expiryRulesError)
                     .font(.caption)
@@ -883,8 +908,8 @@ struct DestinationFormView: View {
     /// other names would leave "Delete after" off.
     static var refusedExplanation: String {
         [
-            String(localized: "\u{201C}Delete after\u{201D} stays off until the bucket has Aktar's lifecycle rules. This key can't add them: use a key with admin access to the bucket, or add these rules in your provider's dashboard and check again: tmp/1d/ after 1 day, tmp/7d/ after 7 days, tmp/14d/ after 14 days, tmp/30d/ after 30 days."),
-            String(localized: "Name the rules aktar-expire-1d, aktar-expire-7d, aktar-expire-14d, and aktar-expire-30d, or Aktar won't recognize them."),
+            String(localized: "\u{201C}Delete after\u{201D} offers only the durations whose lifecycle rule the bucket has. This key can't add them: use a key with admin access to the bucket, or add the rules in your provider's dashboard and check again. Each rule deletes everything under tmp/{N}d/ after N days, for N = \(UploadExpiry.options.map(String.init).joined(separator: ", ")).", comment: "N stays as is: it stands for the number of days in the folder name and in the rule name."),
+            String(localized: "Name each rule aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d and so on), or Aktar won't recognize it.", comment: "N stays as is."),
         ].joined(separator: " ")
     }
 
@@ -915,7 +940,7 @@ struct DestinationFormView: View {
         guard checkedExpiryRules || expiryRulesActive || expiryRulesError != nil else { return }
         checkedExpiryRules = false
         checkedConnection = nil
-        expiryRulesActive = false
+        expiryDurations = []
         expiryRulesError = nil
         expiryRulesRefused = false
     }
@@ -958,23 +983,26 @@ struct DestinationFormView: View {
                     throw StorageError.unsupported
                 }
                 try await provider.ensureExpiryRules()
-                expiryRulesActive = true
+                expiryDurations = UploadExpiry.options
                 expiryRulesError = nil
                 expiryRulesRefused = false
             } catch {
-                expiryRulesActive = false
+                // A key that can't write rules may still read them: the
+                // rules an older version set up keep working.
+                let provider = StorageBackends.s3(config: config, credentials: credentials, for: \.expiryRules)
+                expiryDurations = (try? await provider?.expiryDurationsInPlace()) ?? []
                 expiryRulesError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 expiryRulesRefused = true
             }
         } catch {
-            expiryRulesActive = false
+            expiryDurations = []
             expiryRulesError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             expiryRulesRefused = false
             return
         }
         checkedExpiryRules = true
         checkedConnection = Connection(config)
-        ExpiryRuleStore.shared.set(config.id, active: expiryRulesActive)
+        ExpiryRuleStore.shared.set(config.id, durations: expiryDurations)
     }
 
     private func turnOffExpiry(removingRules: Bool) {
@@ -992,7 +1020,7 @@ struct DestinationFormView: View {
                     return
                 }
             }
-            expiryRulesActive = false
+            expiryDurations = []
             expiryRulesError = nil
             expiryRulesRefused = false
             checkedExpiryRules = true
@@ -1065,6 +1093,7 @@ struct DestinationFormView: View {
             shortLinks: shortLinks.settings(),
             sharePage: sharePage ? true : nil,
             encryption: encryption,
+            copiedLink: copiedLink == .best ? nil : copiedLink,
             // The CORS rule was set up for this bucket and these links.
             requestCorsOrigin: existing.flatMap { old in
                 isS3 && Connection(old) == Connection(endpoint: endpoint, bucket: bucket, region: region)
@@ -1240,11 +1269,11 @@ struct DestinationFormView: View {
             // No lifecycle rules where the storage has none.
             ExpiryRuleStore.shared.set(config.id, active: false)
         } else if checkedExpiryRules, checkedConnection == Connection(config) {
-            ExpiryRuleStore.shared.set(config.id, active: expiryRulesActive)
+            ExpiryRuleStore.shared.set(config.id, durations: expiryDurations)
         } else if let existing, Connection(existing) == Connection(config), accessKeyId.isEmpty {
             // The saved bucket and key, back to what they were before any
             // check here that was about another bucket.
-            ExpiryRuleStore.shared.set(config.id, active: initialExpiryRulesActive)
+            ExpiryRuleStore.shared.set(config.id, durations: initialExpiryDurations)
         } else {
             // A different bucket or key hasn't been checked for the rules.
             ExpiryRuleStore.shared.set(config.id, active: false)

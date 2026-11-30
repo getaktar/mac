@@ -82,7 +82,7 @@ final class DestinationStore {
         } catch {
             return nil
         }
-        ExpiryRuleStore.shared.set(copy.id, active: ExpiryRuleStore.shared.isActive(destination.id))
+        ExpiryRuleStore.shared.set(copy.id, durations: ExpiryRuleStore.shared.durations(destination.id))
         add(copy)
         return copy
     }

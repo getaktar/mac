@@ -127,21 +127,33 @@ final class UploadPipelineTests: XCTestCase {
 
     func testExpiringKeysAndPrefixes() {
         // Shared with the Windows and mobile apps: these strings can't change.
-        XCTAssertEqual(UploadExpiry.options, [1, 7, 14, 30])
+        XCTAssertEqual(UploadExpiry.options, [1, 3, 7, 14, 30, 60, 90, 180, 365])
+        XCTAssertEqual(UploadExpiry.firstOptions, [1, 7, 14, 30])
         XCTAssertEqual(UploadExpiry.prefix(days: 7), "tmp/7d/")
         XCTAssertEqual(UploadExpiry.ruleID(days: 14), "aktar-expire-14d")
 
         XCTAssertEqual(UploadExpiry.key("2026/a.png", days: 1), "tmp/1d/2026/a.png")
         XCTAssertEqual(UploadExpiry.key("2026/a.png", days: nil), "2026/a.png")
         XCTAssertEqual(UploadExpiry.days(forKey: "tmp/30d/a.png"), 30)
+        XCTAssertEqual(UploadExpiry.days(forKey: "tmp/3d/a.png"), 3)
+        XCTAssertEqual(UploadExpiry.days(forKey: "tmp/365d/a.png"), 365)
+        XCTAssertEqual(UploadExpiry.days(forKey: "tmp/180d/a.png"), 180)
         XCTAssertNil(UploadExpiry.days(forKey: "tmp/2d/a.png"))
         XCTAssertNil(UploadExpiry.days(forKey: "a/tmp/7d/a.png"))
         XCTAssertNil(UploadExpiry.days(forKey: "tmp/7da.png"))
     }
 
     func testExpiryValidation() {
-        for days in [0, 1, 7, 14, 30] { XCTAssertTrue(UploadExpiry.isValid(days), "\(days)") }
-        for days in [-1, 2, 3, 31, 365] { XCTAssertFalse(UploadExpiry.isValid(days), "\(days)") }
+        for days in [0, 1, 3, 7, 14, 30, 60, 90, 180, 365] { XCTAssertTrue(UploadExpiry.isValid(days), "\(days)") }
+        for days in [-1, 2, 31, 364, 366] { XCTAssertFalse(UploadExpiry.isValid(days), "\(days)") }
+    }
+
+    func testExpiryChoices() {
+        XCTAssertEqual(UploadExpiry.choices(offered: [1, 7, 14, 30]), [0, 1, 7, 14, 30])
+        // A saved choice the bucket has no rule for stays visible.
+        XCTAssertEqual(UploadExpiry.choices(offered: [1, 7, 14, 30], selected: 90), [0, 1, 7, 14, 30, 90])
+        XCTAssertEqual(UploadExpiry.choices(offered: [], selected: 0), [0])
+        XCTAssertEqual(UploadExpiry.choices(offered: [365, 3], selected: 2), [0, 3, 365])
     }
 
     func testDeletionLabel() {

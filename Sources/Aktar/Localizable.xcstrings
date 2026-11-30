@@ -11904,106 +11904,6 @@
         }
       }
     },
-    "“Delete after” stays off until the bucket has Aktar's lifecycle rules. This key can't add them: use a key with admin access to the bucket, or add these rules in your provider's dashboard and check again: tmp/1d/ after 1 day, tmp/7d/ after 7 days, tmp/14d/ after 14 days, tmp/30d/ after 30 days." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„Löschen nach“ bleibt aus, bis der Bucket die Lifecycle-Regeln von Aktar hat. Dieser Schlüssel kann sie nicht anlegen: Verwende einen Schlüssel mit Admin-Zugriff auf den Bucket oder lege diese Regeln im Dashboard deines Anbieters an und prüfe erneut: tmp/1d/ nach 1 Tag, tmp/7d/ nach 7 Tagen, tmp/14d/ nach 14 Tagen, tmp/30d/ nach 30 Tagen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“Eliminar tras” sigue desactivado hasta que el bucket tenga las reglas de ciclo de vida de Aktar. Esta clave no puede añadirlas: usa una clave con acceso de administrador al bucket o añade estas reglas en el panel de tu proveedor y vuelve a comprobar: tmp/1d/ tras 1 día, tmp/7d/ tras 7 días, tmp/14d/ tras 14 días, tmp/30d/ tras 30 días."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "« Supprimer après » reste désactivé tant que le bucket n'a pas les règles de cycle de vie d'Aktar. Cette clé ne peut pas les ajouter : utilisez une clé avec un accès administrateur au bucket, ou ajoutez ces règles dans le tableau de bord de votre fournisseur puis vérifiez à nouveau : tmp/1d/ après 1 jour, tmp/7d/ après 7 jours, tmp/14d/ après 14 jours, tmp/30d/ après 30 jours."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“Hapus setelah” tetap nonaktif hingga bucket memiliki aturan siklus hidup Aktar. Kunci ini tidak dapat menambahkannya: gunakan kunci dengan akses admin ke bucket, atau tambahkan aturan berikut di dasbor penyedia Anda lalu periksa lagi: tmp/1d/ setelah 1 hari, tmp/7d/ setelah 7 hari, tmp/14d/ setelah 14 hari, tmp/30d/ setelah 30 hari."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“Elimina dopo” resta disattivato finché il bucket non ha le regole del ciclo di vita di Aktar. Questa chiave non può aggiungerle: usa una chiave con accesso di amministratore al bucket, oppure aggiungi queste regole nella dashboard del tuo provider e verifica di nuovo: tmp/1d/ dopo 1 giorno, tmp/7d/ dopo 7 giorni, tmp/14d/ dopo 14 giorni, tmp/30d/ dopo 30 giorni."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バケットに Aktar のライフサイクルルールが設定されるまで「削除まで」は使えません。このキーではルールを追加できません。バケットの管理者権限を持つキーを使うか、プロバイダのダッシュボードで次のルールを追加してから再確認してください: tmp/1d/ は1日後、tmp/7d/ は7日後、tmp/14d/ は14日後、tmp/30d/ は30日後。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "버킷에 Aktar의 수명 주기 규칙이 추가될 때까지 ‘보관 기간’은 꺼져 있습니다. 이 키로는 규칙을 추가할 수 없습니다. 버킷에 대한 관리자 권한이 있는 키를 사용하거나, 제공업체의 대시보드에서 다음 규칙을 추가한 후 다시 확인하십시오: tmp/1d/는 1일 후, tmp/7d/는 7일 후, tmp/14d/는 14일 후, tmp/30d/는 30일 후."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "‘Verwijder na’ blijft uit totdat de bucket de levenscyclusregels van Aktar heeft. Met deze sleutel kunnen ze niet worden toegevoegd: gebruik een sleutel met beheerderstoegang tot de bucket, of voeg deze regels toe in het dashboard van je provider en controleer opnieuw: tmp/1d/ na 1 dag, tmp/7d/ na 7 dagen, tmp/14d/ na 14 dagen, tmp/30d/ na 30 dagen."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opcja „Usuń po” pozostaje wyłączona, dopóki bucket nie ma reguł cyklu życia Aktara. Ten klucz nie może ich dodać: użyj klucza z uprawnieniami administratora do bucketu albo dodaj te reguły w panelu dostawcy i sprawdź ponownie: tmp/1d/ po 1 dniu, tmp/7d/ po 7 dniach, tmp/14d/ po 14 dniach, tmp/30d/ po 30 dniach."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“Excluir após” fica desativado até o bucket ter as regras de ciclo de vida do Aktar. Esta chave não pode adicioná-las: use uma chave com acesso de administrador ao bucket ou adicione estas regras no painel do seu provedor e verifique novamente: tmp/1d/ após 1 dia, tmp/7d/ após 7 dias, tmp/14d/ após 14 dias, tmp/30d/ após 30 dias."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«Удалить через» остается выключенным, пока в бакете нет правил жизненного цикла Aktar. Этот ключ не может их добавить: используйте ключ с правами администратора для бакета или добавьте эти правила в панели управления провайдера и проверьте снова: tmp/1d/ через 1 день, tmp/7d/ через 7 дней, tmp/14d/ через 14 дней, tmp/30d/ через 30 дней."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bucket'ta Aktar'ın yaşam döngüsü (lifecycle) kuralları olmadan “Silinme” kapalı kalır. Bu anahtar kuralları ekleyemiyor: bucket'a yönetici erişimi olan bir anahtar kullan ya da sağlayıcının panelinde şu kuralları ekleyip tekrar kontrol et: tmp/1d/ için 1 gün, tmp/7d/ için 7 gün, tmp/14d/ için 14 gün, tmp/30d/ için 30 gün."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«Видалити через» буде вимкнено, доки в бакеті не з’являться правила життєвого циклу Aktar. Цей ключ не може їх додати: використайте ключ з адміністраторським доступом до бакета або додайте ці правила в панелі керування провайдера й перевірте ще раз: tmp/1d/ через 1 день, tmp/7d/ через 7 днів, tmp/14d/ через 14 днів, tmp/30d/ через 30 днів."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“Xóa sau” sẽ tắt cho đến khi bucket có các quy tắc vòng đời của Aktar. Khóa này không thể thêm các quy tắc đó: hãy dùng khóa có quyền quản trị bucket, hoặc thêm các quy tắc sau trong bảng điều khiển của nhà cung cấp rồi kiểm tra lại: tmp/1d/ sau 1 ngày, tmp/7d/ sau 7 ngày, tmp/14d/ sau 14 ngày, tmp/30d/ sau 30 ngày."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在存储桶配置 Aktar 的生命周期规则之前，“删除时间”保持关闭。此密钥无法添加这些规则：请使用具有存储桶管理员权限的密钥，或在服务商控制台中添加以下规则后重新检查：tmp/1d/ 1 天后、tmp/7d/ 7 天后、tmp/14d/ 14 天后、tmp/30d/ 30 天后。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在儲存貯體具備 Aktar 的生命週期規則之前，「刪除時間」會保持關閉。此金鑰無法加入這些規則：請使用具有儲存貯體管理權限的金鑰，或在服務供應商的控制台中加入以下規則後再檢查一次：tmp/1d/ 1 天後、tmp/7d/ 7 天後、tmp/14d/ 14 天後、tmp/30d/ 30 天後。"
-          }
-        }
-      }
-    },
     "“Delete after” won't be offered for this destination. Files already under tmp/ are still deleted on schedule while the bucket keeps Aktar's rules; removing the rules keeps those files for good." : {
       "localizations" : {
         "de" : {
@@ -51122,106 +51022,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名稱"
-          }
-        }
-      }
-    },
-    "Name the rules aktar-expire-1d, aktar-expire-7d, aktar-expire-14d, and aktar-expire-30d, or Aktar won't recognize them." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Benenne die Regeln aktar-expire-1d, aktar-expire-7d, aktar-expire-14d und aktar-expire-30d, sonst erkennt Aktar sie nicht."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nombra las reglas aktar-expire-1d, aktar-expire-7d, aktar-expire-14d y aktar-expire-30d, o Aktar no las reconocerá."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nommez les règles aktar-expire-1d, aktar-expire-7d, aktar-expire-14d et aktar-expire-30d, sinon Aktar ne les reconnaîtra pas."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beri nama aturan aktar-expire-1d, aktar-expire-7d, aktar-expire-14d, dan aktar-expire-30d, atau Aktar tidak akan mengenalinya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiama le regole aktar-expire-1d, aktar-expire-7d, aktar-expire-14d e aktar-expire-30d, altrimenti Aktar non le riconoscerà."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ルール名は aktar-expire-1d、aktar-expire-7d、aktar-expire-14d、aktar-expire-30d にしてください。それ以外の名前では Aktar が認識しません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "규칙 이름을 aktar-expire-1d, aktar-expire-7d, aktar-expire-14d, aktar-expire-30d로 지정하십시오. 그렇지 않으면 Aktar가 인식하지 못합니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noem de regels aktar-expire-1d, aktar-expire-7d, aktar-expire-14d en aktar-expire-30d, anders herkent Aktar ze niet."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nazwij reguły aktar-expire-1d, aktar-expire-7d, aktar-expire-14d i aktar-expire-30d, w przeciwnym razie Aktar ich nie rozpozna."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nomeie as regras aktar-expire-1d, aktar-expire-7d, aktar-expire-14d e aktar-expire-30d, ou o Aktar não as reconhecerá."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Назовите правила aktar-expire-1d, aktar-expire-7d, aktar-expire-14d и aktar-expire-30d, иначе Aktar их не распознает."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kuralları aktar-expire-1d, aktar-expire-7d, aktar-expire-14d ve aktar-expire-30d olarak adlandırın; aksi halde Aktar onları tanımaz."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Назвіть правила aktar-expire-1d, aktar-expire-7d, aktar-expire-14d і aktar-expire-30d, інакше Aktar їх не розпізнає."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đặt tên các quy tắc là aktar-expire-1d, aktar-expire-7d, aktar-expire-14d và aktar-expire-30d, nếu không Aktar sẽ không nhận ra chúng."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请将规则命名为 aktar-expire-1d、aktar-expire-7d、aktar-expire-14d 和 aktar-expire-30d，否则 Aktar 无法识别。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "請將規則命名為 aktar-expire-1d、aktar-expire-7d、aktar-expire-14d 和 aktar-expire-30d，否則 Aktar 無法辨識。"
           }
         }
       }
@@ -102336,6 +102136,2609 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」將以此密碼加密。請另外分享密碼；只有連結無法打開檔案。"
+          }
+        }
+      }
+    },
+    "“Delete after” offers only the durations whose lifecycle rule the bucket has. This key can't add them: use a key with admin access to the bucket, or add the rules in your provider's dashboard and check again. Each rule deletes everything under tmp/{N}d/ after N days, for N = %@." : {
+      "comment" : "N stays as is: it stands for the number of days in the folder name and in the rule name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Löschen nach“ bietet nur die Zeiträume an, für die der Bucket eine Lebenszyklusregel hat. Dieser Schlüssel kann sie nicht hinzufügen: Verwende einen Schlüssel mit Admin-Zugriff auf den Bucket, oder füge die Regeln im Dashboard deines Anbieters hinzu und prüfe erneut. Jede Regel löscht alles unter tmp/{N}d/ nach N Tagen, für N = %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Eliminar tras” solo ofrece las duraciones cuya regla de ciclo de vida tiene el bucket. Esta clave no puede añadirlas: usa una clave con acceso de administrador al bucket, o añade las reglas en el panel de tu proveedor y vuelve a comprobarlo. Cada regla elimina todo lo que hay en tmp/{N}d/ tras N días, para N = %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Supprimer après » ne propose que les durées pour lesquelles le bucket a une règle de cycle de vie. Cette clé ne peut pas les ajouter : utilisez une clé avec un accès administrateur au bucket, ou ajoutez les règles dans le tableau de bord de votre fournisseur et vérifiez à nouveau. Chaque règle supprime tout ce qui se trouve sous tmp/{N}d/ après N jours, pour N = %@."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Hapus setelah” hanya menawarkan durasi yang aturan siklus hidupnya ada di bucket. Kunci ini tidak bisa menambahkannya: gunakan kunci dengan akses admin ke bucket, atau tambahkan aturan di dasbor penyedia Anda lalu periksa lagi. Setiap aturan menghapus semua yang ada di tmp/{N}d/ setelah N hari, untuk N = %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Elimina dopo” propone solo le durate per cui il bucket ha una regola del ciclo di vita. Questa chiave non può aggiungerle: usa una chiave con accesso da amministratore al bucket, oppure aggiungi le regole nella dashboard del tuo provider e verifica di nuovo. Ogni regola elimina tutto ciò che si trova in tmp/{N}d/ dopo N giorni, per N = %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「削除まで」には、バケットにライフサイクルルールがある期間だけが表示されます。このキーではルールを追加できません。バケットの管理者権限を持つキーを使うか、プロバイダのダッシュボードでルールを追加してから再確認してください。各ルールは tmp/{N}d/ 以下のすべてを N 日後に削除します (N = %@)。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘보관 기간’에는 버킷에 수명 주기 규칙이 있는 기간만 표시됩니다. 이 키로는 규칙을 추가할 수 없습니다. 버킷 관리자 권한이 있는 키를 사용하거나, 제공업체 대시보드에서 규칙을 추가한 뒤 다시 확인하세요. 각 규칙은 tmp/{N}d/ 아래의 모든 항목을 N일 후 삭제합니다(N = %@)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘Verwijder na’ biedt alleen de duren aan waarvoor de bucket een lifecycle-regel heeft. Deze sleutel kan ze niet toevoegen: gebruik een sleutel met beheerderstoegang tot de bucket, of voeg de regels toe in het dashboard van je provider en controleer opnieuw. Elke regel verwijdert alles onder tmp/{N}d/ na N dagen, voor N = %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Usuń po” oferuje tylko okresy, dla których bucket ma regułę cyklu życia. Ten klucz nie może ich dodać: użyj klucza z dostępem administratora do bucketu albo dodaj reguły w panelu dostawcy i sprawdź ponownie. Każda reguła usuwa wszystko w tmp/{N}d/ po N dniach, dla N = %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Excluir após” oferece apenas as durações cuja regra de ciclo de vida o bucket tem. Esta chave não consegue adicioná-las: use uma chave com acesso de administrador ao bucket, ou adicione as regras no painel do seu provedor e verifique de novo. Cada regra exclui tudo em tmp/{N}d/ após N dias, para N = %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Удалить через» предлагает только сроки, для которых в бакете есть правило жизненного цикла. Этот ключ не может их добавить: используйте ключ с правами администратора бакета или добавьте правила в панели провайдера и проверьте снова. Каждое правило удаляет всё в tmp/{N}d/ через N дней, для N = %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Silinme” yalnızca bucket'ta yaşam döngüsü kuralı olan süreleri sunar. Bu anahtar kuralları ekleyemiyor: bucket'a yönetici erişimi olan bir anahtar kullanın ya da kuralları sağlayıcınızın panelinden ekleyip tekrar kontrol edin. Her kural tmp/{N}d/ altındaki her şeyi N gün sonra siler; N = %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Видалити через» пропонує лише терміни, для яких у бакеті є правило життєвого циклу. Цей ключ не може їх додати: використайте ключ із правами адміністратора бакета або додайте правила в панелі провайдера й перевірте знову. Кожне правило видаляє все в tmp/{N}d/ через N днів, для N = %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Xóa sau” chỉ hiển thị các thời hạn mà bucket có quy tắc vòng đời. Khóa này không thể thêm chúng: hãy dùng khóa có quyền quản trị bucket, hoặc thêm quy tắc trong bảng điều khiển của nhà cung cấp rồi kiểm tra lại. Mỗi quy tắc xóa mọi thứ trong tmp/{N}d/ sau N ngày, với N = %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“删除时间”只提供存储桶中已有生命周期规则的时长。此密钥无法添加规则：请使用对存储桶有管理员权限的密钥，或在服务商的控制台中添加规则后重新检查。每条规则会在 N 天后删除 tmp/{N}d/ 下的所有内容，N = %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「刪除時間」只提供儲存貯體中已有生命週期規則的時長。此金鑰無法新增規則：請使用對儲存貯體有管理員權限的金鑰，或在服務商的控制台新增規則後重新檢查。每條規則會在 N 天後刪除 tmp/{N}d/ 下的所有內容，N = %@。"
+          }
+        }
+      }
+    },
+    "Name each rule aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d and so on), or Aktar won't recognize it." : {
+      "comment" : "N stays as is.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benenne jede Regel aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d und so weiter), sonst erkennt Aktar sie nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombra cada regla aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d, etc.), o Aktar no la reconocerá."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nommez chaque règle aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d, etc.), sinon Aktar ne la reconnaîtra pas."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beri nama setiap aturan aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d, dan seterusnya), atau Aktar tidak akan mengenalinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiama ogni regola aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d e così via), altrimenti Aktar non la riconoscerà."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各ルールの名前は aktar-expire-{N}d (aktar-expire-1d、aktar-expire-3d など) にしてください。それ以外の名前では Aktar が認識しません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "각 규칙 이름을 aktar-expire-{N}d(aktar-expire-1d, aktar-expire-3d 등)로 지정하세요. 그렇지 않으면 Aktar가 인식하지 못합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noem elke regel aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d enzovoort), anders herkent Aktar hem niet."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nazwij każdą regułę aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d itd.), w przeciwnym razie Aktar jej nie rozpozna."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nomeie cada regra como aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d e assim por diante), ou o Aktar não a reconhecerá."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назовите каждое правило aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d и т. д.), иначе Aktar его не распознает."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her kuralı aktar-expire-{N}d olarak adlandırın (aktar-expire-1d, aktar-expire-3d gibi); aksi halde Aktar onu tanımaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назвіть кожне правило aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d тощо), інакше Aktar його не розпізнає."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đặt tên mỗi quy tắc là aktar-expire-{N}d (aktar-expire-1d, aktar-expire-3d, v.v.), nếu không Aktar sẽ không nhận ra."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请将每条规则命名为 aktar-expire-{N}d（如 aktar-expire-1d、aktar-expire-3d），否则 Aktar 无法识别。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請將每條規則命名為 aktar-expire-{N}d（如 aktar-expire-1d、aktar-expire-3d），否則 Aktar 無法辨識。"
+          }
+        }
+      }
+    },
+    "Not set up on this bucket yet: %@. Check Again adds them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Bucket noch nicht eingerichtet: %@. Erneut prüfen fügt sie hinzu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no configurado en este bucket: %@. Comprobar de nuevo las añade."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore configuré sur ce bucket : %@. Vérifier à nouveau les ajoute."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belum disiapkan di bucket ini: %@. Periksa Lagi akan menambahkannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ancora configurate su questo bucket: %@. Verifica di nuovo le aggiunge."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバケットでまだ設定されていません: %@。再確認すると追加されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 버킷에 아직 설정되지 않음: %@. 다시 확인을 누르면 추가됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog niet ingesteld op deze bucket: %@. Controleer opnieuw voegt ze toe."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeszcze nieskonfigurowane w tym buckecie: %@. Sprawdź ponownie je doda."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não configurado neste bucket: %@. Verificar novamente as adiciona."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не настроено в этом бакете: %@. «Проверить снова» добавит их."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bucket'ta henüz kurulu değil: %@. Tekrar Kontrol Et bunları ekler."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ще не налаштовано в цьому бакеті: %@. «Перевірити ще раз» додасть їх."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa thiết lập trên bucket này: %@. Kiểm tra lại sẽ thêm chúng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此存储桶尚未设置：%@。点击“重新检查”即可添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此儲存貯體尚未設定：%@。按「再檢查一次」即可新增。"
+          }
+        }
+      }
+    },
+    "%@ days" : {
+      "comment" : "A list of numbers, such as “3, 60 and 90”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Tage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ jours"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hari"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ giorni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 日"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@일"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dagen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dni"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dias"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ дн."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gün"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ дн."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ngày"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 天"
+          }
+        }
+      }
+    },
+    "This destination’s bucket has no rule for that duration yet. Open the destination in Aktar’s settings and click Check Again under Auto-Delete." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Bucket dieses Ziels hat für diesen Zeitraum noch keine Regel. Öffne das Ziel in den Einstellungen von Aktar und klicke unter Automatisch löschen auf Erneut prüfen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El bucket de este destino aún no tiene una regla para esa duración. Abre el destino en los ajustes de Aktar y haz clic en Comprobar de nuevo en Eliminación automática."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le bucket de cette destination n’a pas encore de règle pour cette durée. Ouvrez la destination dans les réglages d’Aktar et cliquez sur Vérifier à nouveau sous Suppression automatique."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bucket tujuan ini belum memiliki aturan untuk durasi tersebut. Buka tujuan di pengaturan Aktar lalu klik Periksa Lagi di bawah Hapus Otomatis."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il bucket di questa destinazione non ha ancora una regola per quella durata. Apri la destinazione nelle impostazioni di Aktar e fai clic su Verifica di nuovo in Eliminazione automatica."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この保存先のバケットには、その期間のルールがまだありません。Aktar の設定で保存先を開き、自動削除の「再確認」をクリックしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 대상의 버킷에는 아직 해당 기간의 규칙이 없습니다. Aktar 설정에서 대상을 열고 자동 삭제 아래의 다시 확인을 클릭하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bucket van deze bestemming heeft nog geen regel voor die duur. Open de bestemming in de instellingen van Aktar en klik onder Automatisch verwijderen op Controleer opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bucket tego miejsca docelowego nie ma jeszcze reguły dla tego okresu. Otwórz miejsce docelowe w ustawieniach Aktar i kliknij Sprawdź ponownie w sekcji Automatyczne usuwanie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O bucket deste destino ainda não tem uma regra para essa duração. Abra o destino nos ajustes do Aktar e clique em Verificar novamente em Exclusão automática."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В бакете этого назначения пока нет правила для этого срока. Откройте назначение в настройках Aktar и нажмите «Проверить снова» в разделе «Автоудаление»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu hedefin bucket'ında bu süre için henüz kural yok. Aktar ayarlarında hedefi açın ve Otomatik Silme altında Tekrar Kontrol Et'e tıklayın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У бакеті цього призначення поки немає правила для цього терміну. Відкрийте призначення в налаштуваннях Aktar і натисніть «Перевірити ще раз» в розділі «Автовидалення»."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bucket của đích này chưa có quy tắc cho thời hạn đó. Mở đích trong cài đặt của Aktar và nhấp Kiểm tra lại trong mục Tự động xóa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此目标的存储桶还没有该时长的规则。请在 Aktar 设置中打开该目标，并在“自动删除”下点击“重新检查”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此目標的儲存貯體還沒有該時長的規則。請在 Aktar 設定中開啟該目標，並在「自動刪除」下按「再檢查一次」。"
+          }
+        }
+      }
+    },
+    "3 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 Tage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 jours"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 hari"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 giorni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 日"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3일"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 dagen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 dni"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 dias"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 дн."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 gün"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 дн."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 ngày"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 天"
+          }
+        }
+      }
+    },
+    "60 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 Tage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 jours"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 hari"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 giorni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 日"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60일"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 dagen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 dni"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 dias"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 дн."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 gün"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 дн."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 ngày"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 天"
+          }
+        }
+      }
+    },
+    "90 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 Tage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 jours"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 hari"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 giorni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 日"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90일"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 dagen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 dni"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 dias"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 дн."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 gün"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 дн."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 ngày"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 天"
+          }
+        }
+      }
+    },
+    "180 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 Tage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 jours"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 hari"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 giorni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 日"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180일"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 dagen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 dni"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 dias"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 дн."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 gün"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 дн."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 ngày"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 天"
+          }
+        }
+      }
+    },
+    "365 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 Tage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 jours"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 hari"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 giorni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 日"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365일"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 dagen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 dni"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 dias"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 дн."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 gün"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 дн."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 ngày"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "365 天"
+          }
+        }
+      }
+    },
+    "Short or Page Link (Default)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurz- oder Seitenlink (Standard)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace corto o de página (predeterminado)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lien court ou de page (par défaut)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tautan pendek atau halaman (bawaan)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link breve o della pagina (predefinito)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短縮リンクまたはページのリンク (デフォルト)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "짧은 링크 또는 페이지 링크(기본값)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korte link of paginalink (standaard)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krótki link lub link do strony (domyślnie)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link curto ou da página (padrão)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Короткая ссылка или ссылка на страницу (по умолчанию)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kısa veya Sayfa Linki (Varsayılan)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коротке посилання або посилання на сторінку (типово)"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liên kết ngắn hoặc trang (mặc định)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短链接或页面链接（默认）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短連結或頁面連結（預設）"
+          }
+        }
+      }
+    },
+    "Page Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seitenlink"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace de la página"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lien de la page"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tautan halaman"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link della pagina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ページのリンク"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페이지 링크"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paginalink"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link do strony"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link da página"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на страницу"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sayfa Linki"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посилання на сторінку"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liên kết trang"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页面链接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "頁面連結"
+          }
+        }
+      }
+    },
+    "Direct File Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direkter Dateilink"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace directo al archivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lien direct du fichier"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tautan file langsung"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link diretto al file"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルへの直接リンク"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 직접 링크"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Directe bestandslink"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bezpośredni link do pliku"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link direto do arquivo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прямая ссылка на файл"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrudan Dosya Linki"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пряме посилання на файл"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liên kết tệp trực tiếp"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件直链"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案直接連結"
+          }
+        }
+      }
+    },
+    "Link to copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu kopierender Link"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace que se copia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lien à copier"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tautan yang disalin"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link da copiare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コピーするリンク"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복사할 링크"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te kopiëren link"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link do skopiowania"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link a copiar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какую ссылку копировать"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopyalanacak link"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Яке посилання копіювати"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liên kết được sao chép"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要复制的链接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要複製的連結"
+          }
+        }
+      }
+    },
+    "No short link is made for uploads here. Hold Shift while uploading to copy another link once (Settings › General)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Uploads hierher wird kein Kurzlink erstellt. Halte beim Hochladen die Umschalttaste gedrückt, um einmal einen anderen Link zu kopieren (Einstellungen › Allgemein)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se crea un enlace corto para las subidas aquí. Mantén pulsada Mayús al subir para copiar otro enlace una vez (Ajustes › General)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun lien court n’est créé pour les envois ici. Maintenez Maj pendant l’envoi pour copier une fois un autre lien (Réglages › Général)."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada tautan pendek yang dibuat untuk unggahan di sini. Tahan Shift saat mengunggah untuk menyalin tautan lain sekali (Pengaturan › Umum)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per i caricamenti qui non viene creato un link breve. Tieni premuto Maiusc durante il caricamento per copiare una volta un altro link (Impostazioni › Generali)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここへのアップロードでは短縮リンクを作りません。アップロード時に Shift キーを押していると、1 回だけ別のリンクをコピーします (設定 › 一般)。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기에 올리는 파일에는 짧은 링크를 만들지 않습니다. 업로드할 때 Shift 키를 누르고 있으면 한 번만 다른 링크를 복사합니다(설정 › 일반)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor uploads hierheen wordt geen korte link gemaakt. Houd Shift ingedrukt tijdens het uploaden om één keer een andere link te kopiëren (Instellingen › Algemeen)."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dla przesyłanych tutaj plików nie powstaje krótki link. Przytrzymaj Shift podczas przesyłania, aby raz skopiować inny link (Ustawienia › Ogólne)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum link curto é criado para envios aqui. Segure Shift ao enviar para copiar outro link uma vez (Ajustes › Geral)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для загрузок сюда короткая ссылка не создаётся. Удерживайте Shift при загрузке, чтобы один раз скопировать другую ссылку (Настройки › Основные)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buradaki yüklemeler için kısa link oluşturulmaz. Bir seferliğine başka bir link kopyalamak için yüklerken Shift'e basılı tutun (Ayarlar › Genel)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для завантажень сюди коротке посилання не створюється. Утримуйте Shift під час завантаження, щоб один раз скопіювати інше посилання (Налаштування › Загальні)."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không tạo liên kết ngắn cho các tệp tải lên đây. Giữ Shift khi tải lên để sao chép một liên kết khác một lần (Cài đặt › Chung)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上传到这里不会创建短链接。上传时按住 Shift 可单次复制另一个链接（设置 › 通用）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上傳到這裡不會建立短連結。上傳時按住 Shift 可單次複製另一個連結（設定 › 一般）。"
+          }
+        }
+      }
+    },
+    "Holding Shift copies" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit gedrückter Umschalttaste kopieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con Mayús pulsada, copiar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec Maj enfoncée, copier"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saat Shift ditahan, salin"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con Maiusc premuto, copia"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shift キーを押しているとき"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shift 키를 누르고 있을 때 복사"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Met Shift ingedrukt kopiëren"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z wciśniętym Shift kopiuj"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com Shift pressionado, copiar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С зажатым Shift копировать"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shift basılıyken kopyalanan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Із затиснутим Shift копіювати"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi giữ Shift, sao chép"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住 Shift 时复制"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住 Shift 時複製"
+          }
+        }
+      }
+    },
+    "Hold Shift while dropping, pasting or choosing files to copy this link instead of the destination’s Link to copy, without a short link." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte beim Ablegen, Einfügen oder Auswählen von Dateien die Umschalttaste gedrückt, um statt des Zu kopierenden Links des Ziels diesen Link zu kopieren, ohne Kurzlink."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén pulsada Mayús al soltar, pegar o elegir archivos para copiar este enlace en lugar del Enlace que se copia del destino, sin enlace corto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maintenez Maj en déposant, collant ou choisissant des fichiers pour copier ce lien au lieu du Lien à copier de la destination, sans lien court."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tahan Shift saat menjatuhkan, menempel, atau memilih file untuk menyalin tautan ini alih-alih Tautan yang disalin milik tujuan, tanpa tautan pendek."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tieni premuto Maiusc mentre trascini, incolli o scegli file per copiare questo link invece del Link da copiare della destinazione, senza link breve."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドロップ、ペースト、ファイル選択のときに Shift キーを押していると、保存先の「コピーするリンク」の代わりにこのリンクを短縮せずにコピーします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "놓기, 붙여넣기 또는 파일 선택 시 Shift 키를 누르고 있으면 대상의 ‘복사할 링크’ 대신 이 링크를 짧은 링크 없이 복사합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Houd Shift ingedrukt bij het neerzetten, plakken of kiezen van bestanden om deze link te kopiëren in plaats van de Te kopiëren link van de bestemming, zonder korte link."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przytrzymaj Shift podczas upuszczania, wklejania lub wybierania plików, aby skopiować ten link zamiast ustawienia Link do skopiowania miejsca docelowego, bez krótkiego linku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segure Shift ao soltar, colar ou escolher arquivos para copiar este link em vez do Link a copiar do destino, sem link curto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удерживайте Shift, когда перетаскиваете, вставляете или выбираете файлы, чтобы скопировать эту ссылку вместо выбранной для назначения, без короткой ссылки."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bırakırken, yapıştırırken ya da dosya seçerken Shift'e basılı tutarsanız hedefin Kopyalanacak link ayarı yerine bu link, kısa link olmadan kopyalanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Утримуйте Shift, коли перетягуєте, вставляєте або вибираєте файли, щоб скопіювати це посилання замість вибраного для призначення, без короткого посилання."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ Shift khi thả, dán hoặc chọn tệp để sao chép liên kết này thay cho Liên kết được sao chép của đích, không có liên kết ngắn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖放、粘贴或选择文件时按住 Shift，会复制此链接而不是目标的“要复制的链接”，且不创建短链接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖放、貼上或選擇檔案時按住 Shift，會複製此連結而不是目標的「要複製的連結」，且不建立短連結。"
+          }
+        }
+      }
+    },
+    "Nothing Different" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts anderes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada distinto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien de différent"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada yang berbeda"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente di diverso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更しない"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변경 없음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niets anders"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez zmian"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada diferente"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего другого"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fark yok"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого іншого"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không khác"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不变"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不變"
+          }
+        }
+      }
+    },
+    "No QR code found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein QR-Code gefunden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró ningún código QR"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun code QR trouvé"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kode QR tidak ditemukan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun codice QR trovato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR コードが見つかりません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR 코드를 찾을 수 없음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen QR-code gevonden"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie znaleziono kodu QR"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum código QR encontrado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-код не найден"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR kod bulunamadı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-код не знайдено"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không tìm thấy mã QR"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到二维码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到 QR 碼"
+          }
+        }
+      }
+    },
+    "Select an area with the whole code in it, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen Bereich, der den ganzen Code enthält, und versuche es erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona un área que contenga todo el código e inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnez une zone contenant tout le code, puis réessayez."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih area yang memuat seluruh kode, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleziona un’area che contenga tutto il codice, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コード全体が入る範囲を選んで、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드 전체가 들어가도록 영역을 선택한 뒤 다시 시도하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecteer een gebied met de hele code erin en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaznacz obszar z całym kodem i spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecione uma área com o código inteiro e tente de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выделите область, в которой код виден целиком, и попробуйте снова."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodun tamamını içeren bir alan seçip tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виділіть область, у якій код видно повністю, і спробуйте знову."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn một vùng chứa toàn bộ mã rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择包含完整二维码的区域，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請選擇包含完整 QR 碼的區域，然後再試一次。"
+          }
+        }
+      }
+    },
+    "QR code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-Code"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código QR"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code QR"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kode QR"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codice QR"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR コード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR 코드"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-code"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kod QR"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código QR"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-код"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR kod"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-код"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mã QR"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "二维码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR 碼"
+          }
+        }
+      }
+    },
+    "%lld QR codes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld QR-Codes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld códigos QR"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld codes QR"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld kode QR"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld codici QR"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個の QR コード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR 코드 %lld개"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld QR-codes"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kody QR: %lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld códigos QR"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-кодов: %lld"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld QR kod"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-кодів: %lld"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld mã QR"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个二维码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個 QR 碼"
+          }
+        }
+      }
+    },
+    "Open Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir enlace"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le lien"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka Tautan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri link"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクを開く"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "링크 열기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link openen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwórz link"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir link"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть ссылку"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linki Aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити посилання"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở liên kết"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开链接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟連結"
+          }
+        }
+      }
+    },
+    "Read QR code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-Code lesen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer código QR"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire un code QR"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baca kode QR"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leggi codice QR"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR コードを読み取る"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR 코드 읽기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-code lezen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odczytaj kod QR"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ler código QR"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитать QR-код"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR kod oku"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитати QR-код"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đọc mã QR"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取二维码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讀取 QR 碼"
+          }
+        }
+      }
+    },
+    "Read QR Code…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-Code lesen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer código QR…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire un code QR…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baca Kode QR…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leggi codice QR…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR コードを読み取る…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR 코드 읽기…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-code lezen…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odczytaj kod QR…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ler código QR…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитать QR-код…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR Kod Oku…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитати QR-код…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đọc mã QR…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取二维码…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讀取 QR 碼…"
+          }
+        }
+      }
+    },
+    "Select an area with a QR code in it. Aktar shows what it says, with Open Link for a web link and Copy. Nothing is uploaded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen Bereich mit einem QR-Code. Aktar zeigt, was er enthält, mit Link öffnen für einen Weblink und Kopieren. Es wird nichts hochgeladen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona un área con un código QR. Aktar muestra lo que contiene, con Abrir enlace para un enlace web y Copiar. No se sube nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnez une zone contenant un code QR. Aktar affiche son contenu, avec Ouvrir le lien pour un lien web et Copier. Rien n’est envoyé."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih area yang berisi kode QR. Aktar menampilkan isinya, dengan Buka Tautan untuk tautan web dan Salin. Tidak ada yang diunggah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleziona un’area con un codice QR. Aktar mostra cosa contiene, con Apri link per un link web e Copia. Non viene caricato nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR コードのある範囲を選びます。Aktar が内容を表示し、Web リンクなら「リンクを開く」と「コピー」を出します。何もアップロードされません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR 코드가 있는 영역을 선택하세요. Aktar가 내용을 보여 주고, 웹 링크면 링크 열기와 복사를 제공합니다. 아무것도 업로드하지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecteer een gebied met een QR-code. Aktar laat zien wat erin staat, met Link openen voor een weblink en Kopiëren. Er wordt niets geüpload."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaznacz obszar z kodem QR. Aktar pokaże jego treść, z opcją Otwórz link dla linku internetowego i Kopiuj. Nic nie jest przesyłane."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecione uma área com um código QR. O Aktar mostra o que ele diz, com Abrir link para um link da web e Copiar. Nada é enviado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выделите область с QR-кодом. Aktar покажет его содержимое, с кнопками «Открыть ссылку» для веб-ссылки и «Копировать». Ничего не загружается."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İçinde QR kod olan bir alan seçin. Aktar kodun içeriğini gösterir; web linki için Linki Aç ve Kopyala sunar. Hiçbir şey yüklenmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виділіть область із QR-кодом. Aktar покаже його вміст, з кнопками «Відкрити посилання» для вебпосилання та «Копіювати». Нічого не завантажується."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn một vùng có mã QR. Aktar hiển thị nội dung, với Mở liên kết cho liên kết web và Sao chép. Không có gì được tải lên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择包含二维码的区域。Aktar 会显示其内容，网页链接可“打开链接”，也可“复制”。不会上传任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇包含 QR 碼的區域。Aktar 會顯示其內容，網頁連結可「開啟連結」，也可「複製」。不會上傳任何內容。"
           }
         }
       }

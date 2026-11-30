@@ -174,7 +174,7 @@ extension UploadManager {
             deleteEarlyShortLink(early, destination: destination)
             throw CancellationError()
         }
-        early.copiedText = format(link, shortURL: shortURL, filename: filename, for: destination, fileURL: pageKey != nil ? fileLink : nil)
+        early.copiedText = format(link, shortURL: shortURL, filename: filename, for: destination, fileURL: pageKey != nil ? fileLink : nil, copied: copiedLink(for: job, destination: destination))
         job.earlyLink = early
         copyLink(early.copiedText, for: job)
         keepInOutbox(job)

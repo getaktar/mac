@@ -419,7 +419,7 @@ final class DestinationTransferTests: XCTestCase {
         var wrongTypes = valid
         var destination = valid["destination"] as! [String: Any]
         destination["temporaryLink"] = 1234
-        destination["expiryDays"] = 3
+        destination["expiryDays"] = 2
         destination["forcePathStyle"] = 1
         destination["imageProcessing"] = ["format": "webp", "quality": "80", "maxLongEdge": 999]
         wrongTypes["destination"] = destination

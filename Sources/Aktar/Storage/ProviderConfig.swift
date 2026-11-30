@@ -117,6 +117,9 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     /// Files are encrypted on this Mac before they go up, and the link
     /// opens a page that decrypts them in the browser; nil is off.
     var encryption: ShareEncryption.Mode?
+    /// Which link is copied after an upload here; nil is `.best` (the
+    /// short link, else the page's, else the file's). docs/copied-link.md.
+    var copiedLink: CopiedLink?
     /// The page origin whose CORS rule file requests set up in this
     /// bucket; set again when it changes or a request fails. Not
     /// transferred.
@@ -170,6 +173,7 @@ extension DestinationConfig {
         shortLinks = container.lenient(ShortLinkSettings.self, .shortLinks)
         sharePage = container.lenient(Bool.self, .sharePage)
         encryption = container.lenient(ShareEncryption.Mode.self, .encryption)
+        copiedLink = container.lenient(CopiedLink.self, .copiedLink)
         requestCorsOrigin = container.lenient(String.self, .requestCorsOrigin)
         sshHostKey = container.lenient(String.self, .sshHostKey)
     }

@@ -80,17 +80,27 @@ struct UploadQuery: EntityQuery {
 enum DeleteAfterOption: Int, AppEnum {
     case never = 0
     case oneDay = 1
+    case threeDays = 3
     case sevenDays = 7
     case fourteenDays = 14
     case thirtyDays = 30
+    case sixtyDays = 60
+    case ninetyDays = 90
+    case oneHundredEightyDays = 180
+    case threeHundredSixtyFiveDays = 365
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Delete After"
     static let caseDisplayRepresentations: [DeleteAfterOption: DisplayRepresentation] = [
         .never: "Never",
         .oneDay: "1 day",
+        .threeDays: "3 days",
         .sevenDays: "7 days",
         .fourteenDays: "14 days",
         .thirtyDays: "30 days",
+        .sixtyDays: "60 days",
+        .ninetyDays: "90 days",
+        .oneHundredEightyDays: "180 days",
+        .threeHundredSixtyFiveDays: "365 days",
     ]
 }
 
@@ -141,6 +151,9 @@ struct UploadFileIntent: AppIntent {
                 let target = config ?? manager.routedDestination(for: input)
                 guard let target, ExpiryRuleStore.shared.isActive(target.id) else {
                     throw AktarIntentError(String(localized: "Auto-delete isn\u{2019}t set up for this destination. Set it up from Aktar\u{2019}s menu bar (Delete after) or the destination\u{2019}s settings."))
+                }
+                guard ExpiryRuleStore.shared.durations(target.id).contains(days) else {
+                    throw AktarIntentError(String(localized: "This destination\u{2019}s bucket has no rule for that duration yet. Open the destination in Aktar\u{2019}s settings and click Check Again under Auto-Delete."))
                 }
             }
             links.append(try await AktarIntentSupport.link(manager.uploadAndWait(input, to: config, expiryDays: days), manager: manager))

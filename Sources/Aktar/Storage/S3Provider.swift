@@ -353,6 +353,13 @@ final class S3Provider: StorageBackend, Sendable {
         return LifecycleXML.isInPlace(try await lifecycleRules(url: url) ?? [])
     }
 
+    /// The durations whose expiry rule the bucket has right now, shortest
+    /// first. Throws when the rules can't be read.
+    func expiryDurationsInPlace() async throws -> [Int] {
+        let url = try bucketURL(query: "lifecycle")
+        return LifecycleXML.durationsInPlace(try await lifecycleRules(url: url) ?? [])
+    }
+
     /// Takes Aktar's expiry rules back out of the bucket, leaving its other
     /// rules as they are. Files already under `tmp/` then stay for good.
     func removeExpiryRules() async throws {

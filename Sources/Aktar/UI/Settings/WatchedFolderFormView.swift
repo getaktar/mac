@@ -115,7 +115,7 @@ struct WatchedFolderFormView: View {
             }
             Picker("Delete after", selection: $folder.expiryDays) {
                 Text("Destination default").tag(Int?.none)
-                ForEach([0] + UploadExpiry.options, id: \.self) { days in
+                ForEach(UploadExpiry.choices(offered: destination.map { ExpiryRuleStore.shared.durations($0.id) } ?? [], selected: folder.expiryDays), id: \.self) { days in
                     Text(UploadExpiry.label(days: days)).tag(Int?.some(days))
                 }
             }

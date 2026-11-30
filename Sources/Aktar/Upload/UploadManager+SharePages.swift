@@ -130,17 +130,20 @@ extension UploadManager {
     /// "Copy as" says (images, videos and audio embed the file), or for an
     /// encrypted one always the plain link, with its key after any short
     /// link.
-    func shareText(link: URL, shortURL: URL?, filename: String, destination: DestinationConfig, share: ShareOutcome) -> String {
+    /// `copied` picks the page's or the file's link (`CopiedLink`); an
+    /// encrypted file only opens through its page, so that's always it.
+    func shareText(link: URL, shortURL: URL?, filename: String, destination: DestinationConfig, share: ShareOutcome, copied: CopiedLink = .best) -> String {
         if share.isEncrypted {
-            return UploadRecord.appendingFragment(share.fragment, to: shortURL ?? link).absoluteString
+            return UploadRecord.appendingFragment(share.fragment, to: copied.shortens ? shortURL ?? link : link).absoluteString
         }
+        let chosen = copied.choose(link: link, shortURL: shortURL, fileURL: share.fileLink)
         return OutputFormatter.format(
-            publicURL: link,
-            shortURL: shortURL,
+            publicURL: chosen.link,
+            shortURL: chosen.shortURL,
             mode: outputMode(for: destination),
             filename: filename,
             customTemplate: customTemplate,
-            fileURL: share.fileLink
+            fileURL: chosen.fileURL
         )
     }
 

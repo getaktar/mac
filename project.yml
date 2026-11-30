@@ -222,6 +222,8 @@ targets:
       - path: Sources/Aktar/Upload/FolderUpload.swift
       - path: Sources/Aktar/Upload/ImageProcessing.swift
       - path: Sources/Aktar/Upload/UploadExpiry.swift
+      - path: Sources/Aktar/Upload/CopiedLink.swift
+      - path: Sources/Aktar/Capture/QRPayloads.swift
       - path: Sources/Aktar/Upload/ImagePixelLimit.swift
       - path: Sources/Aktar/Upload/DuplicateReuse.swift
       - path: Sources/Aktar/Upload/PublicURLResolver.swift

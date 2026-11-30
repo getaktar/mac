@@ -374,7 +374,7 @@ struct ImportDestinationView: View {
             // Auto-delete stays as it was while it's the same bucket; another
             // bucket hasn't been checked for the rules.
             let sameBucket = DestinationFormView.Connection(existing) == DestinationFormView.Connection(config)
-            ExpiryRuleStore.shared.set(config.id, active: sameBucket && ExpiryRuleStore.shared.isActive(existing.id))
+            ExpiryRuleStore.shared.set(config.id, durations: sameBucket ? ExpiryRuleStore.shared.durations(existing.id) : [])
             store.update(config)
         } else {
             // A new destination hasn't been checked for the rules either.

@@ -58,7 +58,7 @@ photos/cat.png          -> .aktar/thumbnails/photos/cat.png.webp
 tmp/7d/photos/cat.png   -> tmp/7d/.aktar/thumbnails/photos/cat.png.webp
 ```
 
-`tmp/{N}d/` means exactly the expiry folders Aktar uses (1, 7, 14, 30). A key
+`tmp/{N}d/` means exactly the expiry folders Aktar uses (1, 3, 7, 14, 30, 60, 90, 180, 365). A key
 that is already inside a thumbnail folder (at the root or in a `tmp/{N}d/`
 folder) has no thumbnail.
 

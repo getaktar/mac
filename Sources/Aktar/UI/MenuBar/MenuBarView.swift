@@ -93,6 +93,11 @@ struct MenuBarView: View {
                     Button("Request Files\u{2026}") { RequestFilesWindowController.shared.show(appState: appState) }
                 }
                 Button("Requests") { openAppWindow("library") }
+                Divider()
+                Button("Read QR Code\u{2026}") {
+                    NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
+                    Task { await QRCodeReader.readFromScreen() }
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -193,7 +198,7 @@ struct MenuBarView: View {
             Text("Delete after").font(.caption).foregroundStyle(.secondary)
             Menu {
                 Picker("Delete after", selection: selection) {
-                    ForEach([0] + UploadExpiry.options, id: \.self) { days in
+                    ForEach(UploadExpiry.choices(offered: isReady ? destination.map { ExpiryRuleStore.shared.durations($0.id) } ?? [] : UploadExpiry.options), id: \.self) { days in
                         Text(UploadExpiry.label(days: days)).tag(days)
                     }
                 }
@@ -449,32 +454,42 @@ struct MenuBarView: View {
         NSEvent.modifierFlags.contains(.option)
     }
 
-    private func upload(_ inputs: [UploadInput], rename: Bool) {
-        let named = rename ? RenamePrompt.rename(inputs) : inputs
+    /// Holding Shift copies another link for these uploads, the one
+    /// Settings > General picks (the file's own by default).
+    private var shiftCopiedLink: CopiedLink? {
+        NSEvent.modifierFlags.contains(.shift) ? CopiedLink.shiftChoice : nil
+    }
+
+    private func upload(_ inputs: [UploadInput], rename: Bool, copied: CopiedLink? = nil) {
+        var named = rename ? RenamePrompt.rename(inputs) : inputs
         guard !named.isEmpty else { return }
+        if let copied { named = named.map { var input = $0; input.copiedLink = copied; return input } }
         appState.uploadManager.upload(named)
     }
 
     private func chooseFile() {
+        var copied = shiftCopiedLink
         var rename = wantsRename
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         if panel.runModal() == .OK {
             rename = rename || wantsRename
+            copied = copied ?? shiftCopiedLink
             let inputs = panel.urls.map {
                 UploadInput(fileURL: $0, originalFilename: $0.lastPathComponent, source: .filePicker)
             }
-            upload(inputs, rename: rename)
+            upload(inputs, rename: rename, copied: copied)
         }
     }
 
     private func uploadClipboard() {
-        appState.uploadFromClipboard(rename: wantsRename)
+        appState.uploadFromClipboard(rename: wantsRename, copied: shiftCopiedLink)
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
         let rename = wantsRename
+        let copied = shiftCopiedLink
         var inputs: [UploadInput] = []
         let group = DispatchGroup()
         for provider in providers {
@@ -488,7 +503,7 @@ struct MenuBarView: View {
         }
         group.notify(queue: .main) {
             if !inputs.isEmpty {
-                upload(inputs, rename: rename)
+                upload(inputs, rename: rename, copied: copied)
             }
         }
         return true

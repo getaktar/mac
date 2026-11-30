@@ -25,6 +25,10 @@ extension KeyboardShortcuts.Name {
     /// The same, then the link is pasted. Unset by default.
     static let captureUploadAndPaste = Self("captureUploadAndPaste")
 
+    /// Reads the QR codes in a selected area of the screen; see
+    /// `QRCodeReader`. Unset by default.
+    static let readQRCode = Self("readQRCode")
+
     /// Takes back the latest upload while Undo is offered for it. Unset by
     /// default.
     static let undoLastUpload = Self("undoLastUpload")

@@ -41,6 +41,9 @@ final class AppState {
         KeyboardShortcuts.onKeyDown(for: .captureUploadAndPaste) { [weak self] in
             Task { @MainActor in self?.capture(paste: true) }
         }
+        KeyboardShortcuts.onKeyDown(for: .readQRCode) {
+            Task { @MainActor in await QRCodeReader.readFromScreen() }
+        }
         KeyboardShortcuts.onKeyDown(for: .undoLastUpload) { [weak self] in
             Task { @MainActor in
                 if self?.uploadManager.undoLatest() != true { NSSound.beep() }
@@ -154,14 +157,16 @@ final class AppState {
     /// `paste` pastes the link into the app in front once it's copied
     /// (Upload and Paste); without the Accessibility permission it's only
     /// copied.
-    func uploadFromClipboard(rename: Bool = false, paste: Bool = false) {
+    /// `copied` overrides which link is copied (Shift held, see `CopiedLink`).
+    func uploadFromClipboard(rename: Bool = false, paste: Bool = false, copied: CopiedLink? = nil) {
         // Before anything else can come to the front.
         let target = paste ? PasteRequest.frontmost() : nil
         guard let input = ClipboardService.readInput() else {
             if paste { NSSound.beep() }
             return
         }
-        let inputs = rename ? RenamePrompt.rename([input]) : [input]
+        var inputs = rename ? RenamePrompt.rename([input]) : [input]
+        if let copied { inputs = inputs.map { var input = $0; input.copiedLink = copied; return input } }
         guard !inputs.isEmpty else {
             TempFiles.removeIfOwned(input.fileURL)
             return

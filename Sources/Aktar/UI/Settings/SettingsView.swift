@@ -133,6 +133,7 @@ private struct GeneralSettingsView: View {
     @AppStorage("closePopoverAfterUpload") private var closePopover = true
     @AppStorage(UploadManager.reuseDuplicatesKey) private var reuseDuplicates = true
     @AppStorage(UploadManager.instantLinksKey) private var instantLinks = true
+    @AppStorage(CopiedLink.shiftDefaultsKey) private var shiftCopiedLink = CopiedLink.file.rawValue
     @State private var language = AppLanguage.override
     /// Refreshed when Aktar comes back to the front (after System Settings).
     @State private var canRecordScreen = ScreenCapture.hasPermission
@@ -247,6 +248,12 @@ private struct GeneralSettingsView: View {
                     )
                     SettingsCardDivider()
                     ShortcutRow(
+                        name: .readQRCode,
+                        title: "Read QR code",
+                        subtitle: "Select an area with a QR code in it. Aktar shows what it says, with Open Link for a web link and Copy. Nothing is uploaded."
+                    )
+                    SettingsCardDivider()
+                    ShortcutRow(
                         name: .undoLastUpload,
                         title: "Undo the last upload",
                         subtitle: "For 10 seconds after an upload: deletes the file and its short link, and puts back what was on the clipboard. The upload\u{2019}s notification has Undo too."
@@ -305,6 +312,25 @@ private struct GeneralSettingsView: View {
                         subtitle: "Copies the link as soon as Aktar knows where the file goes, before the upload finishes, so even a large video doesn\u{2019}t keep you waiting. The link works once the upload is done. Offline, it waits and uploads when you\u{2019}re back online.",
                         isOn: $instantLinks
                     )
+                    SettingsCardDivider()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Holding Shift copies")
+                            Text("Hold Shift while dropping, pasting or choosing files to copy this link instead of the destination\u{2019}s Link to copy, without a short link.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Picker("Holding Shift copies", selection: $shiftCopiedLink) {
+                            Text("Direct File Link").tag(CopiedLink.file.rawValue)
+                            Text("Page Link").tag(CopiedLink.page.rawValue)
+                            Text("Nothing Different").tag(CopiedLink.best.rawValue)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    .padding(12)
                 }
             }
 

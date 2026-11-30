@@ -441,11 +441,15 @@ final class LocalAPIRouter {
         guard ExpiryRuleStore.shared.isActive(destination.id) else {
             return .error(409, expiryNotSetUpMessage)
         }
+        guard ExpiryRuleStore.shared.durations(destination.id).contains(expiryDays) else {
+            return .error(409, expiryDurationMissingMessage)
+        }
         return nil
     }
 
     private static let expiryNotSetUpMessage = "Auto-delete isn't set up for this destination. Set it up from Aktar's menu bar (Delete after) or the destination's settings."
-    private static let invalidExpiryMessage = "expires must be 0, 1, 7, 14 or 30 (days)."
+    private static let expiryDurationMissingMessage = "This destination's bucket has no auto-delete rule for that duration yet. Open the destination in Aktar's settings and click Check Again under Auto-Delete."
+    private static let invalidExpiryMessage = "expires must be 0, 1, 3, 7, 14, 30, 60, 90, 180 or 365 (days)."
 
     /// Queues the upload and waits for it to settle, so the caller gets the
     /// finished history entry (and its links) back in the response. One

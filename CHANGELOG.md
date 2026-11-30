@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Read QR Code: select an area of the screen (the panel's More menu, or a
+  shortcut in Settings > Shortcuts) and Aktar shows what its QR codes say,
+  read on this Mac with Vision. A web link offers Open Link and Copy;
+  anything else, or several codes, Copy. Links are never opened on their
+  own, and nothing is uploaded (docs/qr-from-screen.md).
+- Link to copy, per destination: the short or page link as before, always
+  the share page's link, or always the file's own link, without a short
+  link. Holding Shift while dropping, pasting or choosing files copies
+  another link once; Settings > General picks which (docs/copied-link.md).
+- Delete after 3, 60, 90, 180 and 365 days, next to 1, 7, 14 and 30. A
+  bucket set up by an earlier version keeps its four durations working, and
+  Check Again under Auto-Delete adds the rest. A duration the bucket has no
+  rule for is never used: the local API and Shortcuts say so instead.
+
 ## [0.24.0] - 2026-11-28
 
 ### Added

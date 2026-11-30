@@ -42,6 +42,10 @@ struct UploadInput: Sendable {
     /// API's `short=1` / `short=0`): true makes one whatever the length,
     /// false makes none. Nil follows the destination.
     var shortLink: Bool? = nil
+    /// Which link is copied for this upload instead of the destination's
+    /// (Shift held while dropping, pasting or choosing files); nil follows
+    /// the destination.
+    var copiedLink: CopiedLink? = nil
     /// A link copied to the clipboard: the file is downloaded from it when
     /// the upload starts, into `fileURL`'s folder (`fileURL` itself is only
     /// a placeholder until then).

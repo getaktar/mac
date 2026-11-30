@@ -24,6 +24,30 @@ final class LifecycleXMLTests: XCTestCase {
 
     private static var allAktarRules: [String] { UploadExpiry.options.map { aktarRule(days: $0) } }
 
+    // MARK: - Durations
+
+    /// A bucket set up by 0.24.0 or earlier has the first four rules: those
+    /// stay usable, and setting up adds the rest without touching them.
+    func testBucketWithTheFirstFourRules() throws {
+        let xml = Self.configuration(Self.r2AbortRule, Self.aktarRule(days: 1), Self.aktarRule(days: 7), Self.aktarRule(days: 14), Self.aktarRule(days: 30))
+        let rules = try XCTUnwrap(LifecycleXML.configurationRules(in: xml))
+        XCTAssertEqual(LifecycleXML.durationsInPlace(rules), [1, 7, 14, 30])
+        XCTAssertEqual(LifecycleXML.missingDurations(rules), [3, 60, 90, 180, 365])
+        XCTAssertFalse(LifecycleXML.isInPlace(rules))
+
+        let merged = try XCTUnwrap(LifecycleXML.merged(rules))
+        let after = try XCTUnwrap(LifecycleXML.configurationRules(in: merged))
+        XCTAssertTrue(LifecycleXML.isInPlace(after))
+        XCTAssertEqual(after.first?.id, "Default Multipart Abort Rule")
+        XCTAssertEqual(after.filter { $0.id?.hasPrefix("aktar-expire-") == true }.count, UploadExpiry.options.count)
+    }
+
+    func testDisabledRuleIsNotADuration() throws {
+        let xml = Self.configuration(Self.aktarRule(days: 3, status: "Disabled"), Self.aktarRule(days: 90))
+        let rules = try XCTUnwrap(LifecycleXML.configurationRules(in: xml))
+        XCTAssertEqual(LifecycleXML.durationsInPlace(rules), [90])
+    }
+
     // MARK: - Reading
 
     func testReadsRulesWithAndWithoutFilter() throws {

@@ -85,10 +85,11 @@ final class UploadManager {
     }
 
     /// The "Delete after" choice that actually applies to `destination`:
-    /// none until its bucket has Aktar's lifecycle rules.
+    /// none until its bucket has Aktar's lifecycle rule for that duration.
     func effectiveExpiryDays(for destination: DestinationConfig?) -> Int {
-        guard let destination, ExpiryRuleStore.shared.isActive(destination.id) else { return 0 }
-        return expiryDays(for: destination)
+        guard let destination else { return 0 }
+        let days = expiryDays(for: destination)
+        return ExpiryRuleStore.shared.durations(destination.id).contains(days) ? days : 0
     }
 
     /// The "Delete after" choice for `destination`, whether or not its
@@ -223,6 +224,13 @@ final class UploadManager {
     }
 
     private func enqueue(_ inputs: [UploadInput], to destination: DestinationConfig, expiryDays: Int?, action: UploadAction?) {
+        // A page or file link is copied as it is, so no short link is made
+        // for it, unless the upload asks for one (the local API's short=1).
+        let inputs = inputs.map { input in
+            var input = input
+            if input.shortLink == nil, !(input.copiedLink ?? destination.copiedLink ?? .best).shortens { input.shortLink = false }
+            return input
+        }
         let rulesActive = ExpiryRuleStore.shared.isActive(destination.id)
         let days = rulesActive ? expiryDays ?? self.expiryDays(for: destination) : 0
         let prompted = askPasswords(groupedForSharing(expandingFolders(inputs, for: destination), destination: destination), for: destination)
@@ -230,7 +238,7 @@ final class UploadManager {
             let jobDays: Int? = if let key = input.objectKey {
                 rulesActive ? UploadExpiry.days(forKey: key) : nil
             } else {
-                UploadExpiry.options.contains(days) ? days : nil
+                ExpiryRuleStore.shared.durations(destination.id).contains(days) ? days : nil
             }
             let job = UploadJob(input: input, destination: destination, expiryDays: jobDays)
             job.password = password
@@ -445,10 +453,10 @@ final class UploadManager {
                     // A kind without lifecycle rules has none in place.
                     let provider = StorageBackends.s3(config: destination, credentials: credentials, for: \.expiryRules)
                     do {
-                        let inPlace = try await provider?.expiryRulesInPlace() ?? false
-                        rulesChecked[destinationID] = inPlace
-                        if !inPlace {
-                            ExpiryRuleStore.shared.set(destinationID, active: false)
+                        let durations = try await provider?.expiryDurationsInPlace() ?? []
+                        rulesChecked[destinationID] = !durations.isEmpty
+                        ExpiryRuleStore.shared.set(destinationID, durations: durations)
+                        if durations.isEmpty {
                             repository.clearExpiry(destinationID: destinationID)
                         }
                     } catch {
@@ -1168,7 +1176,7 @@ final class UploadManager {
                 shortUrl: shortURL?.absoluteString
             )))
         } else if let group = job.input.group, openGroups[group.id] != nil {
-            openGroups[group.id]?[group.index] = format(link, shortURL: shortURL, filename: record.localFilename, for: destination)
+            openGroups[group.id]?[group.index] = format(link, shortURL: shortURL, filename: record.localFilename, for: destination, copied: copiedLink(for: job, destination: destination))
             if group.isGallery {
                 galleryEntries[group.id]?[group.index] = GalleryEntry(
                     recordID: record.id, objectKey: record.objectKey, name: record.localFilename, size: Int64(record.byteSize),
@@ -1180,7 +1188,7 @@ final class UploadManager {
             // Collected from a file request: nothing to copy or announce.
         } else {
             let fileLink = record.sharePageKey != nil ? record.publicURL : nil
-            copyLink(format(link, shortURL: shortURL, filename: record.localFilename, for: destination, fileURL: fileLink), for: job)
+            copyLink(format(link, shortURL: shortURL, filename: record.localFilename, for: destination, fileURL: fileLink, copied: copiedLink(for: job, destination: destination)), for: job)
             if showsSuccessNotifications, shortFailure == nil {
                 NotificationService.notifyUploadReused(filename: record.localFilename, identifier: notificationID(for: job), actionID: job.actionID)
                 noteNotification(for: job)
@@ -1230,8 +1238,9 @@ final class UploadManager {
         if let shortFailure {
             NotificationService.notifyShortLinkFailed(filename: filename, reason: shortFailure, uploadID: record.id)
         }
-        let text = share.map { shareText(link: link, shortURL: shortURL, filename: filename, destination: destination, share: $0) }
-            ?? format(link, shortURL: shortURL, filename: filename, for: destination)
+        let copied = copiedLink(for: job, destination: destination)
+        let text = share.map { shareText(link: link, shortURL: shortURL, filename: filename, destination: destination, share: $0, copied: copied) }
+            ?? format(link, shortURL: shortURL, filename: filename, for: destination, copied: copied)
         NotificationCenter.default.post(
             name: .aktarUploadSucceeded,
             object: destination.id,
@@ -1354,8 +1363,16 @@ final class UploadManager {
     }
 
     /// `fileURL` is the file's own link when `link` is its share page.
-    func format(_ link: URL, shortURL: URL? = nil, filename: String, for destination: DestinationConfig, fileURL: URL? = nil) -> String {
-        OutputFormatter.format(publicURL: link, shortURL: shortURL, mode: outputMode(for: destination), filename: filename, customTemplate: customTemplate, fileURL: fileURL)
+    /// `copied` picks which of them goes into the text (see `CopiedLink`).
+    func format(_ link: URL, shortURL: URL? = nil, filename: String, for destination: DestinationConfig, fileURL: URL? = nil, copied: CopiedLink = .best) -> String {
+        let chosen = copied.choose(link: link, shortURL: shortURL, fileURL: fileURL)
+        return OutputFormatter.format(publicURL: chosen.link, shortURL: chosen.shortURL, mode: outputMode(for: destination), filename: filename, customTemplate: customTemplate, fileURL: chosen.fileURL)
+    }
+
+    /// The link a finished upload copies: the upload's own choice (Shift),
+    /// else its destination's.
+    func copiedLink(for job: UploadJob, destination: DestinationConfig) -> CopiedLink {
+        job.input.copiedLink ?? destination.copiedLink ?? .best
     }
 
     /// The short link to copy for an upload, from what `shorten` did: the
