@@ -500,13 +500,24 @@ private extension String {
 /// JSON written the way JavaScript's `JSON.stringify` writes it (keys in
 /// the given order, `/` and non-ASCII as they are), so pages and the
 /// encrypted files' metadata come out byte for byte as in reference.mjs.
-enum JSJSON {
+enum JSJSON: Sendable {
+    /// One key and its value, in the order they're written.
+    struct Field: Sendable {
+        let key: String
+        let value: JSJSON
+    }
+
     case null
     case bool(Bool)
     case int(Int64)
     case string(String)
     case array([JSJSON])
-    case object([(String, JSJSON)])
+    case fields([Field])
+
+    /// An object, its keys in the given order.
+    static func object(_ fields: [(String, JSJSON)]) -> JSJSON {
+        .fields(fields.map { Field(key: $0.0, value: $0.1) })
+    }
 
     var serialized: String {
         var out = ""
@@ -527,13 +538,13 @@ enum JSJSON {
                 item.write(to: &out)
             }
             out += "]"
-        case .object(let fields):
+        case .fields(let fields):
             out += "{"
             for (index, field) in fields.enumerated() {
                 if index > 0 { out += "," }
-                Self.writeString(field.0, to: &out)
+                Self.writeString(field.key, to: &out)
                 out += ":"
-                field.1.write(to: &out)
+                field.value.write(to: &out)
             }
             out += "}"
         }
@@ -562,8 +573,9 @@ enum JSJSON {
     }
 }
 
-// Not `indirect` (the arrays already box the nested values), and Equatable
-// in an extension: Xcode 26.3's compiler reports a circular reference otherwise.
+// Fields in a struct rather than tuples, not `indirect` (the arrays already
+// box the nested values), Equatable in an extension: Xcode 26.3's compiler
+// reports a circular reference on this enum otherwise.
 extension JSJSON: Equatable {
     static func == (lhs: JSJSON, rhs: JSJSON) -> Bool { lhs.serialized == rhs.serialized }
 }
