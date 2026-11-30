@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-11-30
+
 ### Added
 
 - Copy Text from Screen: select an area (the panel's More menu, or a
