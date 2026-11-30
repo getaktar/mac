@@ -500,15 +500,13 @@ private extension String {
 /// JSON written the way JavaScript's `JSON.stringify` writes it (keys in
 /// the given order, `/` and non-ASCII as they are), so pages and the
 /// encrypted files' metadata come out byte for byte as in reference.mjs.
-indirect enum JSJSON: Equatable {
+indirect enum JSJSON {
     case null
     case bool(Bool)
     case int(Int64)
     case string(String)
     case array([JSJSON])
     case object([(String, JSJSON)])
-
-    static func == (lhs: JSJSON, rhs: JSJSON) -> Bool { lhs.serialized == rhs.serialized }
 
     var serialized: String {
         var out = ""
@@ -562,4 +560,10 @@ indirect enum JSJSON: Equatable {
         }
         out += "\""
     }
+}
+
+// Declared apart from the enum: Xcode 26's compiler reports a circular
+// reference when the conformance sits on the recursive enum itself.
+extension JSJSON: Equatable {
+    static func == (lhs: JSJSON, rhs: JSJSON) -> Bool { lhs.serialized == rhs.serialized }
 }
