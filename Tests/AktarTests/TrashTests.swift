@@ -1,5 +1,4 @@
 import XCTest
-@testable import Aktar
 
 final class TrashTests: XCTestCase {
     private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) }
