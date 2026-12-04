@@ -2,7 +2,6 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
-@testable import Aktar
 
 final class WatermarkTests: XCTestCase {
     func testDecodingIsLenient() throws {
