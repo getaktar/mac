@@ -30,6 +30,15 @@ final class UploadRecord: Identifiable {
     /// for an upload without one (docs/share-pages.md). Several records
     /// share a gallery's key.
     var sharePageKey: String?
+    /// True while the owner closed the page's link (Close Link): the page
+    /// key holds a "closed" page and the real one waits at
+    /// `<sharePageKey>.closed`. Nil (never closed) reads as false.
+    var sharePageClosed: Bool?
+    /// While the upload is in the bucket's trash (docs/trash.md): when it
+    /// was deleted and where the file is now. Hidden from the Library and
+    /// the local API until it's restored; nil otherwise.
+    var trashedAt: Date?
+    var trashKey: String?
     /// An encrypted upload's key, base64url of the 32 raw (or password
     /// derived) bytes, so Replace File keeps the link working.
     var encryptionKey: String?
@@ -39,6 +48,8 @@ final class UploadRecord: Identifiable {
     /// The file request this upload came in through, and its title then.
     var requestID: String?
     var requestTitle: String?
+    /// The message its sender wrote on the request page.
+    var requestNote: String?
 
     /// When the bytes in the bucket were written: the last replace, or the
     /// upload. What's compared with the object's date to tell whether the

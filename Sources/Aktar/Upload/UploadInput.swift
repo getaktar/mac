@@ -62,6 +62,8 @@ struct UploadInput: Sendable {
 struct RequestUploadContext: Sendable, Hashable {
     let id: String
     let title: String
+    /// The sender's message, if they wrote one.
+    var note: String? = nil
 }
 
 /// What a replace writes over: the history entry it updates, if there's

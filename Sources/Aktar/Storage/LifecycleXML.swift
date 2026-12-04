@@ -87,6 +87,25 @@ enum LifecycleXML {
         return document(kept + ours)
     }
 
+    /// Whether the trash rule (docs/trash.md) is in `rules` as installed.
+    static func trashRuleInPlace(_ rules: [Rule]) -> Bool {
+        rules.contains {
+            $0.id == Trash.ruleID && $0.prefix == Trash.prefix && $0.expirationDays == Trash.days && $0.status == "Enabled"
+        }
+    }
+
+    /// The configuration to PUT for the trash rule: every other rule as it
+    /// came, then the trash rule. Nil when it's already in place.
+    static func mergedWithTrash(_ existing: [Rule]) -> String? {
+        if trashRuleInPlace(existing) { return nil }
+        let kept = existing.filter { $0.id != Trash.ruleID }.map(\.raw)
+        let rule = "<ID>\(Trash.ruleID)</ID>"
+            + "<Filter><Prefix>\(Trash.prefix)</Prefix></Filter>"
+            + "<Status>Enabled</Status>"
+            + "<Expiration><Days>\(Trash.days)</Days></Expiration>"
+        return document(kept + [rule])
+    }
+
     /// Aktar's rules taken out: nil when there are none to remove, an empty
     /// string when no rules would be left (the configuration is deleted
     /// then, since S3 doesn't accept an empty one), otherwise the XML to PUT.

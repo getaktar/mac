@@ -395,7 +395,9 @@ final class UploadManager {
     /// When a newer upload went to the same key (the same name uploaded
     /// again), the file in the bucket is that one's: only this history
     /// entry is removed.
-    func deleteRemote(_ record: UploadRecord) async throws {
+    /// With Trash on (docs/trash.md) the file goes to the bucket's trash
+    /// instead; `toTrash: false` is for Undo, which withdraws the upload.
+    func deleteRemote(_ record: UploadRecord, toTrash: Bool = true) async throws {
         if isSuperseded(record) {
             repository.delete(record)
             return
@@ -406,6 +408,10 @@ final class UploadManager {
             return
         }
         let provider = StorageBackends.make(config: destination, credentials: credentials)
+        if toTrash, destination.usesTrash, !Trash.isTrashKey(record.objectKey) {
+            try await moveToTrash(record, destination: destination, provider: provider)
+            return
+        }
         try await BucketThumbnails.delete(for: record.objectKey, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.delete(objectKey: record.objectKey)
         await deletePageIfUnused(of: record, provider: provider)
@@ -633,16 +639,24 @@ final class UploadManager {
                 let originalName = filename
                 // A replace keeps the key, so it keeps the format too: only
                 // recompression and resizing apply.
-                let processing: ImageProcessing? = if zipped != nil {
+                var processing: ImageProcessing? = if zipped != nil {
                     nil
                 } else if job.input.replacing != nil {
-                    destination.imageProcessing.map { ImageProcessing(format: .original, quality: $0.quality, maxLongEdge: $0.maxLongEdge) }
+                    destination.imageProcessing.map { ImageProcessing(format: .original, quality: $0.quality, maxLongEdge: $0.maxLongEdge, watermark: $0.watermark) }
                         .flatMap { $0.isOff ? nil : $0 }
                 } else {
                     destination.imageProcessing
                 }
+                // A file request brings someone else's files: no watermark
+                // on them (docs/watermark.md).
+                if job.input.request != nil, processing?.watermark != nil {
+                    processing?.watermark = nil
+                    if processing?.isOff == true { processing = nil }
+                }
+                let settings = processing
+                let logo = settings?.watermark?.logo == true ? WatermarkLogo.image(for: destination.id) : nil
                 let processed = try await offMain {
-                    try ImageProcessor.process(original, filename: originalName, settings: processing, policy: policy)
+                    try ImageProcessor.process(original, filename: originalName, settings: settings, policy: policy, logo: logo)
                 }
                 defer { if let processed { ImageProcessor.removeCopy(processed.url) } }
                 if let processed {
@@ -954,7 +968,8 @@ final class UploadManager {
                             thumbnailLink: thumbnailLink, text: text, expires: expires,
                             encrypted: encryptionKeys.map { (fileLink, bodySize, $0.salt != nil) }
                         )
-                        try await self.writePage(page, key: pageKey, provider: provider)
+                        // While its link is closed the page is rebuilt aside.
+                        try await self.writePage(page, key: self.pageWriteKey(pageKey, destinationID: destination.id), provider: provider)
                         share = ShareOutcome(pageKey: pageKey, fileLink: fileLink, fragment: encryptionKeys?.fragment, keys: encryptionKeys)
                     } catch let error as CancellationError {
                         throw error
@@ -1235,6 +1250,7 @@ final class UploadManager {
         if let request = job.input.request {
             record.requestID = request.id
             record.requestTitle = request.title
+            record.requestNote = request.note
         }
         if share != nil || job.input.request != nil { try? repository.modelContext.save() }
         if job.input.replacing == nil, let action = job.actionID.flatMap({ actions[$0] }) {
@@ -1585,6 +1601,10 @@ extension UploadManager {
         }
         guard let destination = destinationStore.destinations.first(where: { $0.id == destinationID }) else { return }
         let provider = StorageBackends.make(config: destination, credentials: try KeychainService.load(for: destination.id))
+        if destination.usesTrash {
+            try await trashObject(key: key, destination: destination, provider: provider)
+            return
+        }
         try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.delete(objectKey: key)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)

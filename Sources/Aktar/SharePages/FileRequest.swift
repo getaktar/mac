@@ -19,6 +19,10 @@ struct FileRequest: Codable, Identifiable, Equatable, Sendable {
     var received: Int
     /// When it was closed and its prefix emptied; nil while open.
     var closedAt: Date?
+    /// The extensions it takes (lowercase, no dot); nil or empty takes any.
+    var accept: [String]?
+    /// Where to post when files arrive (`RequestWebhook`); nil for none.
+    var webhook: String?
 
     /// Checked until an hour after it expires (a file sent at the last
     /// moment), then closed after a last check.
@@ -43,12 +47,21 @@ enum FileRequests {
     /// What the sheet offers.
     static let durations: [TimeInterval] = [3600, 86_400, 7 * 86_400]
     static let defaultDuration: TimeInterval = 86_400
+
+    /// The option nearest a request's own length, for Clone.
+    static func nearestDuration(to length: TimeInterval) -> TimeInterval {
+        durations.min { abs($0 - length) < abs($1 - length) } ?? defaultDuration
+    }
     static let slotOptions = [1, 5, 10, 20]
     static let defaultSlots = 10
     static let sizeOptions: [Int64] = [100_000_000, 1_000_000_000, 2_000_000_000, 5_000_000_000]
     static let defaultMaxBytes: Int64 = 2_000_000_000
     static let maxTitleLength = 100
     static let maxNoteLength = 1000
+    /// A sender's message, as the page cuts it.
+    static let maxSenderNoteLength = 500
+    /// At most this many extensions in `accept`.
+    static let maxAcceptCount = 30
     /// A slot's file without its metadata is taken after this long.
     static let metadataWait: TimeInterval = 600
     /// A slot's metadata is read only up to this size.
@@ -98,13 +111,65 @@ enum FileRequests {
         return name
     }
 
-    /// The name in a slot's metadata (`{ v, name, type, size, sent }`), or
-    /// nil when it can't be read. `type` is ignored: the destination
+    /// The name in a slot's metadata (`{ v, name, type, size, sent, note }`),
+    /// or nil when it can't be read. `type` is ignored: the destination
     /// decides the Content-Type from the extension.
     static func metadataName(_ data: Data) -> String? {
-        guard data.count <= maxMetadataBytes,
-              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-        return object["name"] as? String
+        metadataObject(data)?["name"] as? String
+    }
+
+    /// The sender's message in a slot's metadata, cleaned up, or nil.
+    static func metadataNote(_ data: Data) -> String? {
+        sanitizedNote(metadataObject(data)?["note"] as? String)
+    }
+
+    private static func metadataObject(_ data: Data) -> [String: Any]? {
+        guard data.count <= maxMetadataBytes else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    /// A sender's message as kept: no control characters but line breaks
+    /// and tabs, trimmed, at most 500 characters; nil when nothing's left.
+    static func sanitizedNote(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let kept = String(String.UnicodeScalarView(raw.unicodeScalars.filter { scalar in
+            scalar == "\n" || scalar == "\t" || scalar.properties.generalCategory != .control
+        }))
+        let note = String(kept.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxSenderNoteLength))
+        return note.isEmpty ? nil : note
+    }
+
+    // MARK: - File types
+
+    enum AcceptError: Error, Equatable {
+        /// Something that isn't an extension (1-16 of a-z, 0-9).
+        case invalid(String)
+        case tooMany
+    }
+
+    /// "png, .JPG pdf" as ["png", "jpg", "pdf"]: split on commas and
+    /// spaces, a leading dot dropped, lowercased, duplicates removed.
+    /// Empty text is any type ([]).
+    static func parseAccept(_ text: String) throws -> [String] {
+        var result: [String] = []
+        for part in text.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }) {
+            var ext = part.lowercased()
+            if ext.hasPrefix(".") { ext.removeFirst() }
+            guard (1...16).contains(ext.count), ext.allSatisfy({ ($0.isASCII && $0.isLetter) || ($0.isASCII && $0.isNumber) }) else {
+                throw AcceptError.invalid(String(part))
+            }
+            if !result.contains(ext) { result.append(ext) }
+        }
+        guard result.count <= maxAcceptCount else { throw AcceptError.tooMany }
+        return result
+    }
+
+    /// Whether a file name's extension is one the request takes. Any name
+    /// passes an empty list; a name without an extension passes no other.
+    static func isAccepted(_ name: String, accept: [String]?) -> Bool {
+        guard let accept, !accept.isEmpty else { return true }
+        let ext = (name as NSString).pathExtension.lowercased()
+        return !ext.isEmpty && accept.contains(ext)
     }
 
     // MARK: - Collecting

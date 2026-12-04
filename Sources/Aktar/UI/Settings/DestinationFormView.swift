@@ -33,6 +33,14 @@ struct DestinationFormView: View {
     @State private var imageFormat: ImageProcessing.Format
     @State private var imageQuality: Int?
     @State private var imageMaxLongEdge: Int?
+    /// docs/watermark.md: off, text or a logo kept on this Mac.
+    @State private var watermarkKind: WatermarkKind
+    @State private var watermarkText: String
+    @State private var watermarkPosition: Watermark.Position
+    @State private var watermarkOpacity: Int
+    @State private var watermarkScale: Int
+    @State private var watermarkLogo: NSImage?
+    @State private var watermarkError: String?
     @State private var thumbnailMode: ThumbnailMode
     @State private var useForKinds: Set<FileRouting.Kind>
     @State private var useForExtensions: String
@@ -45,6 +53,8 @@ struct DestinationFormView: View {
     @State private var hooks: [WatchHook]
     @State private var beforeUploadScript: String?
     @State private var sharePage: Bool
+    /// Deleted files go to the bucket's trash first (docs/trash.md).
+    @State private var trash: Bool
     @State private var encryption: ShareEncryption.Mode?
     @State private var shortLinks: ShortLinkFormState
     /// The provider of the short link token saved for this destination.
@@ -131,6 +141,13 @@ struct DestinationFormView: View {
         _imageFormat = State(initialValue: existing?.imageProcessing?.format ?? .original)
         _imageQuality = State(initialValue: existing?.imageProcessing?.quality)
         _imageMaxLongEdge = State(initialValue: existing?.imageProcessing?.maxLongEdge)
+        let watermark = existing?.imageProcessing?.watermark
+        _watermarkKind = State(initialValue: watermark?.logo == true ? .logo : watermark?.cleanText != nil ? .text : .off)
+        _watermarkText = State(initialValue: watermark?.text ?? "")
+        _watermarkPosition = State(initialValue: watermark?.position ?? .bottomRight)
+        _watermarkOpacity = State(initialValue: watermark?.opacity ?? 50)
+        _watermarkScale = State(initialValue: watermark?.scale ?? 20)
+        _watermarkLogo = State(initialValue: existing.flatMap { NSImage(contentsOf: WatermarkLogo.url(for: $0.id)) })
         _thumbnailMode = State(initialValue: existing?.thumbnailMode ?? .default)
         _useForKinds = State(initialValue: Set(existing?.useFor?.kinds ?? []))
         _useForExtensions = State(initialValue: (existing?.useFor?.extensions ?? []).joined(separator: ", "))
@@ -139,6 +156,7 @@ struct DestinationFormView: View {
         _hooks = State(initialValue: existing?.hooks ?? [])
         _beforeUploadScript = State(initialValue: existing?.beforeUploadScript)
         _sharePage = State(initialValue: existing?.sharePage ?? false)
+        _trash = State(initialValue: existing?.usesTrash ?? true)
         _encryption = State(initialValue: existing?.encryption)
         _shortLinks = State(initialValue: ShortLinkFormState(existing?.shortLinks))
         let hasShortLinkToken = existing.flatMap { try? KeychainService.load(for: $0.id).shortLinkToken }.map { !$0.isEmpty } ?? false
@@ -253,6 +271,8 @@ struct DestinationFormView: View {
                 uploadDefaultsSection
 
                 sharingSection
+
+                trashSection
 
                 useForSection
 
@@ -830,6 +850,54 @@ struct DestinationFormView: View {
                     Text(ImageProcessing.sizeLabel(size)).tag(Int?.some(size))
                 }
             }
+            Picker("Watermark", selection: $watermarkKind) {
+                Text("Off").tag(WatermarkKind.off)
+                Text("Text").tag(WatermarkKind.text)
+                Text("Logo").tag(WatermarkKind.logo)
+            }
+            if watermarkKind == .text {
+                TextField("Text", text: $watermarkText, prompt: Text(verbatim: "\u{00A9} \(name.isEmpty ? "Aktar" : name)"))
+            }
+            if watermarkKind == .logo {
+                HStack {
+                    if let watermarkLogo {
+                        Image(nsImage: watermarkLogo)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: 80, maxHeight: 32)
+                    }
+                    Spacer()
+                    Button("Choose Image\u{2026}", action: chooseWatermarkLogo)
+                    if watermarkLogo != nil {
+                        Button("Remove") {
+                            WatermarkLogo.remove(for: destinationID)
+                            watermarkLogo = nil
+                        }
+                    }
+                }
+                if let watermarkError {
+                    Text(watermarkError).font(.caption).foregroundStyle(.red)
+                }
+            }
+            if watermarkKind != .off {
+                Picker("Position", selection: $watermarkPosition) {
+                    ForEach(Watermark.Position.allCases) { position in
+                        Text(position.label).tag(position)
+                    }
+                }
+                Picker("Opacity", selection: $watermarkOpacity) {
+                    ForEach(Watermark.opacityOptions, id: \.self) { Text(verbatim: "\($0)%").tag($0) }
+                }
+                Picker("Size", selection: $watermarkScale) {
+                    Text("Small").tag(10)
+                    Text("Medium").tag(20)
+                    Text("Large").tag(30)
+                }
+                Text("Drawn on photos before they're uploaded. The original on this device stays as it is.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } header: {
             Text("Image Processing")
         } footer: {
@@ -1167,8 +1235,30 @@ struct DestinationFormView: View {
                 isS3 && Connection(old) == Connection(endpoint: endpoint, bucket: bucket, region: region)
                     && old.publicBaseURL == publicBaseURL && old.temporaryLink == temporaryLink ? old.requestCorsOrigin : nil
             },
-            sshHostKey: isSFTP ? currentHostKey : nil
+            sshHostKey: isSFTP ? currentHostKey : nil,
+            trash: trash ? nil : false
         )
+    }
+
+    /// Trash (docs/trash.md).
+    private var trashSection: some View {
+        Section {
+            Toggle(isOn: $trash) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Keep Deleted Files for 30 Days")
+                    Text("Deleted files go to a trash folder in your bucket first, so you can restore them with the same link.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if trash, let existing, existing.usesTrash, !TrashRuleStore.shared.isActive(existing.id) {
+                Text("This key can't set a lifecycle rule, so Aktar empties the trash itself while it's running.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// Share Page and Encryption (docs/share-pages.md), with the warnings
@@ -1282,8 +1372,34 @@ struct DestinationFormView: View {
 
     /// Nil when everything is off, so the destination stays as before.
     private var currentImageProcessing: ImageProcessing? {
-        let processing = ImageProcessing(format: imageFormat, quality: imageQuality, maxLongEdge: imageMaxLongEdge)
+        let processing = ImageProcessing(format: imageFormat, quality: imageQuality, maxLongEdge: imageMaxLongEdge, watermark: currentWatermark)
         return processing.isOff ? nil : processing
+    }
+
+    private var currentWatermark: Watermark? {
+        let watermark: Watermark
+        switch watermarkKind {
+        case .off: return nil
+        case .text: watermark = Watermark(text: watermarkText, position: watermarkPosition, opacity: watermarkOpacity, scale: watermarkScale)
+        case .logo:
+            guard watermarkLogo != nil else { return nil }
+            watermark = Watermark(logo: true, position: watermarkPosition, opacity: watermarkOpacity, scale: watermarkScale)
+        }
+        return watermark.isEmpty ? nil : watermark
+    }
+
+    private func chooseWatermarkLogo() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try WatermarkLogo.save(from: url, for: destinationID)
+            watermarkLogo = NSImage(contentsOf: WatermarkLogo.url(for: destinationID))
+            watermarkError = nil
+        } catch {
+            watermarkError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
     }
 
     private func testConnection() async {
@@ -1377,6 +1493,10 @@ struct DestinationFormView: View {
             ExpiryRuleStore.shared.set(config.id, active: false)
         }
         onSave(config, credentials)
+        if config.usesTrash {
+            let manager = appState.uploadManager
+            Task { await manager.setUpTrashRule(for: config) }
+        }
     }
 }
 
@@ -1396,5 +1516,21 @@ enum SSHKeyFilePanel {
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         guard let data = try? Data(contentsOf: url), data.count < 64 * 1024, let text = String(data: data, encoding: .utf8) else { return "" }
         return text
+    }
+}
+
+enum WatermarkKind: Hashable {
+    case off, text, logo
+}
+
+extension Watermark.Position {
+    var label: String {
+        switch self {
+        case .topLeft: String(localized: "Top Left")
+        case .topRight: String(localized: "Top Right")
+        case .bottomLeft: String(localized: "Bottom Left")
+        case .bottomRight: String(localized: "Bottom Right")
+        case .center: String(localized: "Center")
+        }
     }
 }

@@ -9,8 +9,8 @@ options:
 # One version for the app and its Share extension, which must match.
 settings:
   base:
-    MARKETING_VERSION: "0.25.0"
-    CURRENT_PROJECT_VERSION: "34"
+    MARKETING_VERSION: "0.26.0"
+    CURRENT_PROJECT_VERSION: "35"
 
 packages:
   Soto:
@@ -223,6 +223,7 @@ targets:
       - path: Sources/Aktar/Upload/ImageMetadata.swift
       - path: Sources/Aktar/Upload/FolderUpload.swift
       - path: Sources/Aktar/Upload/ImageProcessing.swift
+      - path: Sources/Aktar/Upload/Watermark.swift
       - path: Sources/Aktar/Upload/UploadExpiry.swift
       - path: Sources/Aktar/Upload/CopiedLink.swift
       - path: Sources/Aktar/Upload/BeforeUploadOutput.swift
@@ -251,6 +252,7 @@ targets:
       - path: Sources/Aktar/Storage/S3Provider.swift
       - path: Sources/Aktar/Storage/S3Transfer.swift
       - path: Sources/Aktar/Storage/LifecycleXML.swift
+      - path: Sources/Aktar/Trash/Trash.swift
       - path: Sources/Aktar/Storage/CloudflareSetup.swift
       - path: Sources/Aktar/Upload/MultipartUpload.swift
       - path: Sources/Aktar/Thumbnails/BucketThumbnails.swift
@@ -261,6 +263,7 @@ targets:
       - path: Sources/Aktar/Upload/UploadOutbox.swift
       - path: Sources/Aktar/Upload/NetworkMonitor.swift
       - path: Sources/Aktar/SharePages
+      - path: Sources/Aktar/Requests/RequestWebhook.swift
       - path: Sources/Aktar/Transfer/ShareXConfigImport.swift
       - path: docs/short-link-providers.json
         buildPhase: resources

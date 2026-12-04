@@ -53,6 +53,7 @@ final class AppState {
             }
         }
         startExpirySweep()
+        startTrashSweep()
         fileRequests.start()
         RemoteThumbnailLoader.shared.repository = repository
         destinationStore.onUpdate = { [weak self] old, new in
@@ -124,6 +125,23 @@ final class AppState {
             while let manager = self?.uploadManager {
                 await manager.deleteExpired()
                 try? await Task.sleep(for: .seconds(3600))
+            }
+        }
+    }
+
+    /// The trash (docs/trash.md): at launch the rule is set up where it
+    /// isn't known to be there, then the app empties the trash itself for
+    /// destinations without one, at launch and once a day.
+    private func startTrashSweep() {
+        Task { [weak self] in
+            if let manager = self?.uploadManager, let store = self?.destinationStore {
+                for destination in store.destinations where destination.usesTrash && !TrashRuleStore.shared.isActive(destination.id) {
+                    await manager.setUpTrashRule(for: destination)
+                }
+            }
+            while let manager = self?.uploadManager {
+                await manager.sweepTrash()
+                try? await Task.sleep(for: .seconds(86_400))
             }
         }
     }

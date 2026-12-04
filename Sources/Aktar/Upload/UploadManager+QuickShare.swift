@@ -382,7 +382,7 @@ extension UploadManager {
             guard let uploadID, let record = repository.record(id: uploadID) else { return }
             let name = record.localFilename
             do {
-                try await deleteRemote(record)
+                try await deleteRemote(record, toTrash: false)
                 if showsSuccessNotifications { NotificationService.notifyUndone(names: [name]) }
             } catch {
                 NotificationService.notifyRemoteDeleteFailed(filename: name, reason: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
@@ -410,7 +410,7 @@ extension UploadManager {
                 let name = record.localFilename
                 names.append(name)
                 do {
-                    try await deleteRemote(record)
+                    try await deleteRemote(record, toTrash: false)
                 } catch {
                     failures.append((name, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
                 }

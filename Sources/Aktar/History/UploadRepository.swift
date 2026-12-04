@@ -160,7 +160,8 @@ final class UploadRepository {
                 }
             }
         )
-        return (try? modelContext.fetch(descriptor)) ?? []
+        // One in the trash isn't at its key any more.
+        return ((try? modelContext.fetch(descriptor)) ?? []).filter { $0.trashedAt == nil }
     }
 
     /// An earlier upload of the same bytes to the same destination whose
@@ -174,10 +175,12 @@ final class UploadRepository {
     func reusableRecord(destinationID: UUID, contentHash: String, expiryDays: Int?, now: Date = .now) -> UploadRecord? {
         let hash: String? = contentHash
         let descriptor = FetchDescriptor<UploadRecord>(
-            predicate: #Predicate { $0.destinationID == destinationID && $0.contentHash == hash && $0.remoteDeletedAt == nil },
+            predicate: #Predicate { $0.destinationID == destinationID && $0.contentHash == hash && $0.remoteDeletedAt == nil && $0.trashedAt == nil },
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
         return ((try? modelContext.fetch(descriptor)) ?? []).first { record in
+            // A closed link isn't handed out again.
+            if record.sharePageClosed == true { return false }
             if let expiryDays {
                 guard let expiresAt = record.expiresAt, expiresAt > now else { return false }
                 guard UploadExpiry.days(forKey: record.objectKey) == expiryDays else { return false }
@@ -195,7 +198,7 @@ final class UploadRepository {
     func records(sharePageKey key: String, destinationID: UUID) -> [UploadRecord] {
         let pageKey: String? = key
         let descriptor = FetchDescriptor<UploadRecord>(
-            predicate: #Predicate { $0.sharePageKey == pageKey && $0.destinationID == destinationID }
+            predicate: #Predicate { $0.sharePageKey == pageKey && $0.destinationID == destinationID && $0.trashedAt == nil }
         )
         return (try? modelContext.fetch(descriptor)) ?? []
     }
@@ -203,8 +206,20 @@ final class UploadRepository {
     /// History entries of the object at `key`.
     func records(key: String, destinationID: UUID) -> [UploadRecord] {
         let descriptor = FetchDescriptor<UploadRecord>(
-            predicate: #Predicate { $0.objectKey == key && $0.destinationID == destinationID }
+            predicate: #Predicate { $0.objectKey == key && $0.destinationID == destinationID && $0.trashedAt == nil }
         )
         return (try? modelContext.fetch(descriptor)) ?? []
+    }
+
+    /// History entries in a destination's trash (docs/trash.md).
+    func trashedRecords(destinationID: UUID) -> [UploadRecord] {
+        let descriptor = FetchDescriptor<UploadRecord>(
+            predicate: #Predicate { $0.destinationID == destinationID && $0.trashedAt != nil }
+        )
+        return (try? modelContext.fetch(descriptor)) ?? []
+    }
+
+    func save() {
+        try? modelContext.save()
     }
 }

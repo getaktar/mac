@@ -52,7 +52,8 @@ enum ImageProcessor {
     /// The metadata `policy` is applied to the copy, so it doesn't go
     /// through `ImageMetadataStripper` again. `filename` is the name the
     /// upload goes by, whose extension changes with the format.
-    static func process(_ url: URL, filename: String, settings: ImageProcessing?, policy: ImageMetadataPolicy) throws -> Output? {
+    /// `logo` is the destination's watermark logo, if it has one.
+    static func process(_ url: URL, filename: String, settings: ImageProcessing?, policy: ImageMetadataPolicy, logo: CGImage? = nil) throws -> Output? {
         guard let settings, !settings.isOff else { return nil }
         let sourceSize = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
         guard sourceSize > 0, sourceSize <= maxSourceBytes,
@@ -70,6 +71,9 @@ enum ImageProcessor {
               !ImagePixelLimit.isTooLarge(width: pixelWidth, height: pixelHeight) else { return nil }
         let longest = max(pixelWidth, pixelHeight)
         let needsResize = settings.maxLongEdge.map { longest > $0 } ?? false
+        // A logo whose file is gone falls back to the text, or to none:
+        // the rest of the processing still applies then.
+        let watermarking = settings.watermark.map { ($0.logo == true && logo != nil) || $0.cleanText != nil } ?? false
 
         var format = settings.format
         if format == .avif, !canEncodeAVIF { format = .original }
@@ -83,11 +87,11 @@ enum ImageProcessor {
             // Already that format: only a resize or a new quality changes it.
             if targetType == type {
                 let recompress = settings.quality != nil && format == .jpeg
-                guard needsResize || recompress else { return nil }
+                guard needsResize || recompress || watermarking else { return nil }
             }
         case .original:
             let recompress = settings.quality != nil && lossyTypes.contains(type)
-            guard needsResize || recompress else { return nil }
+            guard needsResize || recompress || watermarking else { return nil }
             targetType = type
         }
 
@@ -103,6 +107,10 @@ enum ImageProcessor {
         if needsResize, let maxLongEdge = settings.maxLongEdge {
             guard let resized = resize(decoded, longestSide: maxLongEdge) else { return nil }
             image = resized
+        }
+        if watermarking, let watermark = settings.watermark {
+            guard let marked = watermark.draw(on: image, logo: logo) else { return nil }
+            image = marked
         }
         if format == .jpeg, hasAlpha(image) {
             guard let flat = onWhite(image) else { return nil }
@@ -147,7 +155,7 @@ enum ImageProcessor {
 
         // Recompressed in its own format without being resized: only worth
         // it when it's actually smaller.
-        if format == .original, !needsResize {
+        if format == .original, !needsResize, !watermarking {
             let newSize = (try? output.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? .max
             if newSize >= sourceSize {
                 try? FileManager.default.removeItem(at: directory)

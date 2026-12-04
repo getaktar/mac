@@ -1,0 +1,271 @@
+import AppKit
+import SwiftUI
+
+/// What the Trash view shows (docs/trash.md, "Restoring"): per destination
+/// with Trash on, what's under its `.aktar-trash/`.
+@MainActor
+@Observable
+final class TrashModel {
+    struct Item: Identifiable, Hashable {
+        let destinationID: UUID
+        let entry: Trash.Entry
+        let size: Int64
+        var id: String { destinationID.uuidString + "|" + entry.trashKey }
+
+        static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
+        func hash(into hasher: inout Hasher) { hasher.combine(id) }
+    }
+
+    struct Group: Identifiable {
+        let destination: DestinationConfig
+        var items: [Item]
+        /// Every key under its trash, pages included (Empty Trash).
+        var allKeys: [String]
+        var error: String?
+        var id: UUID { destination.id }
+    }
+
+    private(set) var groups: [Group] = []
+    private(set) var isLoading = false
+    var selection: Set<String> = []
+    var busy = false
+    var error: String?
+
+    var selectedItems: [Item] {
+        groups.flatMap(\.items).filter { selection.contains($0.id) }
+    }
+
+    func load(_ appState: AppState) async {
+        isLoading = true
+        defer { isLoading = false }
+        var loaded: [Group] = []
+        for destination in appState.destinationStore.destinations where destination.usesTrash && destination.capabilities.list {
+            do {
+                let objects = try await appState.uploadManager.listTrash(destination)
+                let items = Trash.listed(objects).map { Item(destinationID: destination.id, entry: $0.entry, size: $0.size) }
+                loaded.append(Group(destination: destination, items: items, allKeys: objects.map(\.key)))
+            } catch {
+                loaded.append(Group(destination: destination, items: [], allKeys: [], error: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
+            }
+        }
+        groups = loaded
+        let ids = Set(loaded.flatMap(\.items).map(\.id))
+        selection = selection.filter(ids.contains)
+    }
+
+    /// Restore, asking first for each one whose key is taken.
+    func restore(_ items: [Item], appState: AppState) async {
+        busy = true
+        defer { busy = false }
+        error = nil
+        for item in items {
+            guard let destination = appState.destinationStore.destinations.first(where: { $0.id == item.destinationID }) else { continue }
+            do {
+                let target = try await appState.uploadManager.restoreTarget(item.entry, destination: destination)
+                if target.renamed {
+                    let newName = String(target.key.split(separator: "/").last ?? "")
+                    let alert = NSAlert()
+                    alert.messageText = String(localized: "A file named \(item.entry.name) is already there. Restore it as \(newName)?")
+                    alert.informativeText = String(localized: "Its link changes to the new name.")
+                    alert.addButton(withTitle: String(localized: "Restore"))
+                    alert.addButton(withTitle: String(localized: "Cancel"))
+                    guard alert.runModal() == .alertFirstButtonReturn else { continue }
+                }
+                try await appState.uploadManager.restoreFromTrash(item.entry, to: target.key, destination: destination)
+            } catch {
+                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                break
+            }
+        }
+        await load(appState)
+    }
+
+    /// Delete for Good: the items and the pages that went with them.
+    func deleteForGood(_ items: [Item], appState: AppState) async {
+        guard confirm(count: items.count) else { return }
+        busy = true
+        defer { busy = false }
+        error = nil
+        for group in groups {
+            let chosen = Set(items.filter { $0.destinationID == group.id }.map(\.entry.trashKey))
+            guard !chosen.isEmpty else { continue }
+            let keys = group.allKeys.filter { key in chosen.contains(key) || chosen.contains { Trash.isCompanion(key, of: $0) } }
+            do {
+                try await appState.uploadManager.deleteFromTrash(keys, destination: group.destination)
+            } catch {
+                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
+        await load(appState)
+    }
+
+    /// Empty Trash: everything under one destination's `.aktar-trash/`.
+    func empty(_ group: Group, appState: AppState) async {
+        guard confirm(count: group.items.count) else { return }
+        busy = true
+        defer { busy = false }
+        error = nil
+        do {
+            try await appState.uploadManager.deleteFromTrash(group.allKeys, destination: group.destination)
+        } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        await load(appState)
+    }
+
+    private func confirm(count: Int) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = count == 1
+            ? String(localized: "Delete 1 file for good?")
+            : String(localized: "Delete \(count) files for good?")
+        alert.informativeText = String(localized: "This can't be undone.")
+        alert.addButton(withTitle: String(localized: "Delete for Good"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.buttons.first?.hasDestructiveAction = true
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+}
+
+struct TrashListView: View {
+    @Bindable var model: TrashModel
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        Group {
+            if model.groups.allSatisfy({ $0.items.isEmpty && $0.error == nil }) {
+                VStack(spacing: 10) {
+                    Image(systemName: "trash")
+                        .font(.title)
+                        .foregroundStyle(.secondary)
+                    Text("The trash is empty").font(.headline)
+                    Text("Deleted files stay here for 30 days. Restoring one brings back its link.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    if model.isLoading { ProgressView().controlSize(.small) }
+                }
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(selection: $model.selection) {
+                    ForEach(model.groups) { group in
+                        Section {
+                            if let error = group.error {
+                                Text(error).font(.caption).foregroundStyle(.red)
+                            }
+                            ForEach(group.items) { item in
+                                TrashRow(item: item)
+                                    .tag(item.id)
+                                    .contextMenu {
+                                        let targets = model.selection.contains(item.id) ? model.selectedItems : [item]
+                                        Button("Restore") { Task { await model.restore(targets, appState: appState) } }
+                                        Button("Delete for Good\u{2026}", role: .destructive) { Task { await model.deleteForGood(targets, appState: appState) } }
+                                    }
+                            }
+                        } header: {
+                            HStack {
+                                Text(verbatim: group.destination.name)
+                                Spacer()
+                                if !group.allKeys.isEmpty {
+                                    Button("Empty Trash\u{2026}") { Task { await model.empty(group, appState: appState) } }
+                                        .buttonStyle(.link)
+                                        .font(.caption)
+                                        .disabled(model.busy)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Trash")
+        .toolbar {
+            ToolbarItem {
+                Button("Reload", systemImage: "arrow.clockwise") { Task { await model.load(appState) } }
+                    .disabled(model.isLoading)
+            }
+        }
+        .task { await model.load(appState) }
+    }
+}
+
+private struct TrashRow: View {
+    let item: TrashModel.Item
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: item.entry.name).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: [
+                item.entry.folder.isEmpty ? "/" : item.entry.folder,
+                ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file),
+            ].joined(separator: " \u{00B7} "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            // As docs/trash.md lists it, so the list says when each goes for good.
+            let days = Trash.daysLeft(deletedOn: item.entry.deletedOn)
+            Text(days == 1 ? String(localized: "Deleted for good in 1 day") : String(localized: "Deleted for good in \(days) days"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+}
+
+struct TrashDetailView: View {
+    @Bindable var model: TrashModel
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let items = model.selectedItems
+        VStack(alignment: .leading, spacing: 16) {
+            if items.isEmpty {
+                Text("Select a file to restore it")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                if items.count == 1, let item = items.first {
+                    Text(verbatim: item.entry.name).font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 8) {
+                        DetailRow(label: "Folder", value: item.entry.folder.isEmpty ? "/" : item.entry.folder)
+                        DetailRow(label: "Deleted", value: item.entry.deletedOn.formatted(date: .abbreviated, time: .omitted))
+                        DetailRow(label: "File size", value: ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
+                    }
+                    let days = Trash.daysLeft(deletedOn: item.entry.deletedOn)
+                    Text(days == 1 ? String(localized: "Deleted for good in 1 day") : String(localized: "Deleted for good in \(days) days"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("\(items.count) files selected").font(.title3.bold())
+                }
+                HStack {
+                    Button("Restore") { Task { await model.restore(items, appState: appState) } }
+                        .keyboardShortcut(.defaultAction)
+                    Button("Delete for Good\u{2026}", role: .destructive) { Task { await model.deleteForGood(items, appState: appState) } }
+                }
+                .disabled(model.busy)
+                if let error = model.error {
+                    Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(24)
+    }
+}
+
+/// The delete confirmation's message: the trash keeps the file (docs/trash.md).
+enum DeleteCopy {
+    static func message(count: Int, trash: Bool) -> String {
+        if trash {
+            return count > 1
+                ? String(localized: "The files go to the trash in your bucket. For 30 days you can restore them from the Library's Trash, with the same links.")
+                : String(localized: "The file goes to the trash in your bucket. For 30 days you can restore it from the Library's Trash, with the same link.")
+        }
+        return count > 1
+            ? String(localized: "The remote files will be removed and their links may stop working. This can\u{2019}t be undone.")
+            : String(localized: "The remote file will be removed and its link may stop working. This can\u{2019}t be undone.")
+    }
+}

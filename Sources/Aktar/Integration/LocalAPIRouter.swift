@@ -120,7 +120,8 @@ final class LocalAPIRouter {
         let query = request.query["query"]?.trimmingCharacters(in: .whitespaces) ?? ""
         let destinationID = request.query["destinationId"].flatMap(UUID.init(uuidString:))
 
-        var descriptor = FetchDescriptor<UploadRecord>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        // Not the ones in the trash (docs/trash.md).
+        var descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.trashedAt == nil }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         if query.isEmpty, destinationID == nil {
             descriptor.fetchLimit = limit
         }
@@ -498,8 +499,9 @@ final class LocalAPIRouter {
                 // Thumbnail folders are Aktar's own, as in the bucket view.
                 let listing = BucketListing(
                     prefix: page.prefix,
-                    folders: page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: thumbnailPrefixes) },
-                    objects: page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: thumbnailPrefixes) },
+                    // And the trash (docs/trash.md).
+                    folders: page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: thumbnailPrefixes) && $0 != Trash.prefix },
+                    objects: page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: thumbnailPrefixes) && !Trash.isTrashKey($0.key) },
                     nextContinuationToken: page.nextContinuationToken
                 )
                 return .json(200, listingDTO(listing, destination: destination))
@@ -545,6 +547,11 @@ final class LocalAPIRouter {
                     return .error(400, "The key query parameter is required.")
                 }
                 if let problem = Self.problem(withExistingKey: key) { return .error(400, "key: \(problem)") }
+                if destination.usesTrash {
+                    // To the trash (docs/trash.md); history entries stay, hidden.
+                    try await appState.uploadManager.trashObject(key: key, destination: destination, provider: storage)
+                    return .json(200, ["deleted": key])
+                }
                 try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes, provider: storage)
                 try await storage.delete(objectKey: key)
                 RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
@@ -666,7 +673,7 @@ final class LocalAPIRouter {
     }
 
     private func record(id: UUID) -> UploadRecord? {
-        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == id })
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == id && $0.trashedAt == nil })
         return try? appState.repository.modelContext.fetch(descriptor).first
     }
 

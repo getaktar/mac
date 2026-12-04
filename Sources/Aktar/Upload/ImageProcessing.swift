@@ -22,16 +22,21 @@ struct ImageProcessing: Codable, Hashable {
     var quality: Int?
     /// Longest side in pixels; nil keeps the size. Never upscales.
     var maxLongEdge: Int?
+    /// Drawn on each photo (docs/watermark.md); nil is none.
+    var watermark: Watermark?
 
     static let qualityOptions = [90, 80, 65]
     static let sizeOptions = [3840, 2560, 1920, 1280, 1024]
 
-    var isOff: Bool { format == .original && quality == nil && maxLongEdge == nil }
+    var isOff: Bool { format == .original && quality == nil && maxLongEdge == nil && !hasWatermark }
 
-    init(format: Format = .original, quality: Int? = nil, maxLongEdge: Int? = nil) {
+    var hasWatermark: Bool { watermark.map { !$0.isEmpty } ?? false }
+
+    init(format: Format = .original, quality: Int? = nil, maxLongEdge: Int? = nil, watermark: Watermark? = nil) {
         self.format = format
         self.quality = quality
         self.maxLongEdge = maxLongEdge
+        self.watermark = watermark
     }
 
     /// Lenient, so a value written by a newer app (or another platform)
@@ -41,6 +46,7 @@ struct ImageProcessing: Codable, Hashable {
         format = (try? container.decodeIfPresent(String.self, forKey: .format)).flatMap { $0.flatMap(Format.init(rawValue:)) } ?? .original
         quality = try? container.decodeIfPresent(Int.self, forKey: .quality)
         maxLongEdge = try? container.decodeIfPresent(Int.self, forKey: .maxLongEdge)
+        watermark = ((try? container.decodeIfPresent(Watermark.self, forKey: .watermark)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     static func qualityLabel(_ quality: Int?) -> String {

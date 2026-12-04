@@ -82,9 +82,7 @@ struct BucketListView: View {
                     Task { await model.delete(keys, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks) }
                 }
             } message: {
-                Text(keysPendingDeletion.count > 1
-                    ? String(localized: "The remote files will be removed and their links may stop working. This can\u{2019}t be undone.")
-                    : String(localized: "The remote file will be removed and its link may stop working. This can\u{2019}t be undone."))
+                Text(DeleteCopy.message(count: keysPendingDeletion.count, trash: model.destination.usesTrash))
             }
             .shortLinkMoveWarning($pendingMove) { move in
                 Task { await model.move(move.object, to: move.target, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks) }
@@ -688,7 +686,7 @@ private struct BucketObjectDetailView: View {
                 Task { await model.delete([object.key], repository: appState.repository, shortLinks: appState.uploadManager.shortLinks) }
             }
         } message: {
-            Text("The remote file will be removed and its link may stop working. This can\u{2019}t be undone.")
+            Text(DeleteCopy.message(count: 1, trash: model.destination.usesTrash))
         }
         .alert("Rename or Move", isPresented: $isMoving) {
             TextField("Path", text: $moveTarget)
@@ -859,7 +857,7 @@ private struct BucketMultiSelectionView: View {
                 Task { await model.delete(keys, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks) }
             }
         } message: {
-            Text("The remote files will be removed and their links may stop working. This can\u{2019}t be undone.")
+            Text(DeleteCopy.message(count: 2, trash: model.destination.usesTrash))
         }
     }
 }

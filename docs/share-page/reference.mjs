@@ -59,6 +59,9 @@ export function headFor(page) {
   if (page.kind === 'encrypted') {
     title = 'Encrypted file';
     description = 'Open the link to decrypt it in the browser.';
+  } else if (page.kind === 'closed') {
+    title = 'Link closed';
+    description = 'This link was closed by its owner.';
   } else if (page.kind === 'request') {
     title = page.request.title || 'Send files';
     description = page.request.note ? excerpt(page.request.note) : 'Upload files straight to the requester\u2019s storage.';

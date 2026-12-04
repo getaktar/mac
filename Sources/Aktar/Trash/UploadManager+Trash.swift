@@ -1,0 +1,177 @@
+import Foundation
+
+/// The bucket's trash (docs/trash.md): deletes that go there first, and
+/// what the Trash view does with them.
+extension UploadManager {
+    // MARK: - Moving to the trash
+
+    /// An upload deleted with Trash on: its file (and its page, unless
+    /// another upload still opens it) move under `.aktar-trash/<date>/`,
+    /// and its history entries stay, hidden, until a restore. Thumbnails
+    /// in the bucket are deleted as usual; short links are left alone.
+    func moveToTrash(_ record: UploadRecord, destination: DestinationConfig, provider: any StorageBackend, now: Date = .now) async throws {
+        let key = record.objectKey
+        try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
+        let trashKey = Trash.key(for: key, deletedAt: now)
+        try await provider.move(from: key, to: trashKey)
+        if let pageKey = record.sharePageKey,
+           repository.records(sharePageKey: pageKey, destinationID: destination.id).allSatisfy({ $0.objectKey == key }) {
+            try? await provider.move(from: pageKey, to: Trash.key(for: pageKey, deletedAt: now))
+            if record.sharePageClosed == true {
+                let closedKey = SharePages.closedKey(of: pageKey)
+                try? await provider.move(from: closedKey, to: Trash.key(for: closedKey, deletedAt: now))
+            }
+        }
+        RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
+        for entry in repository.records(key: key, destinationID: destination.id) {
+            entry.trashedAt = now
+            entry.trashKey = trashKey
+        }
+        repository.save()
+    }
+
+    /// A delete from the bucket browser, the local API or a watched folder
+    /// on a destination with Trash on. With history entries it's
+    /// `moveToTrash`; without, the object alone moves.
+    func trashObject(key: String, destination: DestinationConfig, provider: any StorageBackend) async throws {
+        guard !Trash.isTrashKey(key) else {
+            // Already in the trash: for good.
+            try await provider.delete(objectKey: key)
+            return
+        }
+        if let newest = repository.records(key: key, destinationID: destination.id).max(by: { $0.createdAt < $1.createdAt }) {
+            try await moveToTrash(newest, destination: destination, provider: provider)
+            return
+        }
+        try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
+        try await provider.move(from: key, to: Trash.key(for: key, deletedAt: .now))
+        RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
+    }
+
+    // MARK: - The Trash view
+
+    enum TrashError: LocalizedError {
+        case noDestination
+        var errorDescription: String? { String(localized: "This upload's destination was removed.") }
+    }
+
+    func trashProvider(_ destination: DestinationConfig) throws -> any StorageBackend {
+        guard let credentials = try? KeychainService.load(for: destination.id) else { throw TrashError.noDestination }
+        return StorageBackends.make(config: destination, credentials: credentials)
+    }
+
+    /// Everything under the destination's `.aktar-trash/`. History entries
+    /// whose object is gone (emptied elsewhere, or the 30 days passed) are
+    /// removed on the way.
+    func listTrash(_ destination: DestinationConfig) async throws -> [BucketObject] {
+        let provider = try trashProvider(destination)
+        var objects: [BucketObject] = []
+        var token: String?
+        repeat {
+            let page = try await provider.listRecursively(prefix: Trash.prefix, continuationToken: token)
+            objects += page.objects
+            token = page.nextContinuationToken
+        } while token != nil
+        let keys = Set(objects.map(\.key))
+        for record in repository.trashedRecords(destinationID: destination.id) where !keys.contains(record.trashKey ?? "") {
+            repository.delete(record)
+        }
+        return objects
+    }
+
+    /// The key a restore would write to and whether it's free; the view
+    /// asks before restoring under another name.
+    func restoreTarget(_ entry: Trash.Entry, destination: DestinationConfig) async throws -> (key: String, renamed: Bool) {
+        let provider = try trashProvider(destination)
+        guard try await provider.objectExists(key: entry.originalKey) else { return (entry.originalKey, false) }
+        var number = 2
+        while try await provider.objectExists(key: Trash.candidate(entry.originalKey, number: number)) {
+            number += 1
+        }
+        return (Trash.candidate(entry.originalKey, number: number), true)
+    }
+
+    /// Restore: the object goes back to `key` (its original one, or a free
+    /// name next to it), with its share page from the same trash folder
+    /// and its history entries.
+    func restoreFromTrash(_ entry: Trash.Entry, to key: String, destination: DestinationConfig) async throws {
+        let provider = try trashProvider(destination)
+        try await provider.move(from: entry.trashKey, to: key)
+        let records = repository.trashedRecords(destinationID: destination.id).filter { $0.trashKey == entry.trashKey }
+        // The page that went with it, at its own key (a renamed restore
+        // keeps the page where the link points).
+        let pageKeys = Set(records.compactMap(\.sharePageKey)).union([SharePages.pageKey(forFileKey: entry.originalKey)])
+        for pageKey in pageKeys {
+            for original in [pageKey, SharePages.closedKey(of: pageKey)] {
+                guard let trashed = Trash.key(for: original, besides: entry.trashKey) else { continue }
+                if (try? await provider.objectExists(key: trashed)) == true {
+                    try? await provider.move(from: trashed, to: original)
+                }
+            }
+        }
+        for record in records {
+            record.trashedAt = nil
+            record.trashKey = nil
+            if key != entry.originalKey {
+                record.objectKey = key
+                if let url = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: key) {
+                    record.publicURLString = url.absoluteString
+                }
+            }
+        }
+        repository.save()
+    }
+
+    /// Delete for Good and Empty Trash: the objects (and the pages that
+    /// went with them) and their history entries.
+    func deleteFromTrash(_ keys: [String], destination: DestinationConfig) async throws {
+        guard !keys.isEmpty else { return }
+        let provider = try trashProvider(destination)
+        try await provider.delete(objectKeys: keys)
+        let gone = Set(keys)
+        for record in repository.trashedRecords(destinationID: destination.id) where gone.contains(record.trashKey ?? "") {
+            shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
+            repository.delete(record)
+        }
+    }
+
+    // MARK: - Emptying
+
+    /// Sets the trash rule up in the bucket when the key can; otherwise
+    /// the app sweeps (`sweepTrash`). Returns whether the rule is in place.
+    @discardableResult
+    func setUpTrashRule(for destination: DestinationConfig) async -> Bool {
+        guard destination.usesTrash,
+              let credentials = try? KeychainService.load(for: destination.id),
+              let provider = StorageBackends.s3(config: destination, credentials: credentials, for: \.expiryRules) else {
+            TrashRuleStore.shared.set(destination.id, active: false)
+            return false
+        }
+        do {
+            try await provider.ensureTrashRule()
+            TrashRuleStore.shared.set(destination.id, active: true)
+            return true
+        } catch {
+            TrashRuleStore.shared.set(destination.id, active: false)
+            return false
+        }
+    }
+
+    /// At launch and once a day: for each destination with Trash on and
+    /// no rule, the `.aktar-trash/<date>/` folders more than 30 days old.
+    func sweepTrash(now: Date = .now) async {
+        for destination in destinationStore.destinations where destination.usesTrash && !TrashRuleStore.shared.isActive(destination.id) {
+            guard destination.capabilities.list, let provider = try? trashProvider(destination),
+                  let listing = try? await provider.list(prefix: Trash.prefix, continuationToken: nil) else { continue }
+            for folder in Trash.expiredFolders(listing.folders, now: now) {
+                var token: String?
+                repeat {
+                    guard let page = try? await provider.listRecursively(prefix: folder, continuationToken: token) else { break }
+                    let keys = page.objects.map(\.key)
+                    if !keys.isEmpty { try? await provider.delete(objectKeys: keys) }
+                    token = page.nextContinuationToken
+                } while token != nil
+            }
+        }
+    }
+}

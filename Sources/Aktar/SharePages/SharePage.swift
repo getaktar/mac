@@ -6,7 +6,7 @@ import Foundation
 /// fill the same template the same way.
 struct SharePage: Equatable {
     enum Kind: String {
-        case file, gallery, text, encrypted, request
+        case file, gallery, text, encrypted, request, closed
     }
 
     struct File: Equatable {
@@ -40,6 +40,9 @@ struct SharePage: Equatable {
         var maxBytes: Int64
         var conditional: Bool
         var slots: [Slot]
+        /// Extensions the page lets through; empty is any. Written only
+        /// when there are some.
+        var accept: [String] = []
     }
 
     var kind: Kind
@@ -175,13 +178,17 @@ enum SharePages {
             ])))
         }
         if page.kind == .request, let request = page.request {
-            fields.append(("request", .object([
+            var requestFields: [(String, JSJSON)] = [
                 ("title", .string(request.title)),
                 ("note", .string(request.note)),
                 ("maxBytes", .int(request.maxBytes)),
                 ("conditional", .bool(request.conditional)),
                 ("slots", .array(request.slots.map { .object([("file", .string($0.file)), ("meta", .string($0.meta))]) })),
-            ])))
+            ]
+            if !request.accept.isEmpty {
+                requestFields.append(("accept", .array(request.accept.map { .string($0) })))
+            }
+            fields.append(("request", .object(requestFields)))
         }
         if page.brand == false { fields.append(("brand", .bool(false))) }
         return JSJSON.object(fields).serialized
@@ -209,6 +216,9 @@ enum SharePages {
         case .encrypted:
             title = "Encrypted file"
             description = "Open the link to decrypt it in the browser."
+        case .closed:
+            title = "Link closed"
+            description = "This link was closed by its owner."
         case .request:
             let request = page.request
             title = request?.title.isEmpty == false ? request!.title : "Send files"
@@ -393,6 +403,9 @@ enum SharePages {
 
     /// A gallery, at the first successful file's key.
     static func galleryKey(forFirstFileKey key: String) -> String { key + ".gallery.html" }
+
+    /// Where Close Link keeps the real page while the link is closed.
+    static func closedKey(of pageKey: String) -> String { pageKey + ".closed" }
 
     /// An encrypted file: the path template is ignored (names and
     /// extensions would leak), only the expiry prefix stays.

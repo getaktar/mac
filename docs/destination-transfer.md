@@ -61,13 +61,15 @@ link   = "aktar://import#" + base64url(bytes)   (RFC 4648 URL alphabet, no paddi
   destinations.json: `id` (uppercase UUID string), `name`, `preset`, `accountID`,
   `endpoint`, `region`, `bucket`, `publicBaseURL`, `objectPathTemplate`,
   `forcePathStyle`, `outputMode`, `expiryDays`, `temporaryLink`, `imageMetadata`,
-  `folderUpload`, `imageProcessing` (`{format, quality, maxLongEdge}`), `thumbnails`
+  `folderUpload`, `imageProcessing` (`{format, quality, maxLongEdge, watermark}`; `watermark`
+  is `{text, position, opacity, scale}`, never the logo, see docs/watermark.md), `thumbnails`
   (`off` / `local` / `bucket`), `thumbnailPrefix` (see docs/thumbnails.md),
   `useFor` (`{kinds, extensions}`), `shortCache`, `cloudflareZoneId`, `hooks`
   (`[{kind, target, enabled}]`; see docs/destination-automation.md),
   `shortLinks` (the short link settings object; see docs/short-links.md),
   `sshHostKey` (an SFTP server's public key, `ssh-ed25519 AAAA...`; see
-  docs/storage-backends.md).
+  docs/storage-backends.md), `trash` (`false` only, when the trash is off;
+  see docs/trash.md).
   Optional fields are omitted when unset. `isDefault` is never sent.
 - `keyPassphrase` (SFTP: the private key's passphrase) is omitted when
   unset. A destination that isn't S3 travels as format 2
@@ -112,7 +114,8 @@ link   = "aktar://import#" + base64url(bytes)   (RFC 4648 URL alphabet, no paddi
   with a `/`, is dropped. A per-destination keyboard shortcut is never sent.
   `shortLinks`: unset unless it decodes and names a provider the app knows
   (or `custom` with a readable `custom` definition); `shortLinkToken` is
-  only kept along with it.
+  only kept along with it. `trash`: only `false` counts (anything else is
+  on, the default); older apps ignore it, so the trash is on there.
 - The `minimal` test vector exercises these rules.
 
 ## On the Mac

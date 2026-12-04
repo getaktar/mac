@@ -104,10 +104,11 @@ enum NotificationService {
     }
 
     /// Files arrived through a file request and are in history now.
-    static func notifyRequestReceived(count: Int, title: String) {
+    /// `note`: the sender's message, when one file came in with one.
+    static func notifyRequestReceived(count: Int, title: String, note: String? = nil) {
         let content = UNMutableNotificationContent()
         content.title = count == 1 ? String(localized: "Received 1 file") : String(localized: "Received \(count) files")
-        content.body = FileRequests.sourceLabel(title: title)
+        content.body = FileRequests.sourceLabel(title: title) + (note.map { "\n\u{201C}\($0)\u{201D}" } ?? "")
         content.userInfo = [openLibraryKey: "1"]
         post(content)
     }

@@ -319,9 +319,9 @@ enum AktarIntentSupport {
 
     static func recentRecords(limit: Int, destinationID: UUID?) -> [UploadRecord] {
         guard let repository = AppState.current?.repository else { return [] }
-        var descriptor = FetchDescriptor<UploadRecord>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        var descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.trashedAt == nil }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         if let destinationID {
-            descriptor.predicate = #Predicate { $0.destinationID == destinationID }
+            descriptor.predicate = #Predicate { $0.destinationID == destinationID && $0.trashedAt == nil }
         }
         descriptor.fetchLimit = limit
         return (try? repository.modelContext.fetch(descriptor)) ?? []

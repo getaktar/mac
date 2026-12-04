@@ -271,5 +271,77 @@ extension UploadManager {
         guard let key = record.sharePageKey else { return }
         let others = repository.records(sharePageKey: key, destinationID: record.destinationID).filter { $0.id != record.id }
         await SharePagePublisher.delete(pageKey: key, stillUsed: !others.isEmpty, provider: provider)
+        if record.sharePageClosed == true {
+            await SharePagePublisher.delete(pageKey: SharePages.closedKey(of: key), stillUsed: !others.isEmpty, provider: provider)
+        }
+    }
+
+    // MARK: - Closing a page's link
+
+    enum PageLinkError: LocalizedError {
+        case noDestination
+        case originalGone
+        var errorDescription: String? {
+            switch self {
+            case .noDestination: String(localized: "This upload's destination was removed.")
+            case .originalGone: String(localized: "The original page is gone, so this link can't be reopened.")
+            }
+        }
+    }
+
+    /// Close Link (docs/share-pages.md, "Closing a page's link"): the page
+    /// moves aside to `<pageKey>.closed` and a closed page takes its place,
+    /// for every record that shares the page.
+    func closePageLink(_ record: UploadRecord) async throws {
+        guard let pageKey = record.sharePageKey, record.sharePageClosed != true else { return }
+        let (destination, credentials, provider) = try pageContext(record)
+        try await provider.copy(from: pageKey, to: SharePages.closedKey(of: pageKey))
+        let page = SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil)
+        try await writePage(page, key: pageKey, provider: provider)
+        setPageClosed(pageKey: pageKey, destinationID: destination.id, closed: true)
+        await purgePage(pageKey, destination: destination, credentials: credentials, filename: record.localFilename)
+    }
+
+    /// Reopen Link: the page saved aside goes back over the closed one.
+    func reopenPageLink(_ record: UploadRecord) async throws {
+        guard let pageKey = record.sharePageKey, record.sharePageClosed == true else { return }
+        let (destination, credentials, provider) = try pageContext(record)
+        let closedKey = SharePages.closedKey(of: pageKey)
+        guard try await provider.objectExists(key: closedKey) else { throw PageLinkError.originalGone }
+        try await provider.copy(from: closedKey, to: pageKey)
+        try? await provider.delete(objectKey: closedKey)
+        setPageClosed(pageKey: pageKey, destinationID: destination.id, closed: false)
+        await purgePage(pageKey, destination: destination, credentials: credentials, filename: record.localFilename)
+    }
+
+    /// Where a page is written now: aside while its link is closed.
+    func pageWriteKey(_ pageKey: String, destinationID: UUID) -> String {
+        let closed = repository.records(sharePageKey: pageKey, destinationID: destinationID).contains { $0.sharePageClosed == true }
+        return closed ? SharePages.closedKey(of: pageKey) : pageKey
+    }
+
+    private func pageContext(_ record: UploadRecord) throws -> (DestinationConfig, StorageCredentials, any StorageBackend) {
+        guard let destination = destinationStore.destinations.first(where: { $0.id == record.destinationID }),
+              let credentials = try? KeychainService.load(for: destination.id) else { throw PageLinkError.noDestination }
+        return (destination, credentials, StorageBackends.make(config: destination, credentials: credentials))
+    }
+
+    private func setPageClosed(pageKey: String, destinationID: UUID, closed: Bool) {
+        for record in repository.records(sharePageKey: pageKey, destinationID: destinationID) {
+            record.sharePageClosed = closed ? true : nil
+        }
+        repository.save()
+    }
+
+    private func purgePage(_ pageKey: String, destination: DestinationConfig, credentials: StorageCredentials, filename: String) async {
+        guard CloudflarePurge.isSetUp(destination, credentials: credentials),
+              let zone = destination.cloudflareZoneId, let token = credentials.cloudflareToken,
+              let url = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: pageKey) else { return }
+        do {
+            try await CloudflarePurge.purge(urls: [url], zoneID: zone, token: token)
+        } catch {
+            let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            NotificationService.notifyPurgeFailed(filename: filename, reason: reason)
+        }
     }
 }

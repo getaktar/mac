@@ -307,7 +307,8 @@ final class DestinationTransferTests: XCTestCase {
             useFor: FileRouting(kinds: [.image, .video], extensions: ["dmg"]),
             shortCache: true,
             cloudflareZoneId: "abc123",
-            hooks: [WatchHook(kind: .webhook, target: "https://example.com/hook"), WatchHook(kind: .script, target: "notify.sh", enabled: false)]
+            hooks: [WatchHook(kind: .webhook, target: "https://example.com/hook"), WatchHook(kind: .script, target: "notify.sh", enabled: false)],
+            trash: false
         )
         let credentials = StorageCredentials(accessKeyId: "id", secretAccessKey: "secret", sessionToken: "session", cloudflareToken: "cf")
         let code = DestinationTransfer.generateCode()

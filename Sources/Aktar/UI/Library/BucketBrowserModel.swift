@@ -167,8 +167,9 @@ final class BucketBrowserModel {
                 let listing = try await storage().list(prefix: requestedPrefix, continuationToken: continuationToken)
                 guard !Task.isCancelled, requestedPrefix == prefix else { return }
                 let hidden = thumbnailPrefixes()
-                folders += listing.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) }
-                objects += listing.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) }
+                // The trash has a view of its own (docs/trash.md).
+                folders += listing.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) && $0 != Trash.prefix }
+                objects += listing.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
                 nextContinuationToken = listing.nextContinuationToken
                 hasLoaded = true
             } catch {
@@ -215,9 +216,9 @@ final class BucketBrowserModel {
                 guard !Task.isCancelled, searchIndex?.prefix == scopePrefix,
                       searchIndex?.nextContinuationToken == index.nextContinuationToken else { return }
                 let hidden = thumbnailPrefixes()
-                let objects = page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) }
+                let objects = page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
                 searchIndex?.objects += objects
-                searchIndex?.folders.formUnion(page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) })
+                searchIndex?.folders.formUnion(page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) && !Trash.isTrashKey($0) })
                 for object in objects {
                     searchIndex?.folders.formUnion(Self.folders(containing: object.key, under: scopePrefix))
                 }
@@ -407,16 +408,21 @@ final class BucketBrowserModel {
             defer { busyKeys.remove(key) }
             do {
                 let storage = try storage()
-                try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(), provider: storage)
-                try await storage.delete(objectKey: key)
-                RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
-                for record in repository.records(key: key, destinationID: destination.id) {
-                    shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
+                if destination.usesTrash, let manager = AppState.current?.uploadManager {
+                    // To the trash, its history entries with it (docs/trash.md).
+                    try await manager.trashObject(key: key, destination: destination, provider: storage)
+                } else {
+                    try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(), provider: storage)
+                    try await storage.delete(objectKey: key)
+                    RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
+                    for record in repository.records(key: key, destinationID: destination.id) {
+                        shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
+                    }
+                    repository.objectDeleted(key: key, destinationID: destination.id)
                 }
                 objects.removeAll { $0.key == key }
                 removeFromSearchIndex(key: key)
                 selection.remove(key)
-                repository.objectDeleted(key: key, destinationID: destination.id)
             } catch {
                 actionError = Self.message(for: error)
                 return

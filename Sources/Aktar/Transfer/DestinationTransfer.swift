@@ -281,6 +281,10 @@ enum DestinationTransfer {
             var object: [String: Any] = ["format": processing.format.rawValue]
             if let quality = processing.quality { object["quality"] = quality }
             if let maxLongEdge = processing.maxLongEdge { object["maxLongEdge"] = maxLongEdge }
+            // Without the logo: its file stays on this Mac (docs/watermark.md).
+            if let watermark = processing.watermark, let text = watermark.cleanText {
+                object["watermark"] = ["text": text, "position": watermark.position.rawValue, "opacity": watermark.opacity, "scale": watermark.scale] as [String: Any]
+            }
             destination["imageProcessing"] = object
         }
         if let thumbnails = config.thumbnails { destination["thumbnails"] = thumbnails.rawValue }
@@ -295,6 +299,8 @@ enum DestinationTransfer {
         }
         if config.sharePage == true { destination["sharePage"] = true }
         if let encryption = config.encryption { destination["encryption"] = encryption.rawValue }
+        // On unless it's false (docs/trash.md).
+        if config.trash == false { destination["trash"] = false }
         // An SFTP server's key travels with it (docs/storage-backends.md).
         if let hostKey = config.sshHostKey.flatMap(SSHHostKey.normalized) { destination["sshHostKey"] = hostKey }
         // The same JSON as destinations.json; see docs/short-links.md.
@@ -383,7 +389,8 @@ enum DestinationTransfer {
             shortLinks: shortLinks(object["shortLinks"]),
             sharePage: bool(object["sharePage"]) == true ? true : nil,
             encryption: string(object["encryption"]).flatMap(ShareEncryption.Mode.init(rawValue:)),
-            sshHostKey: preset.kind == .sftp ? string(object["sshHostKey"]).flatMap(SSHHostKey.normalized) : nil
+            sshHostKey: preset.kind == .sftp ? string(object["sshHostKey"]).flatMap(SSHHostKey.normalized) : nil,
+            trash: bool(object["trash"]) == false ? false : nil
         )
         let credentials = StorageCredentials(
             accessKeyId: accessKeyId,
@@ -409,9 +416,25 @@ enum DestinationTransfer {
         let processing = ImageProcessing(
             format: format,
             quality: int(object["quality"]).flatMap { ImageProcessing.qualityOptions.contains($0) ? $0 : nil },
-            maxLongEdge: int(object["maxLongEdge"]).flatMap { ImageProcessing.sizeOptions.contains($0) ? $0 : nil }
+            maxLongEdge: int(object["maxLongEdge"]).flatMap { ImageProcessing.sizeOptions.contains($0) ? $0 : nil },
+            watermark: watermark(object["watermark"])
         )
         return processing.isOff ? nil : processing
+    }
+
+    /// Text only: a logo never travels. Nil without text.
+    private static func watermark(_ value: Any?) -> Watermark? {
+        guard let object = value as? [String: Any] else { return nil }
+        let watermark = Watermark(
+            text: string(object["text"]),
+            position: string(object["position"]).flatMap(Watermark.Position.init(rawValue:)) ?? .bottomRight,
+            opacity: Watermark.nearest(int(object["opacity"]) ?? 50, in: Watermark.opacityOptions),
+            scale: Watermark.nearest(int(object["scale"]) ?? 20, in: Watermark.scaleOptions)
+        )
+        guard let text = watermark.cleanText else { return nil }
+        var cleaned = watermark
+        cleaned.text = text
+        return cleaned
     }
 
     /// Unknown kinds and invalid extensions are dropped; nothing left is nil.

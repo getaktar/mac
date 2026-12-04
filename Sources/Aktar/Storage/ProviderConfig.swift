@@ -134,6 +134,9 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     /// trusted on first use: a connection that sees another key is refused
     /// before signing in. Not a secret; it travels in QR transfers.
     var sshHostKey: String?
+    /// Deleted files go to a trash folder in the bucket for 30 days first
+    /// (docs/trash.md); only `false` turns it off.
+    var trash: Bool?
 
     /// The path template of a new destination. Saved ones keep theirs.
     static let defaultObjectPathTemplate = "{year}/{month}/{short}.{ext}"
@@ -141,6 +144,7 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     static let cleanURLTemplate = "{short}.{ext}"
 
     var writesSharePages: Bool { sharePage == true && encryption == nil }
+    var usesTrash: Bool { trash != false }
 
     static func deriveR2Endpoint(accountID: String) -> String {
         "https://\(accountID).r2.cloudflarestorage.com"
@@ -184,6 +188,7 @@ extension DestinationConfig {
         s3Provider = container.lenient(String.self, .s3Provider)
         requestCorsOrigin = container.lenient(String.self, .requestCorsOrigin)
         sshHostKey = container.lenient(String.self, .sshHostKey)
+        trash = container.lenient(Bool.self, .trash)
     }
 }
 

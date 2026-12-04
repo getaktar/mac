@@ -43,6 +43,10 @@ final class FileRequestService {
         var duration = FileRequests.defaultDuration
         var slots = FileRequests.defaultSlots
         var maxBytes = FileRequests.defaultMaxBytes
+        /// Extensions as typed ("png, jpg"); empty takes any.
+        var accept = ""
+        /// The notify URL as typed; empty for none.
+        var webhook = ""
     }
 
     enum CreateError: LocalizedError {
@@ -80,6 +84,16 @@ final class FileRequestService {
     /// provider's dashboard (a key that can't read or write CORS).
     func create(_ draft: Draft, corsDoneByHand: Bool = false) async throws -> FileRequest {
         var destination = draft.destination
+        let accept: [String]
+        let webhook: String?
+        do {
+            accept = try FileRequests.parseAccept(draft.accept)
+            webhook = try RequestWebhook.normalized(draft.webhook)
+        } catch let error as RequestWebhook.InvalidURL {
+            throw CreateError.other(error.errorDescription ?? "")
+        } catch {
+            throw CreateError.other(String(localized: "Write file types as extensions, such as png, jpg or pdf."))
+        }
         let credentials: StorageCredentials
         do {
             credentials = try KeychainService.load(for: destination.id)
@@ -129,7 +143,7 @@ final class FileRequestService {
         let note = String(draft.note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(FileRequests.maxNoteLength))
         let page = SharePage(
             kind: .request, lang: UploadManager.pageLanguage, created: now, expires: expiresAt,
-            request: .init(title: title, note: note, maxBytes: draft.maxBytes, conditional: conditional, slots: slots)
+            request: .init(title: title, note: note, maxBytes: draft.maxBytes, conditional: conditional, slots: slots, accept: accept)
         )
         let pageKey = FileRequests.pageKey(id: id)
         do {
@@ -149,10 +163,70 @@ final class FileRequestService {
         }
         let request = FileRequest(
             id: id, destinationId: destination.id, title: title, note: note, createdAt: now, expiresAt: expiresAt,
-            slotCount: slots.count, maxBytes: draft.maxBytes, link: link.absoluteString, received: 0, closedAt: nil
+            slotCount: slots.count, maxBytes: draft.maxBytes, link: link.absoluteString, received: 0, closedAt: nil,
+            accept: accept.isEmpty ? nil : accept, webhook: webhook
         )
         store.add(request)
         return request
+    }
+
+    // MARK: - Extend and Clone
+
+    /// The result of Extend: the request as saved, and whether its link
+    /// changed (a destination that signs its links).
+    struct Extension {
+        let request: FileRequest
+        let linkChanged: Bool
+    }
+
+    /// Extend (docs/share-pages.md, "Extend and Clone"): every slot is
+    /// presigned again for `duration` from now (same keys, same conditional
+    /// rule) and the page is written again at the same key.
+    func extend(_ request: FileRequest, duration: TimeInterval) async throws -> Extension {
+        guard request.isOpen,
+              let destination = destinationStore.destinations.first(where: { $0.id == request.destinationId }) else {
+            throw CreateError.other(String(localized: "This upload's destination was removed."))
+        }
+        let credentials: StorageCredentials
+        do {
+            credentials = try KeychainService.load(for: destination.id)
+        } catch {
+            throw CreateError.other((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+        guard let provider = StorageBackends.s3(config: destination, credentials: credentials, for: \.fileRequests) else {
+            throw CreateError.other(StorageError.unsupported.errorDescription ?? "")
+        }
+        let seconds = Int64(min(duration, 7 * 86_400))
+        let conditional = destination.capabilities.conditionalWrites
+        var slots: [SharePage.Request.Slot] = []
+        for slot in 1...max(1, request.slotCount) {
+            let file = try await provider.presignedPUT(for: FileRequests.fileKey(id: request.id, slot: slot), contentType: "application/octet-stream", ifNoneMatch: conditional, expiresIn: seconds)
+            let meta = try await provider.presignedPUT(for: FileRequests.metadataKey(id: request.id, slot: slot), contentType: "application/json", ifNoneMatch: conditional, expiresIn: seconds)
+            slots.append(.init(file: file.absoluteString, meta: meta.absoluteString))
+        }
+        let expiresAt = Date.now.addingTimeInterval(TimeInterval(seconds))
+        let page = SharePage(
+            kind: .request, lang: UploadManager.pageLanguage, created: request.createdAt, expires: expiresAt,
+            request: .init(title: request.title, note: request.note, maxBytes: request.maxBytes, conditional: conditional, slots: slots, accept: request.accept ?? [])
+        )
+        let pageKey = FileRequests.pageKey(id: request.id)
+        do {
+            try await uploadManager.writePage(page, key: pageKey, provider: provider)
+        } catch {
+            throw CreateError.other((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+        var updated = request
+        updated.expiresAt = expiresAt
+        if destination.temporaryLink != nil {
+            updated.link = try await provider.temporaryURL(for: pageKey, expiresIn: seconds).absoluteString
+        }
+        // The latest state, as a check may have counted files meanwhile.
+        if let current = store.request(id: request.id) {
+            updated.received = current.received
+            updated.closedAt = current.closedAt
+        }
+        store.update(updated)
+        return Extension(request: updated, linkChanged: updated.link != request.link)
     }
 
     // MARK: - Collecting
@@ -183,6 +257,7 @@ final class FileRequestService {
         guard let objects = try? await listAll(prefix: FileRequests.prefix(id: request.id), provider: provider) else { return 0 }
 
         var collected = 0
+        var notified: [RequestWebhook.File] = []
         for ready in FileRequests.readySlots(in: objects, id: request.id, slotCount: request.slotCount) {
             let fileKey = ready.file.key
             let metaKey = FileRequests.metadataKey(id: request.id, slot: ready.slot)
@@ -192,11 +267,18 @@ final class FileRequestService {
                 continue
             }
             var name: String?
+            var senderNote: String?
             if ready.metadata != nil,
                let meta = try? await provider.getObject(key: metaKey, maxBytes: FileRequests.maxMetadataBytes) {
                 name = FileRequests.metadataName(meta.data)
+                senderNote = FileRequests.metadataNote(meta.data)
             }
             let filename = FileRequests.sanitizedName(name, slot: ready.slot)
+            // The page checks the type too; one sent around it goes unread.
+            guard FileRequests.isAccepted(filename, accept: request.accept) else {
+                try? await provider.delete(objectKeys: [fileKey, metaKey])
+                continue
+            }
             guard let folder = try? TempFiles.newFolder(in: TempFiles.requests),
                   let fileURL = TempFiles.fileURL(named: filename, in: folder) else { continue }
             do {
@@ -209,8 +291,8 @@ final class FileRequestService {
                 continue
             }
             var input = UploadInput(fileURL: fileURL, originalFilename: filename, source: .filePicker)
-            input.request = RequestUploadContext(id: request.id, title: request.title)
-            guard case .succeeded? = await uploadManager.uploadAndWait(input, to: destination) else {
+            input.request = RequestUploadContext(id: request.id, title: request.title, note: senderNote)
+            guard case .succeeded(let record, _, _)? = await uploadManager.uploadAndWait(input, to: destination) else {
                 // Left in the bucket for the next check.
                 try? FileManager.default.removeItem(at: folder)
                 continue
@@ -218,13 +300,23 @@ final class FileRequestService {
             try? FileManager.default.removeItem(at: folder)
             try? await provider.delete(objectKeys: [fileKey, metaKey])
             collected += 1
+            notified.append(RequestWebhook.File(
+                name: filename,
+                size: ready.file.size,
+                url: destination.temporaryLink == nil ? record.publicURLString : nil,
+                note: senderNote
+            ))
             if var current = store.request(id: request.id) {
                 current.received += 1
                 store.update(current)
             }
         }
         if collected > 0 {
-            NotificationService.notifyRequestReceived(count: collected, title: request.title)
+            NotificationService.notifyRequestReceived(count: collected, title: request.title, note: notified.count == 1 ? notified[0].note : nil)
+            if let webhook = request.webhook {
+                let current = store.request(id: request.id) ?? request
+                Task { await RequestWebhook.send(url: webhook, request: current, files: notified) }
+            }
         }
         return collected
     }

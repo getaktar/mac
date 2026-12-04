@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-04
+
+### Added
+
+- Watermark per destination under Image Processing: a text or a logo, in a
+  corner or the middle, at 30, 50, 80 or 100% opacity and 10, 20 or 30% of
+  the photo's width. The logo stays on this Mac; it's never uploaded or
+  sent with a destination transfer. Without the logo file the text is used,
+  and without either the photo goes up unmarked (docs/watermark.md).
+- Trash: deleting a file moves it to `.aktar-trash/<date>/` in the bucket
+  for 30 days, and Library > Trash restores it with the same link. A
+  lifecycle rule (`aktar-trash-30d`) deletes it for good; where the key
+  can't set one, Aktar empties the trash itself. "Keep Deleted Files for 30
+  Days" per destination, on by default (docs/trash.md).
+- Share pages: Close Link makes the page say the file is no longer
+  available (the file stays in the bucket and its own link works), and
+  Reopen Link brings the page back.
+- File requests: Extend (1 hour, 1 day or 7 days from now) and Clone (a new
+  request with the same settings).
+- File requests: allowed file types (checked by the page and by Aktar), a
+  message from the sender (up to 500 characters, shown as Message in
+  Library) and a Notify URL that gets a post when files arrive: ntfy, Slack
+  and Discord get a message, any other address gets JSON.
+
+### Changed
+
+- Library > Trash rows say when each file goes for good.
+
 ## [0.25.0] - 2026-11-30
 
 ### Added

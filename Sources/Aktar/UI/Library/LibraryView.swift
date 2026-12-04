@@ -11,6 +11,8 @@ private enum LibrarySource: Hashable {
     case history
     /// File requests made on this Mac.
     case requests
+    /// Deleted files kept in the buckets (docs/trash.md).
+    case trash
     case bucket(UUID)
 }
 
@@ -39,7 +41,8 @@ private final class BucketBrowserCache {
 
 struct LibraryView: View {
     @Environment(AppState.self) private var appState
-    @Query(sort: \UploadRecord.createdAt, order: .reverse) private var records: [UploadRecord]
+    /// Not the ones in the trash (docs/trash.md).
+    @Query(filter: #Predicate<UploadRecord> { $0.trashedAt == nil }, sort: \UploadRecord.createdAt, order: .reverse) private var records: [UploadRecord]
     @State private var searchText = ""
     @State private var selectedIDs: Set<UUID> = []
     @State private var destinationFilter: UUID?
@@ -52,6 +55,7 @@ struct LibraryView: View {
     @State private var source: LibrarySource? = .history
     @State private var browserCache = BucketBrowserCache()
     @State private var selectedRequestID: String?
+    @State private var trashModel = TrashModel()
     @FocusState private var isSearchFocused: Bool
 
     var body: some View {
@@ -64,6 +68,8 @@ struct LibraryView: View {
                     BucketListView(model: browser)
                 } else if source == .requests {
                     RequestsListView(selection: $selectedRequestID)
+                } else if source == .trash {
+                    TrashListView(model: trashModel)
                 } else {
                     sidebar
                 }
@@ -72,6 +78,8 @@ struct LibraryView: View {
         } detail: {
             if let browser = currentBrowser {
                 BucketDetailView(model: browser)
+            } else if source == .trash {
+                TrashDetailView(model: trashModel)
             } else if source == .requests {
                 if let selectedRequestID {
                     RequestDetailView(requestID: selectedRequestID)
@@ -124,6 +132,10 @@ struct LibraryView: View {
                     .tag(LibrarySource.history)
                 Label("Requests", systemImage: "tray.and.arrow.down")
                     .tag(LibrarySource.requests)
+                if appState.destinationStore.destinations.contains(where: \.usesTrash) {
+                    Label("Trash", systemImage: "trash")
+                        .tag(LibrarySource.trash)
+                }
             }
             if !appState.destinationStore.destinations.isEmpty {
                 Section("Buckets") {
@@ -324,6 +336,7 @@ struct LibraryView: View {
             Button("Reveal Details") { selectedIDs = [record.id] }
             Divider()
             Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+            PageLinkMenuItem(record: record)
             Divider()
             Button("Delete Remote File\u{2026}", role: .destructive) { recordsPendingDeletion = [record] }
             Button("Remove from History", role: .destructive) {
@@ -561,13 +574,17 @@ struct LibraryView: View {
     }
 
     private var deleteAlertMessage: String {
+        // To the trash only when every one's destination keeps one.
+        let trash = recordsPendingDeletion.allSatisfy { record in
+            appState.destinationStore.destinations.first { $0.id == record.destinationID }?.usesTrash ?? false
+        }
         if recordsPendingDeletion.count > 1 {
-            return String(localized: "The remote files will be removed and their links may stop working. This can\u{2019}t be undone.")
+            return DeleteCopy.message(count: recordsPendingDeletion.count, trash: trash)
         }
         if let record = recordsPendingDeletion.first, appState.uploadManager.isSuperseded(record) {
             return String(localized: "A newer upload has the same name in the bucket, so only this history entry is removed. The file stays.")
         }
-        return String(localized: "The remote file will be removed and its link may stop working. This can\u{2019}t be undone.")
+        return DeleteCopy.message(count: 1, trash: trash)
     }
 
     private func deleteRemote(_ recordsToDelete: [UploadRecord]) async {
@@ -1457,6 +1474,12 @@ private struct UploadDetailView: View {
                 if let source = record.sourceLabel {
                     DetailRow(label: "Source", value: source)
                 }
+                if let message = record.requestNote {
+                    DetailRow(label: "Message", value: message)
+                }
+                if record.sharePageClosed == true {
+                    DetailRow(label: "Link", value: String(localized: "Closed"))
+                }
                 DetailRow(
                     label: "File size",
                     value: ByteCountFormatter.string(fromByteCount: Int64(record.byteSize), countStyle: .file)
@@ -1526,6 +1549,7 @@ private struct UploadDetailView: View {
                 }
                 Divider()
                 Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                PageLinkMenuItem(record: record)
                 Divider()
                 if isDeleting {
                     Label("Deleting\u{2026}", systemImage: "hourglass")

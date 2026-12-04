@@ -346,6 +346,21 @@ final class S3Provider: StorageBackend, Sendable {
         }
     }
 
+    /// Makes sure the bucket empties `.aktar-trash/` after 30 days
+    /// (docs/trash.md), with the same care as the expiry rules.
+    func ensureTrashRule() async throws {
+        let url = try bucketURL(query: "lifecycle")
+        let existing = try await lifecycleRules(url: url) ?? []
+        guard let xml = LifecycleXML.mergedWithTrash(existing) else { return }
+        let (putStatus, putBody) = try await lifecycleRequest(url: url, method: .PUT, body: Data(xml.utf8))
+        guard (200..<300).contains(putStatus) else {
+            throw Self.lifecycleError(status: putStatus, body: putBody, bucket: config.bucket)
+        }
+        guard LifecycleXML.trashRuleInPlace(try await lifecycleRules(url: url) ?? []) else {
+            throw StorageError.unknown(String(localized: "The provider didn't keep the lifecycle rules."))
+        }
+    }
+
     /// Whether the bucket has all of Aktar's expiry rules right now. Throws
     /// when they can't be read.
     func expiryRulesInPlace() async throws -> Bool {

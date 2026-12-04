@@ -168,6 +168,7 @@ if (at > 0) {
   const sealedPw = await encrypt(png, { name: 'shot.png', type: 'image/png', size: png.length }, { rawKey: derived, noncePrefix, kdf: 1, salt, iterations: 100000 });
   writeFileSync(join(dir, 'secret-pw.bin'), sealedPw);
   writeFileSync(join(dir, 'encrypted-pw.html'), buildPage({ kind: 'encrypted', lang: 'en', created, encrypted: { url: `${base}/secret-pw.bin`, size: sealedPw.length, password: true } }));
-  writeFileSync(join(dir, 'request.html'), buildPage({ kind: 'request', lang: 'en', created, expires: later, request: { title: 'Logs for the crash', note: 'Please send the app logs\nand a screenshot.', maxBytes: 2000000000, conditional: true, slots: [1, 2, 3].map((n) => ({ file: `${base}/upload/${n}`, meta: `${base}/upload/${n}.json` })) } }));
+  writeFileSync(join(dir, 'closed.html'), buildPage({ kind: 'closed', lang: 'en', created }));
+  writeFileSync(join(dir, 'request.html'), buildPage({ kind: 'request', lang: 'en', created, expires: later, request: { title: 'Logs for the crash', note: 'Please send the app logs\nand a screenshot.', maxBytes: 2000000000, conditional: true, accept: ['log', 'png', 'txt'], slots: [1, 2, 3].map((n) => ({ file: `${base}/upload/${n}`, meta: `${base}/upload/${n}.json` })) } }));
   console.log(`samples in ${dir}; serve it on :8765, open encrypted.html#k=${base64url(rawKey)} (password page: "pw")`);
 }

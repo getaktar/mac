@@ -163,6 +163,9 @@ final class SharePageTests: XCTestCase {
         let other = SharePages.head(for: SharePage(kind: .request, lang: "en", created: created, request: untitled))
         XCTAssertEqual(other.title, "Send files")
         XCTAssertTrue(other.meta.contains(#"content="Please send the logs and a screenshot.""#))
+        var typed = request
+        typed.accept = ["png", "log"]
+        XCTAssertTrue(SharePages.dataJSON(SharePage(kind: .request, lang: "en", created: created, request: typed)).hasSuffix(#""conditional":true,"slots":[{"file":"https://s3.example/1?X-Amz=1&b=2","meta":"https://s3.example/1.json"}],"accept":["png","log"]}}"#))
     }
 
     func testBrandIsOnlyWrittenWhenOff() {

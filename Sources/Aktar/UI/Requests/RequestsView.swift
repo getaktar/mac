@@ -93,6 +93,8 @@ struct RequestDetailView: View {
     @State private var isClosing = false
     @State private var lastCheck: Int?
     @State private var isConfirmingClose = false
+    @State private var isExtending = false
+    @State private var extendNote: String?
 
     private var service: FileRequestService { appState.fileRequests }
     private var request: FileRequest? { service.store.request(id: requestID) }
@@ -119,6 +121,12 @@ struct RequestDetailView: View {
                         DetailRow(label: "Received", value: RequestStatus.received(request))
                         DetailRow(label: "Up to", value: request.slotCount == 1 ? String(localized: "1 file") : String(localized: "\(request.slotCount) files"))
                         DetailRow(label: "Size limit per file", value: FileRequests.sizeLabel(request.maxBytes))
+                        if let accept = request.accept, !accept.isEmpty {
+                            DetailRow(label: "File types", value: accept.map { "." + $0 }.joined(separator: " "))
+                        }
+                        if let webhook = request.webhook, let host = URL(string: webhook)?.host() {
+                            DetailRow(label: "Notify URL", value: host)
+                        }
                         DetailRow(label: "Created", value: request.createdAt.formatted(date: .abbreviated, time: .shortened))
                         if let closedAt = request.closedAt {
                             DetailRow(label: "Closed", value: closedAt.formatted(date: .abbreviated, time: .shortened))
@@ -130,8 +138,22 @@ struct RequestDetailView: View {
                                 Task { lastCheck = await service.check(request) }
                             }
                             .disabled(service.checking.contains(request.id))
+                            Menu("Extend") {
+                                ForEach(FileRequests.durations, id: \.self) { seconds in
+                                    Button(FileRequests.durationLabel(seconds)) { extend(request, by: seconds) }
+                                }
+                            }
+                            .fixedSize()
+                            .disabled(isExtending)
+                            Button("Clone\u{2026}") { RequestFilesWindowController.shared.show(appState: appState, cloning: request) }
                             Button("Close Now\u{2026}", role: .destructive) { isConfirmingClose = true }
                                 .disabled(isClosing)
+                        }
+                        if let extendNote {
+                            Text(extendNote)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if let lastCheck {
                             Text(lastCheck == 0 ? String(localized: "Nothing new.") : lastCheck == 1 ? String(localized: "Received 1 file") : String(localized: "Received \(lastCheck) files"))
@@ -139,7 +161,10 @@ struct RequestDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } else {
-                        Button("Remove from List") { service.remove(request) }
+                        HStack {
+                            Button("Clone\u{2026}") { RequestFilesWindowController.shared.show(appState: appState, cloning: request) }
+                            Button("Remove from List") { service.remove(request) }
+                        }
                     }
                     if let error {
                         Text(error)
@@ -190,6 +215,28 @@ struct RequestDetailView: View {
             }
             .buttonStyle(.plain)
             .disabled(!request.isOpen)
+        }
+    }
+
+    /// Extend: valid for `seconds` from now. On a destination that signs
+    /// its links the link changes; the new one is copied.
+    private func extend(_ request: FileRequest, by seconds: TimeInterval) {
+        isExtending = true
+        error = nil
+        extendNote = nil
+        Task {
+            defer { isExtending = false }
+            do {
+                let result = try await service.extend(request, duration: seconds)
+                if result.linkChanged {
+                    ClipboardService.copy(result.request.link)
+                    extendNote = String(localized: "The link changed because this destination signs its links. Send the new one.")
+                } else {
+                    extendNote = String(localized: "Valid until \(result.request.expiresAt.formatted(date: .abbreviated, time: .shortened)).")
+                }
+            } catch {
+                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
         }
     }
 

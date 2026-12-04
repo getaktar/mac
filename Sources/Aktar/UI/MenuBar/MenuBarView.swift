@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 struct MenuBarView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.openWindow) private var openWindow
-    @Query(sort: \UploadRecord.createdAt, order: .reverse) private var records: [UploadRecord]
+    /// Not the ones in the trash (docs/trash.md).
+    @Query(filter: #Predicate<UploadRecord> { $0.trashedAt == nil }, sort: \UploadRecord.createdAt, order: .reverse) private var records: [UploadRecord]
     @State private var isTargeted = false
     @State private var isSettingUpExpiry = false
 

@@ -55,7 +55,7 @@ iframe, only a download button). The page must not be cached for long: send
 ```json
 {
   "v": 1,
-  "kind": "file | gallery | text | encrypted | request",
+  "kind": "file | gallery | text | encrypted | request | closed",
   "lang": "tr",
   "created": "2026-11-09T12:00:00Z",
   "expires": "2026-11-16T12:00:00Z or null",
@@ -63,7 +63,7 @@ iframe, only a download button). The page must not be cached for long: send
   "text": "for kind text",
   "syntax": "swift (for kind text, or null)",
   "encrypted": { "url": "https://...", "size": 4567, "password": false },
-  "request": { "title": "", "note": "", "maxBytes": 2000000000, "conditional": true, "slots": [{ "file": "https://presigned PUT", "meta": "https://presigned PUT" }] },
+  "request": { "title": "", "note": "", "maxBytes": 2000000000, "conditional": true, "slots": [{ "file": "https://presigned PUT", "meta": "https://presigned PUT" }], "accept": ["png", "pdf"] },
   "brand": false
 }
 ```
@@ -174,6 +174,36 @@ URL) are presigned GETs with the same duration, made at the same moment.
 `expires` is when they run out. Copy Temporary Link from the Library copies a
 temporary link to the file (pages can't be re-signed without rewriting them).
 
+### Closing a page's link
+
+In the Library, an upload with a share page (or a gallery) has **Close
+Link...** (confirm: "Close this link? The page will say it's no longer
+available. The file itself stays in your bucket and its own link still
+works."). It:
+
+1. Copies the page to `<pageKey>.closed` (same folder, so a `tmp/{N}d/` page
+   still expires with its file).
+2. Writes a closed page at the page key: kind `closed`, no other fields
+   than `v`, `kind`, `lang`, `created` and `expires` (null). The template shows "This file is no
+   longer available." and nothing else; head title "Link closed",
+   description "This link was closed by its owner."
+3. Marks every history record with that `sharePageKey` as
+   `sharePageClosed = true`, and purges the page URL when the destination
+   purges Cloudflare's cache.
+
+**Reopen Link** (no confirmation) copies `<pageKey>.closed` back over the
+page key, deletes the `.closed` copy and clears the flag. If the copy is
+gone, it says "The original page is gone, so this link can't be reopened."
+and leaves the closed page.
+
+While closed: Replace File writes the rebuilt page to `<pageKey>.closed`
+instead of the page key (the link stays closed); deleting the file deletes
+`<pageKey>.closed` too (a missing one is fine); Copy Link still copies the
+page link; Reuse Duplicate Links never hands a closed link out again (a new
+upload of the same bytes gets a new link). Encrypted links close the same way (the key in the link is
+useless once the page is gone). The share page itself can't be extended:
+its lifetime is the file's (Delete after) or its signature's.
+
 ## 2. Gallery (one link for many files)
 
 When share pages are on and several files are uploaded together (one drop,
@@ -241,6 +271,10 @@ screen's menu and a Requests list. One sheet/dialog:
 - Up to: 1, 5, 10 (default), 20 files.
 - Size limit per file: 100 MB, 1 GB, 2 GB (default), 5 GB. The page enforces
   it; the bucket can't (see "Limits").
+- File types (optional, free text): extensions such as `png, jpg, pdf`. See
+  "File types" below.
+- Notify URL (optional): see "Notify URL" below. The field starts with the
+  last URL used (kept in the app's settings, not transferred).
 
 Then the app:
 
@@ -261,7 +295,9 @@ Then the app:
 The request is saved locally (not in the bucket, not transferred):
 `requests.json` next to destinations (Mac: Application Support/Aktar), a list
 of `{ id, destinationId, title, note, createdAt, expiresAt, slotCount,
-maxBytes, link, received, closedAt }`. Requests made on another device
+maxBytes, link, received, closedAt, accept, webhook }` (`accept` and
+`webhook` are left out when there are none; older files without them load
+as none). Requests made on another device
 aren't known here.
 
 ### CORS
@@ -303,11 +339,14 @@ foreground and every 2 minutes while it's in front), and on "Check Now".
 1. List `.aktar/requests/<id>/` (recursive).
 2. For each slot `<i>` with an object: wait until `<i>.json` exists too, or
    until the object is 10 minutes old (then the name is `upload-<i>`).
-3. Read `<i>.json` (max 4 KB): `{ v, name, type, size, sent }`. Sanitize the
-   name: last path component only, no control characters or `/ \ :`, at most
+3. Read `<i>.json` (max 4 KB): `{ v, name, type, size, sent, note }`
+   (`note` optional, see "Sender's message"). Sanitize the name: last path component only, no control characters or `/ \ :`, at most
    200 characters, never empty (`upload-<i>`). Ignore `type` (the
    destination decides the Content-Type from the extension, as for any
    upload, including the attachment rule for HTML/SVG/...).
+   With file types set, a name whose extension isn't one of them (or that
+   has none, as `upload-<i>`) is deleted unread with its `.json`, like an
+   oversized file.
 4. Download the object to a temporary file (respect `maxBytes` + 1 MB; a
    bigger one is deleted unread), then upload it to the request's
    destination like a dropped file with that name, except: no link is
@@ -316,12 +355,95 @@ foreground and every 2 minutes while it's in front), and on "Check Now".
 5. When it's in history, delete `<i>` and `<i>.json`, bump `received`.
 6. One notification per check that found files: "Received 3 files" with the
    request's title; clicking opens the Library filtered to them (or just the
-   Library).
+   Library). When exactly one file came in and it has a message, the
+   message follows the title on a new line, in curly quotes.
+7. With a notify URL, one POST after the notification (below).
+
+### File types
+
+Typed as free text and parsed: split on commas, semicolons and spaces, a
+leading dot dropped, lowercased, duplicates removed. Each must be 1-16 of
+`a-z0-9`, at most 30; otherwise the sheet says "Write file types as
+extensions, such as png, jpg or pdf." and nothing is created. Empty is any
+type. They go into the page data as `request.accept` (left out when empty).
+The page sets the file input's `accept` to `.png,.pdf`, refuses any other
+file with "This file type isn't accepted here." and adds `· .png .pdf` to
+the hint. A name matches when its last extension, lowercased, is in the
+list. The app checks again when collecting (above), since the page can be
+bypassed.
+
+### Sender's message
+
+The page has a text box above the drop area, "Message for the requester
+(optional)", at most 500 characters. Whatever is in it when a file is sent
+goes into that file's metadata as `note` (left out when empty), trimmed and
+cut to 500. The app keeps it after removing control characters other than
+line breaks and tabs, trimming and cutting to 500 (nil when empty), and
+stores it on the history record (`requestNote`). The Library shows it as
+"Message" under Source.
+
+### Notify URL
+
+Sent from the app, after a check that collected files, while the app runs
+(no server). `https://` only, with a host, at most 2000 characters; else
+"The notify URL must start with https://." and nothing is created. The
+shape depends on the address alone:
+
+| Address | Body |
+|---|---|
+| host `hooks.slack.com` | `{"text": <text>}` |
+| host `discord.com`, `discordapp.com` or `*.discord.com`, path starting `/api/webhooks/` | `{"content": <text, first 2000 characters>}` |
+| host `ntfy.sh` or starting `ntfy.` | `<text>` as `text/plain; charset=utf-8`, headers `Title: <headline>` (RFC 2047 `=?UTF-8?B?...?=` when not ASCII) and `Tags: inbox_tray` |
+| anything else | JSON, below |
+
+`<headline>` is the notification's title ("Received 3 files"). `<text>` is
+`<headline> - <source label>` ("Request: Logs"), then for each file a line
+`<name>: <link>` (just `<name>` without a link) and, when it has one, its
+message on the next line in curly quotes. Strings are in the app's
+language.
+
+The generic JSON (keys sorted):
+
+```json
+{
+  "at": "2026-12-04T10:00:00Z",
+  "event": "request.files",
+  "files": [{ "name": "a.log", "size": 12, "url": "https://cdn.example.com/2026/12/a.log", "note": "From the crash" }],
+  "request": { "id": "Ab3dE6gH9k", "title": "Logs", "link": "https://cdn.example.com/.aktar/requests/Ab3dE6gH9k/index.html" },
+  "text": "Received 1 file - Request: Logs\n..."
+}
+```
+
+`files[].url` is the history record's public URL, left out on a destination
+that copies temporary links (it wouldn't open); `note` is left out when
+there's none. Timeout 10 seconds, no cookies, no retry; a failure or a
+non-2xx answer is only logged. The Requests list shows the URL's host as
+"Notify URL" and the types as "File types".
 
 After `expiresAt` + 1 hour and a last check, delete what's left under the
 prefix (including `index.html`), set `closedAt`. "Close Now" does the same
 immediately (the link stops working at once). Deleting the destination
 closes its requests.
+
+### Extend and Clone
+
+On an open request (Requests list / its details):
+
+- **Extend...**: pick 1 hour, 1 day or 7 days **from now** (the same options
+  as creating; never longer than 7 days, SigV4's limit). The app presigns
+  every slot again with the new duration (same keys, same conditional rule),
+  writes the page again at the same key with the new slots and `expires`,
+  and sets `expiresAt`. Slots already used stay used (their objects are
+  there; a conditional PUT to them gets 412 and the page moves on). On a
+  destination that copies temporary links the page's own link is signed
+  too, so it changes: the new link is copied and shown with "The link
+  changed because this destination signs its links. Send the new one."
+  Otherwise the link stays the same.
+- **Clone**: opens the Request Files sheet filled in with the request's
+  destination, title, note, duration (its original length, rounded to the
+  nearest option), number of files, size limit, file types and notify URL.
+  Nothing is shared with the original; it gets its own ID and link.
+  Also offered on closed requests.
 
 ### Limits (say these in the sheet's footer)
 
@@ -573,7 +695,8 @@ the ports follow it.
 
 ## Not in v1
 
-Per-upload choice of page or no page in the panel, rewriting a gallery when
+E-mail on new files (the notify URL covers it through ntfy or a webhook
+service; real e-mail waits for an optional Worker), per-upload choice of page or no page in the panel, rewriting a gallery when
 one of its files is deleted, page themes or branding settings, password
 protection without encryption (impossible without a server), request links
 made by the CLI or local API, receiving files into an encrypted destination
