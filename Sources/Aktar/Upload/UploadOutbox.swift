@@ -103,6 +103,10 @@ final class UploadOutbox {
     func save(_ entry: OutboxEntry, file: URL) async -> Bool {
         if contains(entry.id) { return update(entry) }
         let target = fileURL(for: entry)
+        // Its file is in the entry's folder already (see `unpin`).
+        if file.standardizedFileURL == target.standardizedFileURL, FileManager.default.fileExists(atPath: target.path) {
+            return update(entry)
+        }
         let directory = directory
         let copied = await Task.detached(priority: .utility) { () -> Bool in
             let manager = FileManager.default
@@ -138,6 +142,19 @@ final class UploadOutbox {
 
     func remove(_ id: UUID) {
         try? FileManager.default.removeItem(at: folder(id))
+    }
+
+    /// Drops the entry of an upload that goes on without its early link.
+    /// A job continued from the outbox still reads `file` from the entry's
+    /// folder, so then only the entry goes (the folder is cleared at the
+    /// next launch, or by a new entry for the job).
+    func unpin(_ id: UUID, keepingFile file: URL) {
+        let folderPath = folder(id).standardizedFileURL.path + "/"
+        if file.standardizedFileURL.path.hasPrefix(folderPath) {
+            try? FileManager.default.removeItem(at: manifestURL(id))
+        } else {
+            remove(id)
+        }
     }
 
     /// Every kept upload whose file is still there, oldest first. Folders

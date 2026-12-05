@@ -458,6 +458,11 @@ private struct DestinationsSettingsView: View {
         case importing(String?)
         /// "Import from ShareX", with what the picked file holds.
         case sharex(ShareXConfigImport.Result, UUID)
+        /// "Import Uploader File" with several things in the file.
+        case uploaders(ShareXConfigImport.Result, UUID)
+        /// One custom uploader: its consent screen, then the form.
+        case uploaderConsent(CustomUploaderImport.Uploader)
+        case prefilled(DestinationConfig, String)
 
         var id: String {
             switch self {
@@ -466,6 +471,9 @@ private struct DestinationsSettingsView: View {
             case .edit(let destination): return destination.id.uuidString
             case .importing(let link): return "import" + (link ?? "")
             case .sharex(_, let id): return "sharex" + id.uuidString
+            case .uploaders(_, let id): return "uploaders" + id.uuidString
+            case .uploaderConsent(let uploader): return "consent" + uploader.id.uuidString
+            case .prefilled(let config, _): return "prefilled" + config.id.uuidString
             }
         }
 
@@ -473,11 +481,17 @@ private struct DestinationsSettingsView: View {
             if case .edit(let destination) = self { return destination }
             return nil
         }
+
+        var prefill: (DestinationConfig, String)? {
+            if case .prefilled(let config, let token) = self { return (config, token) }
+            return nil
+        }
     }
 
     @Environment(AppState.self) private var appState
     @State private var formTarget: FormTarget?
     @State private var shareXError: String?
+    @State private var uploaderFileError: String?
 
     var body: some View {
         SettingsPage(title: "Destinations", subtitle: "Manage where your files are uploaded.") {
@@ -516,6 +530,7 @@ private struct DestinationsSettingsView: View {
                 }
                 .buttonStyle(.bordered)
                 Button("Import from ShareX\u{2026}") { importFromShareX() }
+                Button("Import Uploader File\u{2026}") { importUploaderFile() }
                     .buttonStyle(.bordered)
             }
         }
@@ -527,15 +542,31 @@ private struct DestinationsSettingsView: View {
         } message: {
             Text(shareXError ?? "")
         }
+        .alert("Couldn\u{2019}t Import the Uploader", isPresented: Binding(
+            get: { uploaderFileError != nil },
+            set: { if !$0 { uploaderFileError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(uploaderFileError ?? "")
+        }
         .sheet(item: $formTarget) { target in
             if case .importing(let link) = target {
                 ImportDestinationView(initialLink: link) { formTarget = nil }
             } else if case .sharex(let result, _) = target {
                 ShareXImportView(result: result) { formTarget = nil }
+            } else if case .uploaders(let result, _) = target {
+                ShareXImportView(result: result, title: "Import Uploaders") { formTarget = nil }
+            } else if case .uploaderConsent(let uploader) = target {
+                CustomUploaderConsentView(uploader: uploader) {
+                    formTarget = .prefilled(uploader.config(), uploader.token)
+                } cancel: {
+                    formTarget = nil
+                }
             } else if case .cloudflare = target {
                 CloudflareSetupView { formTarget = nil }
             } else {
-                DestinationFormView(existing: target.destination) { config, credentials in
+                DestinationFormView(existing: target.destination, prefill: target.prefill?.0, prefillToken: target.prefill?.1 ?? "") { config, credentials in
                     if target.destination != nil {
                         appState.destinationStore.update(config)
                     } else {
@@ -555,6 +586,21 @@ private struct DestinationsSettingsView: View {
         switch ShareXImportView.chooseFile() {
         case .success(let result): formTarget = .sharex(result, UUID())
         case .failure(let error): shareXError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        case nil: break
+        }
+    }
+
+    private func importUploaderFile() {
+        switch ShareXImportView.chooseUploaderFile() {
+        case .success(let result):
+            if result.uploaders.count == 1, result.destinations.isEmpty, result.shorteners.isEmpty, result.skipped.isEmpty {
+                formTarget = .uploaderConsent(result.uploaders[0])
+            } else if result.uploaders.isEmpty, result.destinations.isEmpty, result.shorteners.isEmpty {
+                uploaderFileError = result.skipped.map { "\($0.name): \($0.reason)" }.joined(separator: "\n")
+            } else {
+                formTarget = .uploaders(result, UUID())
+            }
+        case .failure(let error): uploaderFileError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         case nil: break
         }
     }
@@ -590,6 +636,8 @@ private struct DestinationsSettingsView: View {
             Button("Import from Another Device\u{2026}") { formTarget = .importing(nil) }
                 .buttonStyle(.bordered)
             Button("Import from ShareX\u{2026}") { importFromShareX() }
+                .buttonStyle(.bordered)
+            Button("Import Uploader File\u{2026}") { importUploaderFile() }
                 .buttonStyle(.bordered)
         }
         .frame(maxWidth: .infinity)

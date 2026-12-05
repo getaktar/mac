@@ -137,9 +137,10 @@ struct LibraryView: View {
                         .tag(LibrarySource.trash)
                 }
             }
-            if !appState.destinationStore.destinations.isEmpty {
+            // A custom uploader has nothing to browse.
+            if appState.destinationStore.destinations.contains(where: \.capabilities.list) {
                 Section("Buckets") {
-                    ForEach(appState.destinationStore.destinations) { destination in
+                    ForEach(appState.destinationStore.destinations.filter(\.capabilities.list)) { destination in
                         Label {
                             Text(verbatim: destination.name)
                         } icon: {
@@ -318,8 +319,13 @@ struct LibraryView: View {
                 ClipboardService.copy(targets.map { markdown(for: $0) }.joined(separator: "\n"))
             }
             Divider()
-            Button("Delete \(targets.count) Remote Files\u{2026}", role: .destructive) {
-                recordsPendingDeletion = targets
+            // A custom uploader's file without a deletion link can only
+            // leave History.
+            let deletable = targets.filter(appState.destinationStore.canDeleteRemotely)
+            if !deletable.isEmpty {
+                Button("Delete \(deletable.count) Remote Files\u{2026}", role: .destructive) {
+                    recordsPendingDeletion = deletable
+                }
             }
         } else {
             RecordShortLinkMenuItems(record: record)
@@ -335,10 +341,14 @@ struct LibraryView: View {
             }
             Button("Reveal Details") { selectedIDs = [record.id] }
             Divider()
-            Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+            if appState.destinationStore.canAddressByKey(record) {
+                Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+            }
             PageLinkMenuItem(record: record)
             Divider()
-            Button("Delete Remote File\u{2026}", role: .destructive) { recordsPendingDeletion = [record] }
+            if appState.destinationStore.canDeleteRemotely(record) {
+                Button("Delete Remote File\u{2026}", role: .destructive) { recordsPendingDeletion = [record] }
+            }
             Button("Remove from History", role: .destructive) {
                 appState.uploadManager.removeFromHistory(record)
                 selectedIDs.remove(record.id)
@@ -1548,12 +1558,14 @@ private struct UploadDetailView: View {
                     if let url = record.shareURL { NSWorkspace.shared.open(url) }
                 }
                 Divider()
-                Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                if appState.destinationStore.canAddressByKey(record) {
+                    Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                }
                 PageLinkMenuItem(record: record)
                 Divider()
                 if isDeleting {
                     Label("Deleting\u{2026}", systemImage: "hourglass")
-                } else {
+                } else if appState.destinationStore.canDeleteRemotely(record) {
                     Button("Delete Remote File\u{2026}", role: .destructive, action: requestRemoteDeletion)
                 }
                 Button("Remove from History", role: .destructive, action: removeFromHistory)

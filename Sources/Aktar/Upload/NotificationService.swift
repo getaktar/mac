@@ -63,6 +63,15 @@ enum NotificationService {
         post(content)
     }
 
+    /// Retry dropped a copied link that wouldn't open the file at the
+    /// destination as it's set up now.
+    static func notifyLinkChangedWithDestination(filename: String) {
+        let content = UNMutableNotificationContent()
+        content.title = filename
+        content.body = String(localized: "The destination changed, so the link changed too. The new link is copied.")
+        post(content)
+    }
+
     static func notifyUndone(names: [String]) {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Upload undone")

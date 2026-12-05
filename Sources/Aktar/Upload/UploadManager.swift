@@ -382,6 +382,7 @@ final class UploadManager {
         case .failed, .offline: break
         case .waiting, .uploading, .succeeded, .cancelled: return
         }
+        refreshDestination(of: job)
         job.state = .waiting
         enqueueForStart(job)
         drainQueue()
@@ -408,6 +409,16 @@ final class UploadManager {
             return
         }
         let provider = StorageBackends.make(config: destination, credentials: credentials)
+        // A custom uploader: through the deletion link the server gave, or
+        // (with none) only from History, which the caller asked first.
+        if let uploader = provider as? HTTPUploaderBackend {
+            if let link = record.deletionURL.flatMap(URL.init(string:)) {
+                try await uploader.delete(deletionURL: link)
+            }
+            shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
+            repository.delete(record)
+            return
+        }
         if toTrash, destination.usesTrash, !Trash.isTrashKey(record.objectKey) {
             try await moveToTrash(record, destination: destination, provider: provider)
             return
@@ -583,9 +594,12 @@ final class UploadManager {
             guard let self else { return }
             do {
                 // Checked first: there would be no link to copy afterwards.
-                guard PublicURLResolver.isValidBaseURL(destination.publicBaseURL) else {
+                // (A custom uploader's link comes from the server's answer.)
+                guard destination.kind == .http || PublicURLResolver.isValidBaseURL(destination.publicBaseURL) else {
                     throw StorageError.invalidPublicBaseURL
                 }
+                // The server picks the name: no key to check, number or pin.
+                let hasKeys = destination.capabilities.keys
                 let credentials = try KeychainService.load(for: destination.id)
                 let provider = StorageBackends.make(config: destination, credentials: credentials)
 
@@ -685,8 +699,8 @@ final class UploadManager {
                 // is sealed into a copy, which is what goes up, under a key
                 // that ignores the path template.
                 let encryptionKeys = await self.encryptionKeys(for: job, destination: destination)
-                let encrypting = encryptionKeys != nil
-                let ownPage = !encrypting && self.wantsOwnPage(job, destination: destination)
+                let encrypting = encryptionKeys != nil && destination.capabilities.sharePages
+                let ownPage = !encrypting && destination.capabilities.sharePages && self.wantsOwnPage(job, destination: destination)
 
                 // Hashes of the bytes that go up, only when something needs
                 // them: the path variables, reusing a link, or recognizing a
@@ -752,8 +766,7 @@ final class UploadManager {
                 if canReuse, let sha256 = hashes.sha256,
                    let record = repository.reusableRecord(destinationID: destination.id, contentHash: sha256, expiryDays: job.expiryDays),
                    let publicURL = record.publicURL,
-                   let info = try? await provider.objectInfo(key: record.objectKey),
-                   DuplicateReuse.isUnchanged(size: info.size, lastModified: info.lastModified, uploadedSize: Int64(record.byteSize), uploadedAt: record.writtenAt) {
+                   await Self.isStillThere(record, hasKeys: hasKeys, provider: provider) {
                     var link = publicURL
                     var temporaryExpiresAt: Date?
                     // An earlier upload with a page: its page link is copied.
@@ -789,7 +802,7 @@ final class UploadManager {
                 // A watched folder replacing its own upload so the link
                 // stays sends the exact key instead, and isn't numbered. A
                 // key that may not list the bucket uploads as before.
-                if pinnedKey == nil, generatesKey, !encrypting, job.input.folderKey == nil, !ObjectKeyGenerator.hasUniqueToken(template) {
+                if hasKeys, pinnedKey == nil, generatesKey, !encrypting, job.input.folderKey == nil, !ObjectKeyGenerator.hasUniqueToken(template) {
                     do {
                         objectKey = try await Self.freeKey(objectKey, provider: provider)
                     } catch StorageError.accessDenied {
@@ -829,6 +842,9 @@ final class UploadManager {
 
                 // Sends the file to `key`, only if the key is new when
                 // `onlyIfNew`. Each try counts its progress from the start.
+                // What the storage answered: a custom uploader's link and
+                // deletion link come from here.
+                var sent: UploadResult?
                 @MainActor func send(to key: String, onlyIfNew: Bool, session: MultipartSession?, identity: MultipartFileIdentity?) async throws {
                     let fileSize = bodySize
                     let uploadURL = bodyURL
@@ -855,7 +871,7 @@ final class UploadManager {
                     } else {
                         // Everywhere else (and for any kind without
                         // multipart uploads), one streamed write.
-                        _ = try await provider.upload(fileURL: uploadURL, objectKey: key, contentType: contentType, onlyIfNew: onlyIfNew) { progress in
+                        sent = try await provider.upload(fileURL: uploadURL, objectKey: key, contentType: contentType, onlyIfNew: onlyIfNew) { progress in
                             guard case .uploading = job.state else { return }
                             job.state = .uploading(progress: progress)
                         }
@@ -879,7 +895,7 @@ final class UploadManager {
                 // and the upload is kept until they're there. (Decided here,
                 // not before the task: `uploadAndWait` marks its job only
                 // once `upload` has returned.)
-                if job.earlyLink == nil, !encrypting, self.instantLinksEnabled, Self.canCopyEarly(job) {
+                if hasKeys, job.earlyLink == nil, !encrypting, self.instantLinksEnabled, Self.canCopyEarly(job) {
                     try await self.copyEarlyLink(job, objectKey: objectKey, destination: destination, provider: provider, filename: filename, withPage: ownPage)
                 }
                 // Offline, the upload waits for the network right away
@@ -896,7 +912,7 @@ final class UploadManager {
                     return written >= firstAttempt.addingTimeInterval(-120)
                 }
 
-                if generatesKey, !encrypting, job.input.folderKey == nil, ObjectKeyGenerator.usesShortCode(template) {
+                if hasKeys, generatesKey, !encrypting, job.input.folderKey == nil, ObjectKeyGenerator.usesShortCode(template) {
                     // A key with {short} never replaces a file that has it
                     // already: a taken one is made again with a new code. A
                     // resumed multipart upload keeps its key unless that
@@ -935,13 +951,22 @@ final class UploadManager {
                 } else {
                     try await send(to: objectKey, onlyIfNew: false, session: session, identity: identity)
                 }
+                // A custom uploader's server named the file and its link.
+                let deletionURL = hasKeys ? nil : sent?.deletionURL
+                if !hasKeys, let sent { objectKey = sent.objectKey }
                 // Cancelled or undone while the last bytes went: they're
                 // taken back out of the bucket.
-                try await self.takeBackIfCancelled(job, objectKey: objectKey, provider: provider)
-                guard let publicURL = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: objectKey) else {
-                    throw StorageError.invalidPublicBaseURL
+                try await self.takeBackIfCancelled(job, objectKey: objectKey, provider: provider, deletionURL: deletionURL)
+                let result: UploadResult
+                if !hasKeys {
+                    guard let sent else { throw StorageError.unsupported }
+                    result = UploadResult(objectKey: sent.objectKey, publicURL: sent.publicURL, byteSize: Int(bodySize), deletionURL: sent.deletionURL, thumbnailURL: sent.thumbnailURL)
+                } else {
+                    guard let publicURL = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: objectKey) else {
+                        throw StorageError.invalidPublicBaseURL
+                    }
+                    result = UploadResult(objectKey: objectKey, publicURL: publicURL, byteSize: Int(bodySize))
                 }
-                let result = UploadResult(objectKey: objectKey, publicURL: publicURL, byteSize: Int(bodySize))
 
                 // A share page: its thumbnail goes to the bucket first, as
                 // the page shows it, then the page itself.
@@ -1043,7 +1068,7 @@ final class UploadManager {
                         )
                 }
 
-                try await self.takeBackIfCancelled(job, objectKey: objectKey, provider: provider, shortening: shortening, destination: destination)
+                try await self.takeBackIfCancelled(job, objectKey: objectKey, provider: provider, shortening: shortening, destination: destination, deletionURL: deletionURL)
                 if let shareFailure {
                     NotificationService.notifySharePageFailed(filename: filename, reason: shareFailure)
                 }
@@ -1076,10 +1101,24 @@ final class UploadManager {
     /// finished: the object it wrote is deleted, with a short link made for
     /// it after the upload, and the task ends as cancelled. A replace keeps
     /// what it wrote (there's nothing to go back to).
-    private func takeBackIfCancelled(_ job: UploadJob, objectKey: String, provider: any StorageBackend, shortening: ShortLinkService.Attempt? = nil, destination: DestinationConfig? = nil) async throws {
+    /// Whether an earlier upload's file is still the one uploaded, for
+    /// reusing its link. A custom uploader's file can't be asked about, so
+    /// history decides: it's there unless it was deleted from here.
+    private static func isStillThere(_ record: UploadRecord, hasKeys: Bool, provider: any StorageBackend) async -> Bool {
+        guard hasKeys else { return record.remoteDeletedAt == nil }
+        guard let info = try? await provider.objectInfo(key: record.objectKey) else { return false }
+        return DuplicateReuse.isUnchanged(size: info.size, lastModified: info.lastModified, uploadedSize: Int64(record.byteSize), uploadedAt: record.writtenAt)
+    }
+
+    private func takeBackIfCancelled(_ job: UploadJob, objectKey: String, provider: any StorageBackend, shortening: ShortLinkService.Attempt? = nil, destination: DestinationConfig? = nil, deletionURL: URL? = nil) async throws {
         guard case .cancelled = job.state else { return }
         if job.input.replacing == nil {
-            try? await provider.delete(objectKey: objectKey)
+            if let uploader = provider as? HTTPUploaderBackend {
+                // A custom uploader's file goes only through its deletion link.
+                if let deletionURL { try? await uploader.delete(deletionURL: deletionURL) }
+            } else {
+                try? await provider.delete(objectKey: objectKey)
+            }
         }
         if case .created(let pending) = shortening, job.earlyLink == nil, let destination {
             deleteUnstoredShortLink(EarlyShortLink(pending), destination: destination)
@@ -1215,6 +1254,10 @@ final class UploadManager {
         } else {
             let fileLink = record.sharePageKey != nil ? record.publicURL : nil
             copyLink(format(link, shortURL: shortURL, filename: record.localFilename, for: destination, fileURL: fileLink, copied: copiedLink(for: job, destination: destination)), for: job)
+            if job.linkChangedWithDestination {
+                job.linkChangedWithDestination = false
+                NotificationService.notifyLinkChangedWithDestination(filename: record.localFilename)
+            }
             if showsSuccessNotifications, shortFailure == nil {
                 NotificationService.notifyUploadReused(filename: record.localFilename, identifier: notificationID(for: job), actionID: job.actionID)
                 noteNotification(for: job)
@@ -1252,7 +1295,12 @@ final class UploadManager {
             record.requestTitle = request.title
             record.requestNote = request.note
         }
-        if share != nil || job.input.request != nil { try? repository.modelContext.save() }
+        // A custom uploader's answer (docs/custom-uploaders.md).
+        if result.deletionURL != nil || result.thumbnailURL != nil {
+            record.deletionURL = result.deletionURL?.absoluteString
+            record.thumbnailURL = result.thumbnailURL?.absoluteString
+        }
+        if share != nil || job.input.request != nil || result.deletionURL != nil || result.thumbnailURL != nil { try? repository.modelContext.save() }
         if job.input.replacing == nil, let action = job.actionID.flatMap({ actions[$0] }) {
             action.recordIDs.append(record.id)
         }
@@ -1313,6 +1361,10 @@ final class UploadManager {
                 if early.objectKey != result.objectKey { NotificationService.notifyLinkChanged(filename: filename) }
             } else if job.earlyLink == nil {
                 copyLink(text, for: job)
+                if job.linkChangedWithDestination {
+                    job.linkChangedWithDestination = false
+                    NotificationService.notifyLinkChangedWithDestination(filename: filename)
+                }
             }
             if showsSuccessNotifications, shortFailure == nil {
                 if job.input.replacing != nil {
@@ -1340,6 +1392,7 @@ final class UploadManager {
     /// Returns the key of the thumbnail saved, for a share page.
     @discardableResult
     func updateBucketThumbnails(_ thumbnail: GeneratedThumbnail?, objectKey: String, destination: DestinationConfig, provider: any StorageBackend) async -> String? {
+        guard destination.capabilities.bucketThumbnails else { return nil }
         var stale = thumbnailPrefixes(for: destination)
         guard !stale.isEmpty else { return nil }
         var saved: String?

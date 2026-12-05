@@ -7,6 +7,9 @@ enum StorageKind: String, Sendable {
     case s3
     case webdav
     case sftp
+    /// A custom uploader (docs/custom-uploaders.md): the file is posted to
+    /// a server, which picks the name and answers with the link.
+    case http
 }
 
 extension ProviderPreset {
@@ -18,6 +21,8 @@ extension ProviderPreset {
             return .webdav
         case .sftp:
             return .sftp
+        case .customHTTP:
+            return .http
         }
     }
 }
@@ -27,6 +32,11 @@ extension ProviderPreset {
 /// this rather than the preset, and a control for something the kind
 /// can't do is hidden rather than shown and failing.
 struct StorageCapabilities: Equatable, Sendable {
+    /// The app picks the key and can address the file by it: exists, info,
+    /// get, duplicate checks against the bucket, numbered names, short
+    /// keys, Replace File, the trash, delete by key. Only a custom uploader,
+    /// where the server picks the name, lacks it.
+    var keys: Bool
     /// Listing a folder or everything under a prefix: the bucket browser,
     /// the library, file requests, thumbnail cleanup.
     var list: Bool
@@ -56,6 +66,7 @@ struct StorageCapabilities: Equatable, Sendable {
     var rename: Bool
 
     init(kind: StorageKind, preset: ProviderPreset) {
+        keys = kind != .http
         switch kind {
         case .s3:
             list = true
@@ -82,6 +93,18 @@ struct StorageCapabilities: Equatable, Sendable {
             sharePages = true
             cloudflareSetup = false
             rename = kind == .sftp
+        case .http:
+            list = false
+            copy = false
+            conditionalWrites = false
+            multipart = false
+            temporaryLinks = false
+            expiryRules = false
+            fileRequests = false
+            bucketThumbnails = false
+            sharePages = false
+            cloudflareSetup = false
+            rename = false
         }
     }
 
@@ -99,6 +122,7 @@ extension DestinationConfig {
     /// another kind the server folder's own name (the host for its root).
     var storageRootName: String {
         guard kind != .s3 else { return bucket }
+        if kind == .http { return URL(string: endpoint)?.host() ?? endpoint }
         if kind == .sftp {
             let folder = bucket.split(separator: "/").last.map(String.init)
             return folder ?? SFTPAddress(endpoint)?.host ?? endpoint
@@ -114,6 +138,7 @@ extension DestinationConfig {
     /// another kind.
     var storageLocation: String {
         guard kind != .s3 else { return bucket }
+        if kind == .http { return URL(string: endpoint)?.host() ?? endpoint }
         if kind == .sftp {
             let folder = bucket.trimmingCharacters(in: .whitespacesAndNewlines)
             let server = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -228,6 +253,8 @@ enum StorageBackends {
             return WebDAVBackend(config: config, credentials: credentials)
         case .sftp:
             return SFTPBackend(config: config, credentials: credentials)
+        case .http:
+            return HTTPUploaderBackend(config: config, credentials: credentials)
         }
     }
 

@@ -227,6 +227,7 @@ targets:
       - path: Sources/Aktar/Upload/UploadExpiry.swift
       - path: Sources/Aktar/Upload/CopiedLink.swift
       - path: Sources/Aktar/Upload/BeforeUploadOutput.swift
+      - path: Sources/Aktar/CustomUploader
       - path: Sources/Aktar/Storage/S3Providers.swift
       - path: Sources/Aktar/Capture/QRPayloads.swift
       - path: Sources/Aktar/Capture/TextRecognition.swift
@@ -261,10 +262,12 @@ targets:
       - path: Sources/Aktar/Clipboard/ClipboardSnapshot.swift
       - path: Sources/Aktar/Upload/RemoteDownload.swift
       - path: Sources/Aktar/Upload/UploadOutbox.swift
+      - path: Sources/Aktar/Upload/RetryDestination.swift
       - path: Sources/Aktar/Upload/NetworkMonitor.swift
       - path: Sources/Aktar/SharePages
       - path: Sources/Aktar/Requests/RequestWebhook.swift
       - path: Sources/Aktar/Transfer/ShareXConfigImport.swift
+      - path: Sources/Aktar/Transfer/ShareXHistory.swift
       - path: docs/short-link-providers.json
         buildPhase: resources
       - path: docs/s3-providers.json

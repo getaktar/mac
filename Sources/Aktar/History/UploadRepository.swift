@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UniformTypeIdentifiers
 
 @MainActor
 final class UploadRepository {
@@ -221,5 +222,41 @@ final class UploadRepository {
 
     func save() {
         try? modelContext.save()
+    }
+}
+
+extension UploadRepository {
+    /// ShareX history entries (docs/custom-uploaders.md, "ShareX history on
+    /// the Mac"): adds the matches to the history, skipping ones already there (same
+    /// destination and key), so importing twice is harmless. Returns how
+    /// many were added.
+    func importShareXHistory(_ matches: [ShareXHistory.Match], destinations: [DestinationConfig]) -> Int {
+        var added = 0
+        var seen: Set<String> = []
+        for match in matches {
+            guard let destination = destinations.first(where: { $0.id == match.destinationID }) else { continue }
+            let id = match.destinationID.uuidString + "\n" + match.key
+            guard seen.insert(id).inserted, records(key: match.key, destinationID: destination.id).isEmpty else { continue }
+            let ext = (match.entry.fileName as NSString).pathExtension
+            let record = UploadRecord(
+                localFilename: match.entry.fileName,
+                objectKey: match.key,
+                publicURLString: match.entry.url,
+                destinationID: destination.id,
+                destinationName: destination.name,
+                mimeType: UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream",
+                byteSize: 0,
+                createdAt: match.entry.date ?? .now
+            )
+            record.importSource = "sharex"
+            if destination.kind == .http {
+                record.deletionURL = match.entry.deletionURL
+                record.thumbnailURL = match.entry.thumbnailURL
+            }
+            modelContext.insert(record)
+            added += 1
+        }
+        save()
+        return added
     }
 }

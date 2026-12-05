@@ -157,7 +157,10 @@ host.
 **Test Connection** for WebDAV: `PROPFIND Depth: 0` on the endpoint (401
 means wrong user name or password, 404 means the folder doesn't exist,
 other errors as they come), then the same test upload, public link check
-and delete as for S3, with the same result lines.
+and delete as for S3, with the same result lines. Only a test upload the
+server refuses (403, or 405 for a PUT it doesn't allow) reads as "can read
+but can't write"; any other failure of it (a redirect, 401, 507, 5xx, the
+network) is shown as that error, like a failed PROPFIND.
 
 Errors have their own WebDAV wording, since the S3 messages talk about
 access keys and buckets: 401 is "wrong user name or password", 403 "not

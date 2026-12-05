@@ -177,6 +177,10 @@ extension UploadManager {
         early.copiedText = format(link, shortURL: shortURL, filename: filename, for: destination, fileURL: pageKey != nil ? fileLink : nil, copied: copiedLink(for: job, destination: destination))
         job.earlyLink = early
         copyLink(early.copiedText, for: job)
+        if job.linkChangedWithDestination {
+            job.linkChangedWithDestination = false
+            NotificationService.notifyLinkChangedWithDestination(filename: filename)
+        }
         keepInOutbox(job)
         scheduleUploadingNotice(for: job, filename: filename)
         closePanelIfWanted()
@@ -297,6 +301,27 @@ extension UploadManager {
             }
         }
         drainQueue()
+    }
+
+    // MARK: - Retry
+
+    /// Before a failed or waiting job starts again (Retry, the offline
+    /// queue), it takes its destination as it's set up now, if that's still
+    /// there. A link already copied that wouldn't open the file there is
+    /// dropped (its short link deleted, its outbox pin removed), so the
+    /// upload gets its key as a new one would and its new link is copied.
+    func refreshDestination(of job: UploadJob) {
+        let plan = RetryDestination.plan(snapshot: job.destination, destinations: destinationStore.destinations, earlyLink: job.earlyLink)
+        if let early = job.earlyLink, !plan.keepsEarlyLink {
+            job.earlyLink = nil
+            job.linkChangedWithDestination = true
+            deleteEarlyShortLink(early, destination: job.destination)
+            if job.isInOutbox {
+                outbox.unpin(job.id, keepingFile: job.downloaded?.fileURL ?? job.input.fileURL)
+                job.isInOutbox = false
+            }
+        }
+        job.destination = plan.destination
     }
 
     // MARK: - Offline queue

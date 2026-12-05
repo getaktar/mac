@@ -9,6 +9,10 @@ struct ConnectionResult {
     /// SFTP: the server's public key the test connected to, in OpenSSH
     /// format, for the form to show (its fingerprint) and save.
     var sshHostKey: String? = nil
+    /// A custom uploader: the link the test upload got, and whether the
+    /// test file stays on the server (no deletion link).
+    var uploadedLink: URL? = nil
+    var testFileStays: Bool = false
 }
 
 /// The outcome of opening a link the way someone it's shared with would.
@@ -43,6 +47,10 @@ struct UploadResult: Sendable {
     let objectKey: String
     let publicURL: URL
     let byteSize: Int
+    /// A custom uploader's answer (docs/custom-uploaders.md): where the
+    /// file is deleted, and the server's own thumbnail.
+    var deletionURL: URL? = nil
+    var thumbnailURL: URL? = nil
 }
 
 enum StorageError: Error, LocalizedError {

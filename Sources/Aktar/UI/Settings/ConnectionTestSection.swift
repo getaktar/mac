@@ -37,6 +37,13 @@ struct ConnectionTestSection: View {
                     )
                     .foregroundStyle(.red)
                 }
+                // A custom uploader: the link its answer gave.
+                if let link = result.uploadedLink {
+                    Label(link.absoluteString, systemImage: "link")
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
                 switch result.publicLink {
                 case .reachable:
                     Label("Public link: works", systemImage: "checkmark.circle.fill")
@@ -51,6 +58,11 @@ struct ConnectionTestSection: View {
                     EmptyView()
                 }
             } footer: {
+                if kind == .http, result.testFileStays {
+                    Text("The server gave no deletion link, so the test file (aktar-test.png) stays there.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if let hint = kind == .s3 ? Self.publicLinkHint(result.publicLink) : Self.serverPublicLinkHint(result.publicLink) {
                     Text(hint)
                         .font(.caption)

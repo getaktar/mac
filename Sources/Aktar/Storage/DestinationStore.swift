@@ -127,3 +127,19 @@ final class DestinationStore {
         try? data.write(to: fileURL, options: .atomic)
     }
 }
+
+extension DestinationStore {
+    /// Whether an upload's file can be addressed by its key (replaced,
+    /// moved, trashed): not for a custom uploader's, where the server picked
+    /// the name (docs/custom-uploaders.md). A destination that's gone keeps
+    /// the controls, which then say so.
+    func canAddressByKey(_ record: UploadRecord) -> Bool {
+        destinations.first { $0.id == record.destinationID }?.capabilities.keys ?? true
+    }
+
+    /// Whether Delete Remote File can reach an upload's file: by key, or
+    /// for a custom uploader through the deletion link its server gave.
+    func canDeleteRemotely(_ record: UploadRecord) -> Bool {
+        canAddressByKey(record) || record.deletionURL != nil
+    }
+}

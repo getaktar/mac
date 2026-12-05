@@ -16,7 +16,9 @@ enum UploadJobState: Equatable {
 final class UploadJob: Identifiable {
     let id: UUID
     let input: UploadInput
-    let destination: DestinationConfig
+    /// The destination as it was set up when the job was made; Retry
+    /// takes it as it is now (`UploadManager.refreshDestination`).
+    var destination: DestinationConfig
     /// Days until the upload is deleted, or nil to keep it.
     let expiryDays: Int?
     var state: UploadJobState = .waiting
@@ -44,6 +46,9 @@ final class UploadJob: Identifiable {
     var actionID: UUID?
     /// The link copied before the upload finished; see `EarlyLink`.
     var earlyLink: EarlyLink?
+    /// The early link was dropped because the destination changed: the
+    /// next link copied says so.
+    var linkChangedWithDestination = false
     /// Kept in `UploadOutbox`, so it goes on after a restart.
     var isInOutbox = false
     /// A copied link's file, once downloaded (`input.remote`).

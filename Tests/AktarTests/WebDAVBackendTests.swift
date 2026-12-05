@@ -83,6 +83,42 @@ final class WebDAVBackendTests: XCTestCase {
         }
     }
 
+    // MARK: - Test Connection
+
+    /// Only a refused write means the account can't write.
+    func testConnectionForbiddenWriteIsNotWritable() async throws {
+        for status in [403, 405] {
+            let result = try await Self.stubbedBackend(put: (status, [:])).testConnection()
+            XCTAssertTrue(result.bucketReachable, "\(status)")
+            XCTAssertFalse(result.writable, "\(status)")
+        }
+    }
+
+    func testConnectionThrowsARedirectOnTheTestUpload() async {
+        let backend = Self.stubbedBackend(put: (307, ["Location": "https://other.example.com/dav/x.txt"]))
+        do {
+            _ = try await backend.testConnection()
+            XCTFail("a redirect isn't a read-only account")
+        } catch {
+            guard case .unknown(let message)? = error as? StorageError else { return XCTFail("\(error)") }
+            XCTAssertTrue(message.contains("https://other.example.com/dav/x.txt"), message)
+        }
+    }
+
+    func testConnectionThrowsAWrongLoginOnTheTestUpload() async {
+        do {
+            _ = try await Self.stubbedBackend(put: (401, [:])).testConnection()
+            XCTFail("a wrong login isn't a read-only account")
+        } catch {
+            guard case .wrongUserNameOrPassword? = error as? StorageError else { return XCTFail("\(error)") }
+        }
+    }
+
+    func testConnectionWritableWhenTheTestUploadWorks() async throws {
+        let result = try await Self.stubbedBackend(put: (201, [:])).testConnection()
+        XCTAssertTrue(result.writable)
+    }
+
     // MARK: - PROPFIND replies
 
     /// Nextcloud: absolute paths, the `d:` prefix, encoded names, a 404
@@ -204,4 +240,40 @@ final class WebDAVBackendTests: XCTestCase {
     private static func backend(endpoint: String) -> WebDAVBackend {
         WebDAVBackend(config: config(endpoint: endpoint), credentials: credentials)
     }
+
+    /// A backend whose PROPFIND gets a 207 and whose PUT gets `put`; any
+    /// other request (the delete) gets a 204.
+    private static func stubbedBackend(put: (Int, [String: String])) -> WebDAVBackend {
+        StubDAVProtocol.answers.set(["PROPFIND": (207, [:]), "PUT": put])
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubDAVProtocol.self]
+        var config = config(endpoint: "https://dav.example.com/files")
+        config.publicBaseURL = ""
+        return WebDAVBackend(config: config, credentials: credentials, session: URLSession(configuration: configuration))
+    }
+}
+
+/// Answers every request with the status and headers set for its method.
+private final class StubDAVProtocol: URLProtocol, @unchecked Sendable {
+    final class Answers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var answers: [String: (Int, [String: String])] = [:]
+        func set(_ value: [String: (Int, [String: String])]) { lock.withLock { answers = value } }
+        func get(_ method: String) -> (Int, [String: String]) { lock.withLock { answers[method] ?? (204, [:]) } }
+    }
+
+    static let answers = Answers()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let (status, headers) = Self.answers.get(request.httpMethod ?? "GET")
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data())
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

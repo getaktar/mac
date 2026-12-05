@@ -14,6 +14,10 @@ enum ProviderPreset: String, Codable, CaseIterable, Identifiable {
     /// Not S3: a folder on any SSH server with SFTP (docs/storage-backends.md,
     /// "SFTP"). Unknown to versions before 0.24.0, which keep it unread.
     case sftp
+    /// Not storage: an HTTP endpoint the file is posted to, which answers
+    /// with the link (docs/custom-uploaders.md). Unknown to versions before
+    /// it, which keep it unread.
+    case customHTTP
 
     var id: String { rawValue }
 
@@ -27,6 +31,7 @@ enum ProviderPreset: String, Codable, CaseIterable, Identifiable {
         case .customS3: return String(localized: "Other S3-Compatible")
         case .webdav: return "WebDAV"
         case .sftp: return "SFTP"
+        case .customHTTP: return String(localized: "Custom Uploader")
         }
     }
 
@@ -35,7 +40,7 @@ enum ProviderPreset: String, Codable, CaseIterable, Identifiable {
         case .cloudflareR2: return "auto"
         case .amazonS3: return "us-east-1"
         // WebDAV has no regions; the field stays empty in the JSON.
-        case .webdav, .sftp: return ""
+        case .webdav, .sftp, .customHTTP: return ""
         default: return "auto"
         }
     }
@@ -55,6 +60,7 @@ enum ProviderPreset: String, Codable, CaseIterable, Identifiable {
         case .customS3: return "cylinder.split.1x2.fill"
         case .webdav: return "externaldrive.connected.to.line.below.fill"
         case .sftp: return "terminal.fill"
+        case .customHTTP: return "paperplane.fill"
         }
     }
 }
@@ -137,6 +143,8 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     /// Deleted files go to a trash folder in the bucket for 30 days first
     /// (docs/trash.md); only `false` turns it off.
     var trash: Bool?
+    /// A custom uploader's request and answer (docs/custom-uploaders.md).
+    var httpUploader: HTTPUploader?
 
     /// The path template of a new destination. Saved ones keep theirs.
     static let defaultObjectPathTemplate = "{year}/{month}/{short}.{ext}"
@@ -144,7 +152,7 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     static let cleanURLTemplate = "{short}.{ext}"
 
     var writesSharePages: Bool { sharePage == true && encryption == nil }
-    var usesTrash: Bool { trash != false }
+    var usesTrash: Bool { trash != false && capabilities.keys }
 
     static func deriveR2Endpoint(accountID: String) -> String {
         "https://\(accountID).r2.cloudflarestorage.com"
@@ -189,6 +197,7 @@ extension DestinationConfig {
         requestCorsOrigin = container.lenient(String.self, .requestCorsOrigin)
         sshHostKey = container.lenient(String.self, .sshHostKey)
         trash = container.lenient(Bool.self, .trash)
+        httpUploader = container.lenient(HTTPUploader.self, .httpUploader)
     }
 }
 

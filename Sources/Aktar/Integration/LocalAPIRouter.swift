@@ -141,6 +141,9 @@ final class LocalAPIRouter {
         guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
             return .error(404, "No upload with that ID.")
         }
+        if let destination = destination(id: record.destinationID.uuidString), !destination.capabilities.keys, record.deletionURL == nil {
+            return .error(409, "This upload has no deletion link, so it can't be deleted from Aktar.")
+        }
         do {
             try await appState.uploadManager.deleteRemote(record)
             return .json(200, ["deleted": id])
@@ -342,6 +345,9 @@ final class LocalAPIRouter {
         var input = UploadInput(fileURL: fileURL, originalFilename: filename, source: .filePicker)
         input.shortLink = short
         if let rawPrefix = request.query["prefix"] {
+            guard destination.capabilities.keys else {
+                return .error(409, "This destination is a custom uploader: its server names the file, so there is no folder to upload into (docs/custom-uploaders.md).")
+            }
             if let problem = Self.problem(withFolder: rawPrefix) { return .error(400, "prefix: \(problem)") }
             let prefix = Self.normalizedFolder(rawPrefix)
             do {
@@ -385,6 +391,9 @@ final class LocalAPIRouter {
     private func replaceUpload(id: String, request: HTTPRequest) async -> HTTPResponse {
         guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
             return .error(404, "No upload with that ID.")
+        }
+        if let destination = destination(id: record.destinationID.uuidString), !destination.capabilities.keys {
+            return .error(409, "This destination is a custom uploader: it has no keys to list, check, move or replace (docs/custom-uploaders.md).")
         }
         let filename = Self.filename(request) ?? record.localFilename
         guard let fileURL = Self.stage(request, filename: filename) else {
@@ -482,6 +491,7 @@ final class LocalAPIRouter {
     // MARK: - Bucket browsing
 
     private func handleBucket(_ request: HTTPRequest, destination: DestinationConfig, route: [String]) async -> HTTPResponse {
+        guard destination.capabilities.keys else { return .error(409, "This destination is a custom uploader: it has no keys to list, check, move or replace (docs/custom-uploaders.md).") }
         let storage: any StorageBackend
         do {
             storage = StorageBackends.make(config: destination, credentials: try KeychainService.load(for: destination.id))
@@ -734,6 +744,7 @@ final class LocalAPIRouter {
             useFor: destination.useFor.flatMap { $0.isEmpty ? nil : UseForDTO(kinds: $0.kinds.map(\.rawValue), extensions: $0.extensions) },
             shortCache: destination.shortCache == true,
             hasCloudflarePurge: CloudflarePurge.isSetUp(destination, credentials: try? KeychainService.load(for: destination.id)),
+            hasShortener: destination.shortLinks?.definition != nil,
             hooks: (destination.hooks ?? []).filter(\.enabled).count
         )
     }
@@ -764,6 +775,7 @@ final class LocalAPIRouter {
             replacedAt: record.replacedAt,
             formats: .init(url: formatted(.url), markdown: formatted(.markdown), html: formatted(.html), custom: formatted(.custom)),
             shortUrl: manager.shortLinks.active(for: record.id)?.shortUrl,
+            deletable: destination(id: record.destinationID.uuidString).map { $0.capabilities.keys || record.deletionURL != nil } ?? false,
             reused: reused,
             shortLinkError: shortLinkError
         )
@@ -886,6 +898,8 @@ private struct DestinationDTO: Encodable {
     let useFor: UseForDTO?
     let shortCache: Bool
     let hasCloudflarePurge: Bool
+    /// A link shortener is set up, so `POST /v1/uploads/{id}/short-link` can make one.
+    let hasShortener: Bool
     /// Enabled After Upload hooks.
     let hooks: Int
 }
@@ -918,6 +932,9 @@ private struct UploadDTO: Encodable {
     let formats: Formats
     /// The active short link; null (written out) when there's none.
     let shortUrl: String?
+    /// Whether Delete can remove the file from storage: a custom uploader's
+    /// upload only with a deletion link.
+    let deletable: Bool
     /// Only in the response to an upload.
     let reused: Bool?
     /// Only in the response to an upload whose short link couldn't be made.
@@ -925,7 +942,7 @@ private struct UploadDTO: Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case id, filename, objectKey, url, destinationId, destinationName, mimeType, size, createdAt, expiresAt, replacedAt
-        case formats, shortUrl, reused, shortLinkError
+        case formats, shortUrl, deletable, reused, shortLinkError
     }
 
     func encode(to encoder: Encoder) throws {

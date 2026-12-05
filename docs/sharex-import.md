@@ -10,7 +10,7 @@ URL-shortener custom uploaders into short link settings (short-links.md,
 |---|---|---|---|---|
 | Destinations from UploadersConfig.json | yes (pick the file) | yes (found automatically, or pick it) | n/a | n/a |
 | Secret keys | typed in (DPAPI can't be read off Windows) | read with DPAPI | n/a | n/a |
-| History | no | yes | n/a | n/a |
+| History | yes (pick History.db / History.json / .sxb after importing) | yes | n/a | n/a |
 
 Source of truth for ShareX's formats: the ShareX repo, `develop` branch
 (checked 2026-11-09): `ShareX.UploadersLib/FileUploaders/AmazonS3Settings.cs`,
@@ -174,8 +174,8 @@ destinations.json or logs.
 `.sxcu` files). Those whose `DestinationType` includes `URLShortener` are
 offered for import through the existing .sxcu shortener import (one review
 per shortener, attached to the destination the user picks). File uploaders
-to arbitrary HTTP endpoints aren't supported and are listed as skipped, with
-their names.
+become custom uploader destinations (custom-uploaders.md): each is listed
+with what it sends where, unticked, and is saved only when ticked.
 
 ### Review
 
@@ -246,7 +246,14 @@ are counted as skipped.
 - Skipped uploaders listed: FTP and FTPS accounts (each as "FTP account
   <name>"), Imgur, Google Drive, Dropbox,
   OneDrive, Box, Google Cloud Storage, Azure Storage, Flickr, Photobucket
-  (when their settings are filled in), custom file uploaders.
+  (when their settings are filled in). Custom file uploaders are imported
+  (custom-uploaders.md); one the importer refuses is listed with its reason.
+- History on the Mac: after importing, "Import ShareX History..." in the
+  review takes History.db (copied with its -wal to a temp folder),
+  History.json or a `.sxb`, and matches entries against the destinations
+  just added (custom-uploaders.md, "ShareX history on the Mac"). Records
+  have no "ShareX" source label on the Mac (UploadRecord has no generic
+  source field).
 - `.sxb`: a ZIP read in place; `UploadersConfig.json` at its root, stored or
   deflated; at most 5 MB.
 - SFTP with a key file (Mac): the review shows ShareX's key path and has

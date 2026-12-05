@@ -102,6 +102,17 @@ it's done, as before.
 From step 7 on, the key is pinned: every retry and a restart send the file to
 exactly that key, never a new one.
 
+Retry after editing the destination: a failed or waiting upload that starts
+again (Retry, the offline queue's tries) uses the destination as it's set up
+now, if it still exists (a removed one: the settings it started with). If the
+link it would get there for the pinned key differs from the one copied
+(compared without a temporary link's signature; for a share page or short
+link, the link it was made from), the copied link is dropped like Undo drops
+it (its short link deleted, its outbox entry removed), the upload picks its
+key as a new one would, and its new link is copied with "The destination
+changed, so the link changed too. The new link is copied." The same link
+keeps the pin.
+
 ### A key that turns out to be taken
 
 A `{short}` key is written with `If-None-Match: *` on S3 and R2 (and asked

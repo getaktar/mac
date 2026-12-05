@@ -53,12 +53,19 @@ enum DestinationTransfer {
     /// the envelope's first byte and in `v`, so an app that only knows S3
     /// turns it down as made by a newer version instead of importing it
     /// as S3 (docs/storage-backends.md, "Compatibility"). S3 destinations
-    /// keep version 1, so older apps still read them.
-    static let formatVersion: UInt8 = 2
+    /// keep version 1, so older apps still read them. Version 3 is a custom
+    /// uploader (docs/custom-uploaders.md, "QR transfer"), which carries
+    /// `httpUploader` and has no public base URL, so apps that know only 1
+    /// and 2 turn it down the same way.
+    static let formatVersion: UInt8 = 3
 
     /// The version a link for `destination` is sealed with.
     static func formatVersion(for destination: DestinationConfig) -> UInt8 {
-        destination.kind == .s3 ? 1 : 2
+        switch destination.kind {
+        case .s3: 1
+        case .webdav, .sftp: 2
+        case .http: 3
+        }
     }
     static let linkPrefix = "aktar://import#"
     /// Crockford base32, which leaves out I, L, O and U.
@@ -303,6 +310,12 @@ enum DestinationTransfer {
         if config.trash == false { destination["trash"] = false }
         // An SFTP server's key travels with it (docs/storage-backends.md).
         if let hostKey = config.sshHostKey.flatMap(SSHHostKey.normalized) { destination["sshHostKey"] = hostKey }
+        // A custom uploader's request and answer, as in destinations.json.
+        if config.kind == .http, let uploader = config.httpUploader,
+           let data = try? JSONEncoder().encode(uploader),
+           let object = try? JSONSerialization.jsonObject(with: data) {
+            destination["httpUploader"] = object
+        }
         // The same JSON as destinations.json; see docs/short-links.md.
         if let shortLinks = config.shortLinks,
            let data = try? JSONEncoder().encode(shortLinks),
@@ -351,11 +364,23 @@ enum DestinationTransfer {
               let endpoint = string(object["endpoint"]),
               // Only S3 has buckets; another kind sends an empty one.
               let bucket = preset.kind == .s3 ? string(object["bucket"]) : object["bucket"] as? String ?? "",
-              let publicBaseURL = string(object["publicBaseURL"]),
-              PublicURLResolver.isValidBaseURL(publicBaseURL),
-              let accessKeyId = string(keys["accessKeyId"]),
-              let secretAccessKey = string(keys["secretAccessKey"]) else {
+              // A custom uploader has no public base URL, and may have no token.
+              let publicBaseURL = preset.kind == .http ? "" : string(object["publicBaseURL"]),
+              preset.kind == .http || PublicURLResolver.isValidBaseURL(publicBaseURL),
+              let accessKeyId = preset.kind == .http ? "" : string(keys["accessKeyId"]),
+              let secretAccessKey = preset.kind == .http ? keys["secretAccessKey"] as? String ?? "" : string(keys["secretAccessKey"]) else {
             throw DestinationTransferError.notAktarTransfer
+        }
+        // A custom uploader can't work without a definition this app can run.
+        var httpUploader: HTTPUploader?
+        if preset.kind == .http {
+            guard let raw = object["httpUploader"],
+                  let data = try? JSONSerialization.data(withJSONObject: raw),
+                  let uploader = try? JSONDecoder().decode(HTTPUploader.self, from: data),
+                  uploader.problem() == nil, uploader.endpointProblem(endpoint) == nil else {
+                throw DestinationTransferError.notAktarTransfer
+            }
+            httpUploader = uploader
         }
 
         let destination = DestinationConfig(
@@ -390,7 +415,8 @@ enum DestinationTransfer {
             sharePage: bool(object["sharePage"]) == true ? true : nil,
             encryption: string(object["encryption"]).flatMap(ShareEncryption.Mode.init(rawValue:)),
             sshHostKey: preset.kind == .sftp ? string(object["sshHostKey"]).flatMap(SSHHostKey.normalized) : nil,
-            trash: bool(object["trash"]) == false ? false : nil
+            trash: bool(object["trash"]) == false ? false : nil,
+            httpUploader: httpUploader
         )
         let credentials = StorageCredentials(
             accessKeyId: accessKeyId,

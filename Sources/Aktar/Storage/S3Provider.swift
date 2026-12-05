@@ -249,6 +249,10 @@ final class S3Provider: StorageBackend, Sendable {
     /// (`https://endpoint/bucket/key`) or virtual hosted
     /// (`https://bucket.endpoint/key`).
     func endpointURL(for objectKey: String) throws -> URL {
+        try Self.endpointURL(config: config, objectKey: objectKey)
+    }
+
+    static func endpointURL(config: DestinationConfig, objectKey: String) throws -> URL {
         guard var components = URLComponents(string: config.endpoint.contains("://") ? config.endpoint : "https://\(config.endpoint)") else {
             throw StorageError.unknown(String(localized: "The endpoint URL is not valid."))
         }

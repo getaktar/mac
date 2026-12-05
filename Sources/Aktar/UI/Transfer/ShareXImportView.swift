@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 /// for"). Saved destinations are tested right away, as the QR import does.
 struct ShareXImportView: View {
     let result: ShareXConfigImport.Result
+    /// "Import Uploader File" uses the same review.
+    var title: LocalizedStringKey = "Import from ShareX"
     var onDone: () -> Void
 
     @Environment(AppState.self) private var appState
@@ -17,6 +19,12 @@ struct ShareXImportView: View {
     /// Shorteners waiting for their consent screen, and where they go.
     @State private var pendingShortener: PendingShortener?
     @State private var attached: [UUID: String] = [:]
+    /// Custom uploaders the user ticked; none is ticked at first, the
+    /// checkbox is the consent (docs/custom-uploaders.md, "Imports").
+    @State private var chosenUploaders: Set<UUID> = []
+    @State private var savedUploaders: [UUID] = []
+    /// What "Import ShareX History" did, or why it couldn't.
+    @State private var historyStatus: String?
 
     private enum Step { case review, imported }
 
@@ -43,7 +51,7 @@ struct ShareXImportView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Import from ShareX")
+            Text(title)
                 .font(.headline)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
@@ -64,7 +72,7 @@ struct ShareXImportView: View {
                     Button("Cancel") { onDone() }
                     Button("Import") { Task { await importSelected() } }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(isWorking || !rows.contains { $0.include })
+                        .disabled(isWorking || (!rows.contains { $0.include } && chosenUploaders.isEmpty))
                 case .imported:
                     Button("Done") { onDone() }
                         .keyboardShortcut(.defaultAction)
@@ -88,7 +96,7 @@ struct ShareXImportView: View {
 
     @ViewBuilder
     private var reviewSections: some View {
-        if rows.isEmpty {
+        if rows.isEmpty, result.uploaders.isEmpty {
             Section {
                 Text("ShareX has no S3, Backblaze B2, SFTP or ownCloud uploaders set up.")
                     .foregroundStyle(.secondary)
@@ -165,6 +173,19 @@ struct ShareXImportView: View {
                 }
             }
         }
+        ForEach(result.uploaders) { uploader in
+            Section {
+                Toggle(isOn: Binding(
+                    get: { chosenUploaders.contains(uploader.id) },
+                    set: { if $0 { chosenUploaders.insert(uploader.id) } else { chosenUploaders.remove(uploader.id) } }
+                )) {
+                    Text(verbatim: uploader.name).fontWeight(.semibold)
+                }
+                LabeledContent("Provider", value: ProviderPreset.customHTTP.displayName)
+                CustomUploaderConsentDetails(uploader: uploader)
+                    .font(.callout)
+            }
+        }
         if !result.shorteners.isEmpty {
             Section {
                 ForEach(result.shorteners) { shortener in
@@ -212,6 +233,27 @@ struct ShareXImportView: View {
                     )
                     .foregroundStyle(test.writable ? Color.secondary : Color.red)
                 }
+            }
+        }
+        ForEach(result.uploaders.filter { savedUploaders.contains($0.id) }) { uploader in
+            Section {
+                Label(String(localized: "\u{201C}\(uploader.name)\u{201D} was added."), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Text("Test Connection in its settings uploads a small test file to check it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        if savedDestinationIDs.isEmpty == false {
+            Section {
+                Button("Import ShareX History\u{2026}", action: importHistory)
+                if let historyStatus {
+                    Text(historyStatus).font(.caption).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("History")
+            } footer: {
+                Text("Pick ShareX\u{2019}s History.db or History.json (in Documents\\ShareX on the Windows PC) or a backup (.sxb). Uploads to the destinations added here are added to Aktar\u{2019}s history.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         if !result.shorteners.isEmpty {
@@ -272,7 +314,8 @@ struct ShareXImportView: View {
                     rows[index].error = problem
                     continue
                 }
-                if found.keyFile != nil {
+                // A key file to pick, or the key itself (ishare's privateKey).
+                if found.keyFile != nil || SSHPrivateKey.looksLikeKey(secret) {
                     let passphrase = found.keyPassphrase ?? rows[index].passphrase
                     rows[index].found.keyPassphrase = passphrase.isEmpty ? nil : passphrase
                     do {
@@ -307,10 +350,18 @@ struct ShareXImportView: View {
         guard !rows.contains(where: { $0.include && $0.error != nil }) else { return }
 
         let store = appState.destinationStore
+        for uploader in result.uploaders where chosenUploaders.contains(uploader.id) {
+            let config = uploader.config()
+            try? KeychainService.save(StorageCredentials(accessKeyId: "", secretAccessKey: uploader.token, sessionToken: nil), for: config.id)
+            ExpiryRuleStore.shared.set(config.id, active: false)
+            store.add(config)
+            savedUploaders.append(uploader.id)
+            savedUploaderConfigIDs.append(config.id)
+        }
         for index in rows.indices where rows[index].include {
             let config = rows[index].found.config()
             var credentials = StorageCredentials(accessKeyId: rows[index].found.accessKeyID, secretAccessKey: rows[index].found.secretKey ?? "", sessionToken: nil)
-            if rows[index].found.kind == .sftp, rows[index].found.keyFile != nil {
+            if rows[index].found.kind == .sftp, rows[index].found.keyFile != nil || SSHPrivateKey.looksLikeKey(rows[index].found.secretKey ?? "") {
                 credentials.keyPassphrase = rows[index].found.keyPassphrase
             }
             try? KeychainService.save(credentials, for: config.id)
@@ -333,6 +384,30 @@ struct ShareXImportView: View {
         }
     }
 
+    /// The destinations this import saved, rows and uploaders.
+    private var savedDestinationIDs: [UUID] {
+        rows.compactMap(\.savedID) + savedUploaderConfigIDs
+    }
+
+    @State private var savedUploaderConfigIDs: [UUID] = []
+
+    private func importHistory() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json, UTType(filenameExtension: "db"), UTType(filenameExtension: "sxb")].compactMap { $0 }
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "Choose ShareX\u{2019}s History.db or History.json, or a ShareX backup (.sxb).")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let entries = try ShareXHistory.read(fileAt: url)
+            let destinations = appState.destinationStore.destinations.filter { savedDestinationIDs.contains($0.id) }
+            let (matches, skipped) = ShareXHistory.match(entries, destinations: destinations)
+            let added = appState.repository.importShareXHistory(matches, destinations: destinations)
+            historyStatus = String(localized: "\(added) uploads added to the history, \(skipped) from other uploaders left out.")
+        } catch {
+            historyStatus = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
     /// The shortener the user agreed to, as that destination's Short Links.
     private func attach(_ pending: PendingShortener) {
         var state = ShortLinkFormState(nil)
@@ -344,6 +419,23 @@ struct ShareXImportView: View {
         try? KeychainService.save(credentials, for: destination.id)
         appState.destinationStore.update(destination)
         attached[pending.shortener.id] = destination.name
+    }
+
+    /// "Import Uploader File": a ShareX .sxcu, an ishare .iscu, PicGo or
+    /// PicList data.json, or uPic's uPic_hosts.json.
+    static func chooseUploaderFile() -> Result<ShareXConfigImport.Result, Error>? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json] + ["sxcu", "iscu"].compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "Choose a ShareX (.sxcu) or ishare (.iscu) uploader, PicGo or PicList\u{2019}s data.json (in ~/Library/Application Support/PicGo or PicList), or uPic\u{2019}s exported uPic_hosts.json.")
+        if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            for name in ["PicList", "PicGo"] where FileManager.default.fileExists(atPath: support.appendingPathComponent("\(name)/data.json").path) {
+                panel.directoryURL = support.appendingPathComponent(name)
+                break
+            }
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return Result { try CustomUploaderImport.read(fileAt: url) }
     }
 
     /// The file picker: UploadersConfig.json or a .sxb backup.

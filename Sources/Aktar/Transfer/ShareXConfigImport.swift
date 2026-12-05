@@ -88,6 +88,8 @@ enum ShareXConfigImport {
     struct Result {
         var destinations: [Destination] = []
         var shorteners: [Shortener] = []
+        /// Custom uploaders (docs/custom-uploaders.md, "Imports").
+        var uploaders: [CustomUploaderImport.Uploader] = []
         var skipped: [Skipped] = []
     }
 
@@ -147,7 +149,11 @@ enum ShareXConfigImport {
             let name = (object["Name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Custom uploader")
             let types = (object["DestinationType"] as? String ?? "").lowercased()
             guard types.contains("urlshortener") else {
-                result.skipped.append(Skipped(name: name, reason: String(localized: "Custom file uploaders aren\u{2019}t supported.")))
+                do {
+                    result.uploaders.append(try CustomUploaderImport.sharex(object))
+                } catch {
+                    result.skipped.append(Skipped(name: name, reason: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
+                }
                 continue
             }
             do {

@@ -50,6 +50,14 @@ final class UploadRecord: Identifiable {
     var requestTitle: String?
     /// The message its sender wrote on the request page.
     var requestNote: String?
+    /// A custom uploader's deletion link (docs/custom-uploaders.md,
+    /// "Deleting"): a secret, never logged or shown.
+    var deletionURL: String?
+    /// A custom uploader's own thumbnail of the file.
+    var thumbnailURL: String?
+    /// Where an imported record came from: "sharex" for ShareX's history
+    /// (docs/sharex-import.md, "History"); nil for Aktar's own uploads.
+    var importSource: String?
 
     /// When the bytes in the bucket were written: the last replace, or the
     /// upload. What's compared with the object's date to tell whether the
@@ -87,9 +95,11 @@ final class UploadRecord: Identifiable {
     }
 
     /// "Watched: Screenshots" for an upload from a watched folder,
-    /// "Request: Logs" for one sent through a file request.
+    /// "Request: Logs" for one sent through a file request, "ShareX" for
+    /// one imported from ShareX's history.
     var sourceLabel: String? {
         if requestID != nil { return FileRequests.sourceLabel(title: requestTitle ?? "") }
+        if importSource == "sharex" { return "ShareX" }
         return watchedFolderName.map { String(localized: "Watched: \($0)") }
     }
 

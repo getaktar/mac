@@ -17,28 +17,28 @@ final class WebDAVBackend: StorageBackend, Sendable {
     /// earlier uploads made doesn't ask for it again.
     private let knownFolders = FolderSet()
 
-    init(config: DestinationConfig, credentials: StorageCredentials) {
+    /// `sharedSession` but in tests, which answer from a stub.
+    private let session: URLSession
+
+    init(config: DestinationConfig, credentials: StorageCredentials, session: URLSession = WebDAVBackend.sharedSession) {
         self.config = config
         self.credentials = credentials
+        self.session = session
     }
 
     // MARK: - Test Connection
 
     /// PROPFIND on the folder itself (401: wrong user name or password,
     /// 404: no such folder), then the same test upload, public link check
-    /// and delete as for S3.
+    /// and delete as for S3. Only a refused write (403 or 405) means the
+    /// account can't write; any other failure of the test upload (a
+    /// redirect, 401, 507, the network) is thrown like the PROPFIND's.
     func testConnection() async throws -> ConnectionResult {
         let (data, response) = try await send(try request("PROPFIND", url: try folderURL(""), headers: ["Depth": "0"], body: Self.propfindBody))
         try check(response, data: data, onEndpoint: true)
 
         let testKey = "_aktar_test_\(UUID().uuidString.prefix(8)).txt"
-        var writable = false
-        do {
-            try await putObject(data: Data("aktar connection test".utf8), objectKey: testKey, contentType: "text/plain", cacheControl: nil)
-            writable = true
-        } catch {
-            writable = false
-        }
+        let writable = try await putTestFile(objectKey: testKey)
 
         var publicLink: PublicLinkCheck?
         if writable, !config.publicBaseURL.isEmpty {
@@ -77,7 +77,7 @@ final class WebDAVBackend: StorageBackend, Sendable {
             reporter.update(part: 0, sent: 0)
             let request = try request("PUT", url: try self.fileURL(objectKey), headers: writeHeaders(contentType: contentType, cacheControl: nil))
             let delegate = TaskDelegate(followsRedirects: false) { sent in reporter.update(part: 0, sent: sent) }
-            let (data, response) = try await Self.session.upload(for: request, fromFile: fileURL, delegate: delegate)
+            let (data, response) = try await session.upload(for: request, fromFile: fileURL, delegate: delegate)
             try check(response, data: data)
         }
         await progress?(1)
@@ -91,8 +91,20 @@ final class WebDAVBackend: StorageBackend, Sendable {
         try await createParents(of: objectKey)
         try await withRetries {
             let request = try request("PUT", url: try fileURL(objectKey), headers: writeHeaders(contentType: contentType, cacheControl: cacheControl))
-            let (body, response) = try await Self.session.upload(for: request, from: data, delegate: TaskDelegate(followsRedirects: false))
+            let (body, response) = try await session.upload(for: request, from: data, delegate: TaskDelegate(followsRedirects: false))
             try check(response, data: body)
+        }
+    }
+
+    /// Test Connection's upload, at the top of the folder: false when the
+    /// server refuses the write (403, or 405 for a PUT it doesn't allow).
+    private func putTestFile(objectKey: String) async throws -> Bool {
+        try await withRetries {
+            let request = try request("PUT", url: try fileURL(objectKey), headers: writeHeaders(contentType: "text/plain", cacheControl: nil))
+            let (body, response) = try await session.upload(for: request, from: Data("aktar connection test".utf8), delegate: TaskDelegate(followsRedirects: false))
+            if let status = (response as? HTTPURLResponse)?.statusCode, status == 403 || status == 405 { return false }
+            try check(response, data: body)
+            return true
         }
     }
 
@@ -137,7 +149,7 @@ final class WebDAVBackend: StorageBackend, Sendable {
     func download(key: String, to destination: URL, maxBytes: Int64) async throws -> Bool {
         try await withRetries {
             let request = try request("GET", url: try fileURL(key))
-            let (location, response) = try await Self.session.download(for: request, delegate: TaskDelegate(followsRedirects: true, origin: request.url))
+            let (location, response) = try await session.download(for: request, delegate: TaskDelegate(followsRedirects: true, origin: request.url))
             defer { try? FileManager.default.removeItem(at: location) }
             if (response as? HTTPURLResponse)?.statusCode == 404 { return false }
             try check(response, data: Data())
@@ -414,7 +426,7 @@ final class WebDAVBackend: StorageBackend, Sendable {
 
     /// Reads follow a redirect to the same server; writes follow none.
     private func send(_ request: URLRequest, followsRedirects: Bool = true) async throws -> (Data, URLResponse) {
-        try await Self.session.data(for: request, delegate: TaskDelegate(followsRedirects: followsRedirects, origin: request.url))
+        try await session.data(for: request, delegate: TaskDelegate(followsRedirects: followsRedirects, origin: request.url))
     }
 
     /// The response, when it's a success. 5xx (but 507) and 429 are thrown
@@ -484,7 +496,7 @@ final class WebDAVBackend: StorageBackend, Sendable {
     /// No cookies, no stored passwords and no cache: every request carries
     /// its own Basic authentication. 60 seconds without a byte per request;
     /// a big body takes as long as it needs.
-    private static let session: URLSession = {
+    static let sharedSession: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 60
         configuration.urlCache = nil

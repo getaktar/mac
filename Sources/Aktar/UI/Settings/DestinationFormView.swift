@@ -55,6 +55,8 @@ struct DestinationFormView: View {
     @State private var sharePage: Bool
     /// Deleted files go to the bucket's trash first (docs/trash.md).
     @State private var trash: Bool
+    /// A custom uploader's request and answer (docs/custom-uploaders.md).
+    @State private var httpUploader: HTTPUploader
     @State private var encryption: ShareEncryption.Mode?
     @State private var shortLinks: ShortLinkFormState
     /// The provider of the short link token saved for this destination.
@@ -121,51 +123,60 @@ struct DestinationFormView: View {
         case privateKey
     }
 
-    init(existing: DestinationConfig?, onSave: @escaping (DestinationConfig, StorageCredentials) -> Void) {
+    /// `prefill`: a new destination's fields, from an import (the token in
+    /// `prefillToken`); `existing` stays nil, so it's saved as a new one.
+    init(existing: DestinationConfig?, prefill: DestinationConfig? = nil, prefillToken: String = "", onSave: @escaping (DestinationConfig, StorageCredentials) -> Void) {
+        let seed = existing ?? prefill
         self.existing = existing
         self.onSave = onSave
-        _preset = State(initialValue: existing?.preset ?? .cloudflareR2)
-        _name = State(initialValue: existing?.name ?? "")
-        _accountID = State(initialValue: existing?.accountID ?? "")
-        _endpoint = State(initialValue: existing?.endpoint ?? "")
-        _s3Provider = State(initialValue: existing?.preset == .customS3 ? existing?.s3Provider : nil)
-        _region = State(initialValue: existing?.region ?? ProviderPreset.cloudflareR2.defaultRegion)
-        _bucket = State(initialValue: existing?.bucket ?? "")
-        _publicBaseURL = State(initialValue: existing?.publicBaseURL ?? "")
-        _objectPathTemplate = State(initialValue: existing?.objectPathTemplate ?? DestinationConfig.defaultObjectPathTemplate)
-        _outputMode = State(initialValue: existing?.outputMode)
-        _temporaryLink = State(initialValue: existing?.temporaryLink)
-        _copiedLink = State(initialValue: existing?.copiedLink ?? .best)
-        _imageMetadata = State(initialValue: existing?.imageMetadata ?? .default)
-        _folderUpload = State(initialValue: existing?.folderUpload ?? .default)
-        _imageFormat = State(initialValue: existing?.imageProcessing?.format ?? .original)
-        _imageQuality = State(initialValue: existing?.imageProcessing?.quality)
-        _imageMaxLongEdge = State(initialValue: existing?.imageProcessing?.maxLongEdge)
-        let watermark = existing?.imageProcessing?.watermark
+        _preset = State(initialValue: seed?.preset ?? .cloudflareR2)
+        _name = State(initialValue: seed?.name ?? "")
+        _accountID = State(initialValue: seed?.accountID ?? "")
+        _endpoint = State(initialValue: seed?.endpoint ?? "")
+        _s3Provider = State(initialValue: seed?.preset == .customS3 ? seed?.s3Provider : nil)
+        _region = State(initialValue: seed?.region ?? ProviderPreset.cloudflareR2.defaultRegion)
+        _bucket = State(initialValue: seed?.bucket ?? "")
+        _publicBaseURL = State(initialValue: seed?.publicBaseURL ?? "")
+        _objectPathTemplate = State(initialValue: seed?.objectPathTemplate ?? DestinationConfig.defaultObjectPathTemplate)
+        _outputMode = State(initialValue: seed?.outputMode)
+        _temporaryLink = State(initialValue: seed?.temporaryLink)
+        _copiedLink = State(initialValue: seed?.copiedLink ?? .best)
+        _imageMetadata = State(initialValue: seed?.imageMetadata ?? .default)
+        _folderUpload = State(initialValue: seed?.folderUpload ?? .default)
+        _imageFormat = State(initialValue: seed?.imageProcessing?.format ?? .original)
+        _imageQuality = State(initialValue: seed?.imageProcessing?.quality)
+        _imageMaxLongEdge = State(initialValue: seed?.imageProcessing?.maxLongEdge)
+        let watermark = seed?.imageProcessing?.watermark
         _watermarkKind = State(initialValue: watermark?.logo == true ? .logo : watermark?.cleanText != nil ? .text : .off)
         _watermarkText = State(initialValue: watermark?.text ?? "")
         _watermarkPosition = State(initialValue: watermark?.position ?? .bottomRight)
         _watermarkOpacity = State(initialValue: watermark?.opacity ?? 50)
         _watermarkScale = State(initialValue: watermark?.scale ?? 20)
         _watermarkLogo = State(initialValue: existing.flatMap { NSImage(contentsOf: WatermarkLogo.url(for: $0.id)) })
-        _thumbnailMode = State(initialValue: existing?.thumbnailMode ?? .default)
-        _useForKinds = State(initialValue: Set(existing?.useFor?.kinds ?? []))
-        _useForExtensions = State(initialValue: (existing?.useFor?.extensions ?? []).joined(separator: ", "))
-        _shortCache = State(initialValue: existing?.shortCache ?? false)
-        _cloudflareZoneId = State(initialValue: existing?.cloudflareZoneId ?? "")
-        _hooks = State(initialValue: existing?.hooks ?? [])
-        _beforeUploadScript = State(initialValue: existing?.beforeUploadScript)
-        _sharePage = State(initialValue: existing?.sharePage ?? false)
-        _trash = State(initialValue: existing?.usesTrash ?? true)
-        _encryption = State(initialValue: existing?.encryption)
-        _shortLinks = State(initialValue: ShortLinkFormState(existing?.shortLinks))
+        _thumbnailMode = State(initialValue: seed?.thumbnailMode ?? .default)
+        _useForKinds = State(initialValue: Set(seed?.useFor?.kinds ?? []))
+        _useForExtensions = State(initialValue: (seed?.useFor?.extensions ?? []).joined(separator: ", "))
+        _shortCache = State(initialValue: seed?.shortCache ?? false)
+        _cloudflareZoneId = State(initialValue: seed?.cloudflareZoneId ?? "")
+        _hooks = State(initialValue: seed?.hooks ?? [])
+        _beforeUploadScript = State(initialValue: seed?.beforeUploadScript)
+        _sharePage = State(initialValue: seed?.sharePage ?? false)
+        _trash = State(initialValue: seed?.usesTrash ?? true)
+        _httpUploader = State(initialValue: seed?.httpUploader ?? {
+            var uploader = HTTPUploader()
+            uploader.source = .manual
+            return uploader
+        }())
+        _encryption = State(initialValue: seed?.encryption)
+        _shortLinks = State(initialValue: ShortLinkFormState(seed?.shortLinks))
         let hasShortLinkToken = existing.flatMap { try? KeychainService.load(for: $0.id).shortLinkToken }.map { !$0.isEmpty } ?? false
-        savedShortLinkProvider = hasShortLinkToken ? existing?.shortLinks?.providerId : nil
+        savedShortLinkProvider = hasShortLinkToken ? seed?.shortLinks?.providerId : nil
         hasSavedCloudflareToken = existing.flatMap { try? KeychainService.load(for: $0.id).cloudflareToken }.map { !$0.isEmpty } ?? false
-        _thumbnailPrefix = State(initialValue: ThumbnailKeys.normalizedPrefix(existing?.thumbnailPrefix) ?? ThumbnailKeys.defaultPrefix)
-        _expiryDays = State(initialValue: existing?.expiryDays ?? UserDefaults.standard.integer(forKey: UploadExpiry.defaultsKey))
-        let id = existing?.id ?? UUID()
+        _thumbnailPrefix = State(initialValue: ThumbnailKeys.normalizedPrefix(seed?.thumbnailPrefix) ?? ThumbnailKeys.defaultPrefix)
+        _expiryDays = State(initialValue: seed?.expiryDays ?? UserDefaults.standard.integer(forKey: UploadExpiry.defaultsKey))
+        let id = seed?.id ?? UUID()
         _destinationID = State(initialValue: id)
+        if existing == nil, !prefillToken.isEmpty { _secretAccessKey = State(initialValue: prefillToken) }
         _cleanURLSuggestionDismissed = State(initialValue: UserDefaults.standard.bool(forKey: Self.cleanURLSuggestionKey(id)))
         initialExpiryDurations = existing.map { ExpiryRuleStore.shared.durations($0.id) } ?? []
         _expiryDurations = State(initialValue: initialExpiryDurations)
@@ -203,8 +214,17 @@ struct DestinationFormView: View {
                 case .webdav: webdavConnectionSection
                 case .sftp: sftpConnectionSection
                 case .s3: s3ConnectionSections
+                case .http:
+                    CustomUploaderFormSection(
+                        uploader: $httpUploader,
+                        endpoint: $endpoint,
+                        token: $secretAccessKey,
+                        hasSavedToken: existing?.kind == .http
+                    )
                 }
 
+                // A custom uploader's links come from the server's answer.
+                if preset.kind != .http {
                 Section {
                     if preset.kind == .s3 {
                         TextField("Bucket", text: $bucket, prompt: Text("screenshots"))
@@ -228,6 +248,7 @@ struct DestinationFormView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                }
                 }
 
                 Section {
@@ -270,9 +291,13 @@ struct DestinationFormView: View {
 
                 uploadDefaultsSection
 
-                sharingSection
+                if capabilities.sharePages {
+                    sharingSection
+                }
 
-                trashSection
+                if capabilities.keys {
+                    trashSection
+                }
 
                 useForSection
 
@@ -282,7 +307,9 @@ struct DestinationFormView: View {
 
                 thumbnailsSection
 
-                replacingSection
+                if capabilities.keys {
+                    replacingSection
+                }
 
                 ShortLinksFormSection(state: $shortLinks, savedTokenProvider: savedShortLinkProvider) {
                     existing.flatMap { try? KeychainService.load(for: $0.id).shortLinkToken }
@@ -429,6 +456,7 @@ struct DestinationFormView: View {
         switch preset.kind {
         case .webdav: return WebDAVBackend.problem(withServerURL: endpoint)
         case .sftp: return SFTPAddress.problem(with: endpoint)
+        case .http: return httpUploader.endpointProblem(endpoint) ?? httpUploader.problem()?.localizedDescription
         case .s3: return nil
         }
     }
@@ -910,7 +938,7 @@ struct DestinationFormView: View {
     private var thumbnailsSection: some View {
         Section {
             Picker("Thumbnails", selection: $thumbnailMode) {
-                ForEach(ThumbnailMode.allCases) { mode in
+                ForEach(ThumbnailMode.allCases.filter { $0 != .bucket || capabilities.bucketThumbnails }) { mode in
                     Text(mode.label).tag(mode)
                 }
             }
@@ -1170,6 +1198,10 @@ struct DestinationFormView: View {
     }
 
     private var canTest: Bool {
+        // A custom uploader may need no token at all.
+        if preset.kind == .http {
+            return !endpoint.isEmpty && serverURLProblem == nil
+        }
         if preset.kind == .sftp {
             // Saved sign-ins can be tested without typing them again: an
             // empty user name or password (or key) keeps the saved one.
@@ -1188,10 +1220,10 @@ struct DestinationFormView: View {
 
     private var canSave: Bool {
         !name.isEmpty && (preset.kind != .s3 || !bucket.isEmpty) && !endpoint.isEmpty && serverURLProblem == nil
-            && !publicBaseURL.isEmpty && !isPublicBaseURLInvalid
+            && (preset.kind == .http || (!publicBaseURL.isEmpty && !isPublicBaseURLInvalid))
             && thumbnailPrefixProblem == nil && useForProblem == nil && !HookListEditor.hasUnusableWebhook(hooks)
             && shortLinks.problem(hasSavedToken: savedShortLinkProvider != nil && savedShortLinkProvider == shortLinks.providerId) == nil
-            && (existing != nil || (!accessKeyId.isEmpty && !secretAccessKey.isEmpty))
+            && (existing != nil || preset.kind == .http || (!accessKeyId.isEmpty && !secretAccessKey.isEmpty))
     }
 
     private func currentConfig() -> DestinationConfig {
@@ -1207,7 +1239,7 @@ struct DestinationFormView: View {
             region: isS3 ? region : "",
             // SFTP keeps its folder in `bucket`.
             bucket: isS3 ? bucket : isSFTP ? bucket.trimmingCharacters(in: .whitespacesAndNewlines) : "",
-            publicBaseURL: publicBaseURL,
+            publicBaseURL: preset.kind == .http ? "" : publicBaseURL,
             objectPathTemplate: objectPathTemplate,
             forcePathStyle: isS3 ? forcePathStyle : false,
             isDefault: existing?.isDefault ?? false,
@@ -1236,7 +1268,8 @@ struct DestinationFormView: View {
                     && old.publicBaseURL == publicBaseURL && old.temporaryLink == temporaryLink ? old.requestCorsOrigin : nil
             },
             sshHostKey: isSFTP ? currentHostKey : nil,
-            trash: trash ? nil : false
+            trash: trash ? nil : false,
+            httpUploader: preset.kind == .http ? httpUploader : nil
         )
     }
 
