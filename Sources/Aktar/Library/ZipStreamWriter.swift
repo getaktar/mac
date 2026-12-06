@@ -219,10 +219,17 @@ final class ZipStreamWriter {
     /// earliest.
     static func dosDateTime(_ date: Date) -> (time: UInt16, date: UInt16) {
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        let year = max(1980, min(2107, parts.year ?? 1980))
-        let time = UInt16((parts.hour ?? 0) << 11 | (parts.minute ?? 0) << 5 | (parts.second ?? 0) / 2)
-        let day = UInt16((year - 1980) << 9 | (parts.month ?? 1) << 5 | (parts.day ?? 1))
-        return (time, day)
+        // Split into typed steps: Xcode 26.3's type checker gives up on the
+        // one-line versions of these shifts and ors.
+        let year: Int = max(1980, min(2107, parts.year ?? 1980))
+        let hour: Int = parts.hour ?? 0
+        let minute: Int = parts.minute ?? 0
+        let second: Int = parts.second ?? 0
+        let month: Int = parts.month ?? 1
+        let dayOfMonth: Int = parts.day ?? 1
+        let timeBits: Int = (hour << 11) | (minute << 5) | (second / 2)
+        let dateBits: Int = ((year - 1980) << 9) | (month << 5) | dayOfMonth
+        return (UInt16(timeBits), UInt16(dateBits))
     }
 }
 
