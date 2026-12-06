@@ -231,7 +231,7 @@ struct DestinationFormView: View {
                     } else {
                         if existing == nil, !UploadProviders.all.isEmpty {
                             Section {
-                                Picker("From a service", selection: Binding(get: { more.uploadProvider }, set: pickUploadProvider)) {
+                                Picker("From a service", selection: Binding(get: { more.uploadProvider }, set: { pickUploadProvider($0) })) {
                                     Text("None").tag(String?.none)
                                     ForEach(UploadProviders.all) { provider in
                                         Text(verbatim: provider.name).tag(String?.some(provider.id))
