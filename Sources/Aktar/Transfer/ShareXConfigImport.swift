@@ -16,7 +16,10 @@ enum ShareXConfigImport {
     static let defaultObjectPrefix = "ShareX/%y/%mo"
 
     struct Destination: Identifiable, Equatable {
-        enum Kind: Equatable { case s3, b2, sftp, webdav }
+        /// `ftp` covers FTPS (the preset tells), `local` a folder on this
+        /// Mac, which has to be chosen again here (docs/more-destinations.md,
+        /// "Imports").
+        enum Kind: Equatable { case s3, b2, sftp, webdav, ftp, nextcloud, github, local }
 
         let id = UUID()
         var kind: Kind
@@ -46,17 +49,31 @@ enum ShareXConfigImport {
         var keyPassphrase: String? = nil
         /// SFTP: the passphrase is there, encrypted for Windows.
         var passphraseIsEncrypted = false
+        /// FTPS: explicit or implicit TLS.
+        var ftpsMode: FTPSMode? = nil
+        /// Nextcloud: its server, folder and links (the user id is the
+        /// login until Test Connection finds it).
+        var nextcloud: NextcloudSettings? = nil
+        /// GitHub: the branch.
+        var githubBranch: String? = nil
+        /// A folder on this Mac: the bookmark of the folder chosen in the
+        /// review; until then `endpoint` is the path the other app had.
+        var folderBookmark: String? = nil
 
         static func == (lhs: Destination, rhs: Destination) -> Bool {
             lhs.kind == rhs.kind && lhs.name == rhs.name && lhs.endpoint == rhs.endpoint && lhs.bucket == rhs.bucket
                 && lhs.publicBaseURL == rhs.publicBaseURL && lhs.objectPathTemplate == rhs.objectPathTemplate
                 && lhs.accessKeyID == rhs.accessKeyID && lhs.secretKey == rhs.secretKey && lhs.region == rhs.region
                 && lhs.keyFile == rhs.keyFile && lhs.keyPassphrase == rhs.keyPassphrase
+                && lhs.ftpsMode == rhs.ftpsMode && lhs.nextcloud == rhs.nextcloud && lhs.githubBranch == rhs.githubBranch
         }
+
+        /// Kinds whose credential is a token alone, without a user name.
+        var usesTokenOnly: Bool { kind == .github }
 
         /// As a destination, once the endpoint and base URL are known.
         func config() -> DestinationConfig {
-            DestinationConfig(
+            var config = DestinationConfig(
                 name: name,
                 preset: preset,
                 accountID: accountID,
@@ -68,6 +85,14 @@ enum ShareXConfigImport {
                 forcePathStyle: forcePathStyle,
                 isDefault: false
             )
+            config.ftpsMode = preset == .ftps ? ftpsMode ?? .explicit : nil
+            config.githubBranch = githubBranch
+            config.folderBookmark = folderBookmark
+            if let nextcloud {
+                config.nextcloud = nextcloud
+                config.endpoint = nextcloud.webDAVEndpoint
+            }
+            return config
         }
     }
 
@@ -128,7 +153,7 @@ enum ShareXConfigImport {
         guard data.count <= maxConfigBytes,
               let root = (try? JSONSerialization.jsonObject(with: stripBOM(data))) as? [String: Any] else { throw Failure.notShareX }
         // Something only ShareX's uploader settings have.
-        let known = ["AmazonS3Settings", "B2ApplicationKeyId", "CustomUploadersList", "FTPAccountList", "ImgurAccountType", "OwnCloudHost"]
+        let known = ["AmazonS3Settings", "B2ApplicationKeyId", "CustomUploadersList", "FTPAccountList", "ImgurAccountType", "OwnCloudHost", "LocalhostAccountList"]
         guard known.contains(where: { root[$0] != nil }) else { throw Failure.notShareX }
 
         var result = Result()
@@ -143,6 +168,10 @@ enum ShareXConfigImport {
         result.skipped += ftp.skipped
         if let destination = ownCloud(root) {
             result.destinations.append(destination)
+        }
+        result.destinations += localhostAccounts(root["LocalhostAccountList"] as? [Any] ?? [])
+        if let uploader = imgur(root) {
+            result.uploaders.append(uploader)
         }
         for item in root["CustomUploadersList"] as? [Any] ?? [] {
             guard let object = item as? [String: Any] else { continue }
@@ -330,26 +359,49 @@ enum ShareXConfigImport {
     // MARK: - SFTP accounts
 
     /// ShareX's FTP accounts (`FTPAccountList`, ShareX.UploadersLib
-    /// FTPAccount.cs): those with `Protocol` SFTP become SFTP destinations;
-    /// plain FTP and FTPS are listed as skipped.
+    /// FTPAccount.cs): `Protocol` SFTP becomes an SFTP destination, FTP an
+    /// FTP one and FTPS an FTPS one (docs/more-destinations.md, "Imports").
     static func ftpAccounts(_ accounts: [Any]) -> (destinations: [Destination], skipped: [Skipped]) {
         var destinations: [Destination] = []
-        var skipped: [Skipped] = []
         for item in accounts {
             guard let account = item as? [String: Any] else { continue }
             let host = string(account["Host"])
             let accountName = string(account["Name"])
             let label = accountName.isEmpty || accountName == "New account" ? (host.isEmpty ? "FTP" : host) : accountName
-            guard ftpProtocol(account["Protocol"]) == "sftp" else {
-                skipped.append(Skipped(name: String(localized: "FTP account \(label)"), reason: String(localized: "Plain FTP and FTPS aren\u{2019}t supported. Use SFTP.")))
-                continue
-            }
             guard !host.isEmpty else { continue }
-            if let destination = sftp(account, host: host, label: label) {
-                destinations.append(destination)
+            switch ftpProtocol(account["Protocol"]) {
+            case "sftp":
+                if let destination = sftp(account, host: host, label: label) { destinations.append(destination) }
+            case "ftps":
+                destinations.append(ftp(account, host: host, label: label, secure: true))
+            default:
+                destinations.append(ftp(account, host: host, label: label, secure: false))
             }
         }
-        return (destinations, skipped)
+        return (destinations, [])
+    }
+
+    /// An FTP or FTPS account: the same folder and link rules as SFTP, the
+    /// encryption mode, and notes for what Aktar does differently.
+    static func ftp(_ account: [String: Any], host: String, label: String, secure: Bool) -> Destination {
+        let implicit = secure && ftpsEncryption(account["FTPSEncryption"]) == .implicit
+        var destination = serverAccount(account, host: host, label: label, preset: secure ? .ftps : .ftp, defaultPort: implicit ? 990 : 21)
+        destination.kind = .ftp
+        destination.ftpsMode = secure ? (implicit ? .implicit : .explicit) : nil
+        if secure, !string(account["FTPSCertificateLocation"]).isEmpty {
+            destination.notes.append(String(localized: "Client certificates aren\u{2019}t supported."))
+        }
+        if account["IsActive"] as? Bool == true {
+            destination.notes.append(String(localized: "Aktar uses passive mode."))
+        }
+        return destination
+    }
+
+    /// "Explicit" / 0 or "Implicit" / 1.
+    private static func ftpsEncryption(_ value: Any?) -> FTPSMode {
+        if let text = value as? String { return text.lowercased() == "implicit" ? .implicit : .explicit }
+        if let number = value as? Int { return number == 1 ? .implicit : .explicit }
+        return .explicit
     }
 
     /// "SFTP", 2 (the enum's number in older files) or "FTP"/"FTPS".
@@ -366,10 +418,15 @@ enum ShareXConfigImport {
     /// fixed part, the path template its dated part, and the Public Base
     /// URL the home path with the fixed part.
     static func sftp(_ account: [String: Any], host: String, label: String) -> Destination? {
+        serverAccount(account, host: host, label: label, preset: .sftp, defaultPort: 22)
+    }
+
+    /// An SFTP, FTP or FTPS account's folder, link and sign-in.
+    static func serverAccount(_ account: [String: Any], host: String, label: String, preset: ProviderPreset, defaultPort: Int) -> Destination {
         var notes: [String] = []
         // FTPAccount's default port is 21, even for SFTP; kept as it is.
         let port = (account["Port"] as? Int) ?? 21
-        let endpoint = port == 22 ? host : (host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)")
+        let endpoint = port == defaultPort ? host : (host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)")
 
         var subFolder = string(account["SubFolderPath"]).replacingOccurrences(of: "%host", with: host).replacingOccurrences(of: "\\", with: "/")
         while subFolder.count > 1, subFolder.hasSuffix("/") { subFolder.removeLast() }
@@ -417,14 +474,15 @@ enum ShareXConfigImport {
         let keyPath = string(account["Keypath"])
         let (password, passwordEncrypted) = secret(account["Password"])
         let (passphrase, passphraseEncrypted) = secret(account["Passphrase"])
-        let usesKey = !keyPath.isEmpty
+        // Key files are SFTP's.
+        let usesKey = preset == .sftp && !keyPath.isEmpty
         if usesKey {
             notes.append(String(localized: "ShareX signed in with the key file \(keyPath). Choose that key on this Mac."))
         }
         return Destination(
             kind: .sftp,
             name: String(localized: "ShareX: \(label)"),
-            preset: .sftp,
+            preset: preset,
             accountID: nil,
             endpoint: endpoint,
             region: "",
@@ -460,6 +518,37 @@ enum ShareXConfigImport {
         let endpoint = trimmedSlashes(host + "/remote.php/webdav" + path)
         let (password, encrypted) = secret(root["OwnCloudPassword"])
         let hostName = URLComponents(string: host)?.host ?? host
+        // ShareX made a share for each file: that's a Nextcloud destination.
+        if root["OwnCloudCreateShare"] as? Bool == true {
+            var notes: [String] = []
+            if root["OwnCloudUsePreviewLinks"] as? Bool == true {
+                notes.append(String(localized: "ShareX\u{2019}s preview links aren\u{2019}t imported."))
+            }
+            if root["OwnCloudAutoExpire"] as? Bool == true {
+                notes.append(String(localized: "ShareX\u{2019}s link expiry isn\u{2019}t imported: Aktar\u{2019}s share links don\u{2019}t expire."))
+            }
+            if root["OwnCloudAppendFileNameToURL"] as? Bool == true {
+                notes.append(String(localized: "ShareX added the file name to links; Aktar doesn\u{2019}t."))
+            }
+            let folder = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            return Destination(
+                kind: .nextcloud,
+                name: String(localized: "ShareX: \(hostName) (Nextcloud)"),
+                preset: .nextcloud,
+                accountID: nil,
+                endpoint: host,
+                region: "",
+                bucket: "",
+                publicBaseURL: "",
+                objectPathTemplate: "{filename}.{ext}",
+                forcePathStyle: false,
+                accessKeyID: user,
+                secretKey: password,
+                secretIsEncrypted: encrypted,
+                notes: notes,
+                nextcloud: NextcloudSettings(server: host, userId: user, folder: folder, links: root["OwnCloudDirectLink"] as? Bool == true ? .download : .page)
+            )
+        }
         return Destination(
             kind: .webdav,
             name: String(localized: "ShareX: \(hostName) (Nextcloud)"),
@@ -476,6 +565,85 @@ enum ShareXConfigImport {
             secretIsEncrypted: encrypted,
             notes: [String(localized: "ShareX made a share link for each file. Aktar links to files at the Public Base URL: enter the web address this folder is served from.")]
         )
+    }
+
+    // MARK: - Shared folder
+
+    /// ShareX's "Shared folder" accounts (`LocalhostAccountList`): a folder
+    /// files are copied into, `LocalhostRoot` + `SubFolderPath`, with links
+    /// from `HttpHomePath` by the FTP account's rules. The path is a
+    /// Windows one, so the folder is chosen again on this Mac.
+    static func localhostAccounts(_ accounts: [Any]) -> [Destination] {
+        var destinations: [Destination] = []
+        for item in accounts {
+            guard let account = item as? [String: Any] else { continue }
+            let root = string(account["LocalhostRoot"])
+            guard !root.isEmpty else { continue }
+            let name = string(account["Name"])
+            let folderLabel = String(localized: "Shared folder")
+            let subFolder = string(account["SubFolderPath"]).replacingOccurrences(of: "/", with: "\\")
+            let fixed = subFolder.split(separator: "\\").prefix { !$0.contains("%") }.joined(separator: "\\")
+            var path = root
+            while path.hasSuffix("\\") || path.hasSuffix("/") { path.removeLast() }
+            if !fixed.isEmpty { path += "\\" + fixed }
+            // Links as for an FTP account, with the sub folder's fixed part.
+            var link = account
+            link["SubFolderPath"] = subFolder.replacingOccurrences(of: "\\", with: "/")
+            let server = serverAccount(link, host: "localhost", label: name.isEmpty ? root : name, preset: .localFolder, defaultPort: 21)
+            var notes = server.notes
+            notes.append(String(localized: "ShareX copied files to \(path). Choose the folder on this Mac."))
+            destinations.append(Destination(
+                kind: .local,
+                name: String(localized: "ShareX: \(name.isEmpty ? folderLabel : name)"),
+                preset: .localFolder,
+                accountID: nil,
+                endpoint: path,
+                region: "",
+                bucket: "",
+                publicBaseURL: string(account["HttpHomePath"]).isEmpty ? "" : server.publicBaseURL,
+                objectPathTemplate: server.objectPathTemplate,
+                forcePathStyle: false,
+                accessKeyID: "",
+                secretKey: "",
+                secretIsEncrypted: false,
+                notes: notes
+            ))
+        }
+        return destinations
+    }
+
+    // MARK: - Imgur
+
+    /// ShareX's Imgur uploader (`ImgurAccountType` anonymous or user): the
+    /// Imgur service from the provider list, with an empty Client ID for the
+    /// review to ask for. Uploads are anonymous either way.
+    static func imgur(_ root: [String: Any]) -> CustomUploaderImport.Uploader? {
+        guard let type = root["ImgurAccountType"], !(type is NSNull), let provider = UploadProviders.imgur else { return nil }
+        var notes: [String] = []
+        let isUser = (type as? String)?.lowercased() == "user" || (type as? Int) == 1
+        if isUser {
+            notes.append(String(localized: "ShareX uploaded to your Imgur account. Aktar\u{2019}s uploads to Imgur are anonymous."))
+        }
+        if root["ImgurDirectLink"] as? Bool == false {
+            notes.append(String(localized: "ShareX copied Imgur\u{2019}s page link; Aktar copies the image\u{2019}s own link."))
+        }
+        if root["ImgurUploadSelectedAlbum"] as? Bool == true {
+            notes.append(String(localized: "Imgur albums aren\u{2019}t imported."))
+        }
+        if let thumbnail = root["ImgurThumbnailType"] as? String, !thumbnail.isEmpty, thumbnail.lowercased() != "large_thumbnail" {
+            notes.append(String(localized: "ShareX\u{2019}s Imgur thumbnail size isn\u{2019}t imported."))
+        }
+        notes.append(String(localized: "Enter your Imgur Client ID."))
+        var uploader = CustomUploaderImport.Uploader(
+            name: "ShareX: Imgur",
+            endpoint: provider.endpoint,
+            uploader: provider.httpUploader,
+            token: "",
+            secretLocations: [],
+            notes: notes
+        )
+        uploader.uploadProvider = provider.id
+        return uploader
     }
 
     // MARK: - Path template
@@ -546,11 +714,12 @@ enum ShareXConfigImport {
     /// Uploaders set up in ShareX that Aktar doesn't bring along.
     private static func otherUploaders(_ root: [String: Any]) -> [Skipped] {
         var skipped: [Skipped] = []
-        let notSupported = String(localized: "Not an S3-compatible uploader.")
+        let notSupported = String(localized: "Aktar can\u{2019}t upload there.")
         let services: [(String, String)] = [
-            ("ImgurOAuth2Info", "Imgur"), ("GoogleDriveOAuth2Info", "Google Drive"), ("DropboxOAuth2Info", "Dropbox"),
+            ("GoogleDriveOAuth2Info", "Google Drive"), ("DropboxOAuth2Info", "Dropbox"),
             ("OneDriveV2OAuth2Info", "OneDrive"), ("BoxOAuth2Info", "Box"), ("GoogleCloudStorageOAuth2Info", "Google Cloud Storage"),
             ("AzureStorageAccountName", "Azure Storage"), ("FlickrOAuthInfo", "Flickr"), ("PhotobucketOAuthInfo", "Photobucket"),
+            ("GistOAuth2Info", "GitHub Gist"), ("SeafileAPIKey", "Seafile"),
         ]
         for (key, name) in services {
             guard let value = root[key], !(value is NSNull) else { continue }

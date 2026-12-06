@@ -85,11 +85,11 @@ final class DestinationTransferTests: XCTestCase {
     func testNewerVersion() throws {
         let plaintext = try DestinationTransfer.encodePayload(.init(destination: Self.webdavDestination, credentials: Self.webdavCredentials, customTemplate: nil))
         var root = try XCTUnwrap(JSONSerialization.jsonObject(with: plaintext) as? [String: Any])
-        root["v"] = 4
+        root["v"] = 5
         let newerJSON = try JSONSerialization.data(withJSONObject: root)
         let salt = Data(repeating: 1, count: 16)
         let nonce = Data(repeating: 2, count: 12)
-        let newerEnvelope = try DestinationTransfer.seal(plaintext: plaintext, code: sealCode, salt: salt, nonce: nonce, version: 4)
+        let newerEnvelope = try DestinationTransfer.seal(plaintext: plaintext, code: sealCode, salt: salt, nonce: nonce, version: 5)
         let newerPayload = try DestinationTransfer.seal(plaintext: newerJSON, code: sealCode, salt: salt, nonce: nonce, version: 2)
         for url in [newerEnvelope, newerPayload] {
             XCTAssertThrowsError(try DestinationTransfer.open(url, code: code)) { error in

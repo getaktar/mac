@@ -18,6 +18,19 @@ enum ProviderPreset: String, Codable, CaseIterable, Identifiable {
     /// with the link (docs/custom-uploaders.md). Unknown to versions before
     /// it, which keep it unread.
     case customHTTP
+    /// docs/more-destinations.md: unknown to versions before 0.28.0, which
+    /// keep these unread. FTP and FTPS share the kind `ftp`; Nextcloud is
+    /// WebDAV with links from its share API.
+    case ftp
+    case ftps
+    case scp
+    case nextcloud
+    case github
+    case immich
+    case pcloud
+    /// A folder on this Mac (iCloud Drive, a synced or mounted folder, one a
+    /// web server serves). Never sent to another device.
+    case localFolder
 
     var id: String { rawValue }
 
@@ -32,6 +45,14 @@ enum ProviderPreset: String, Codable, CaseIterable, Identifiable {
         case .webdav: return "WebDAV"
         case .sftp: return "SFTP"
         case .customHTTP: return String(localized: "Custom Uploader")
+        case .ftp: return "FTP"
+        case .ftps: return "FTPS"
+        case .scp: return "SCP"
+        case .nextcloud: return "Nextcloud"
+        case .github: return String(localized: "GitHub Repository")
+        case .immich: return "Immich"
+        case .pcloud: return "pCloud"
+        case .localFolder: return String(localized: "Folder")
         }
     }
 
@@ -40,7 +61,7 @@ enum ProviderPreset: String, Codable, CaseIterable, Identifiable {
         case .cloudflareR2: return "auto"
         case .amazonS3: return "us-east-1"
         // WebDAV has no regions; the field stays empty in the JSON.
-        case .webdav, .sftp, .customHTTP: return ""
+        case .webdav, .sftp, .customHTTP, .ftp, .ftps, .scp, .nextcloud, .github, .immich, .pcloud, .localFolder: return ""
         default: return "auto"
         }
     }
@@ -61,6 +82,14 @@ enum ProviderPreset: String, Codable, CaseIterable, Identifiable {
         case .webdav: return "externaldrive.connected.to.line.below.fill"
         case .sftp: return "terminal.fill"
         case .customHTTP: return "paperplane.fill"
+        case .ftp: return "network"
+        case .ftps: return "lock.shield.fill"
+        case .scp: return "terminal"
+        case .nextcloud: return "cloud.circle.fill"
+        case .github: return "chevron.left.forwardslash.chevron.right"
+        case .immich: return "photo.on.rectangle.angled"
+        case .pcloud: return "icloud.circle.fill"
+        case .localFolder: return "folder.fill"
         }
     }
 }
@@ -145,14 +174,40 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     var trash: Bool?
     /// A custom uploader's request and answer (docs/custom-uploaders.md).
     var httpUploader: HTTPUploader?
+    /// The service a custom uploader was set up for from
+    /// docs/upload-providers.json (`imgur`); nil is a plain custom uploader.
+    var uploadProvider: String?
+    /// FTPS: TLS after `AUTH TLS` on the normal port, or from the first byte.
+    var ftpsMode: FTPSMode?
+    /// FTPS: the server certificate trusted on first use (`SHA256:...`).
+    /// Not a secret; it travels in QR transfers.
+    var tlsCertFingerprint: String?
+    /// SCP: whether the server runs the shell commands Aktar uses to
+    /// rename and delete; set by Test Connection. Nil is false.
+    var scpCommands: Bool?
+    /// Nextcloud: the server, user id, folder and kind of link.
+    var nextcloud: NextcloudSettings?
+    /// GitHub: the branch files are committed to.
+    var githubBranch: String?
+    /// Immich: the share page or the file itself.
+    var immichLinks: ImmichLinks?
+    /// A folder on this Mac: its security-scoped bookmark, base64. Never
+    /// transferred.
+    var folderBookmark: String?
 
     /// The path template of a new destination. Saved ones keep theirs.
     static let defaultObjectPathTemplate = "{year}/{month}/{short}.{ext}"
     /// The shortest links: just the code, on the bucket's own domain.
     static let cleanURLTemplate = "{short}.{ext}"
 
-    var writesSharePages: Bool { sharePage == true && encryption == nil }
-    var usesTrash: Bool { trash != false && capabilities.keys }
+    var writesSharePages: Bool { sharePage == true && encryption == nil && capabilities.sharePages }
+    /// Trash moves the file to another key, so a link made from the key stops
+    /// working; a share that follows its file (Nextcloud, pCloud) would keep
+    /// a deleted file public, so those delete for good.
+    var usesTrash: Bool {
+        let capabilities = capabilities
+        return trash != false && capabilities.keys && capabilities.list && capabilities.keyLinks && (capabilities.copy || capabilities.rename)
+    }
 
     static func deriveR2Endpoint(accountID: String) -> String {
         "https://\(accountID).r2.cloudflarestorage.com"
@@ -198,6 +253,14 @@ extension DestinationConfig {
         sshHostKey = container.lenient(String.self, .sshHostKey)
         trash = container.lenient(Bool.self, .trash)
         httpUploader = container.lenient(HTTPUploader.self, .httpUploader)
+        uploadProvider = container.lenient(String.self, .uploadProvider)
+        ftpsMode = container.lenient(FTPSMode.self, .ftpsMode)
+        tlsCertFingerprint = container.lenient(String.self, .tlsCertFingerprint)
+        scpCommands = container.lenient(Bool.self, .scpCommands)
+        nextcloud = container.lenient(NextcloudSettings.self, .nextcloud)
+        githubBranch = container.lenient(String.self, .githubBranch)
+        immichLinks = container.lenient(ImmichLinks.self, .immichLinks)
+        folderBookmark = container.lenient(String.self, .folderBookmark)
     }
 }
 

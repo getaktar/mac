@@ -55,9 +55,32 @@ final class UploadRecord: Identifiable {
     var deletionURL: String?
     /// A custom uploader's own thumbnail of the file.
     var thumbnailURL: String?
+    /// What the service answered that deleting needs (docs/more-destinations.md,
+    /// "Shared changes"): see `UploadRemote`. Kept as three columns so the
+    /// store gains them without a migration step; nil on older records.
+    var remoteID: String?
+    var remoteLinkID: String?
+    var remoteCreated: Bool?
     /// Where an imported record came from: "sharex" for ShareX's history
     /// (docs/sharex-import.md, "History"); nil for Aktar's own uploads.
     var importSource: String?
+    /// Library (docs/library.md, part 1): when it was starred (nil = not
+    /// starred) and its note, each with the time it last changed, which a
+    /// later history sync merges per field (last writer wins). Nil for
+    /// records from before.
+    var starredAt: Date?
+    var starUpdatedAt: Date?
+    var note: String?
+    var noteUpdatedAt: Date?
+    /// Delete After in app mode (part 3.6): Aktar deletes the file itself at
+    /// `expiresAt`, whatever the destination's rules are. Nil reads as false.
+    var expiryByApp: Bool?
+    /// History sync (docs/history-sync.md, `file.v`): the id of the device
+    /// that made the upload. Nil until sync first sees the record (then this
+    /// Mac's own id).
+    var origin: String?
+
+    var isStarred: Bool { starredAt != nil }
 
     /// When the bytes in the bucket were written: the last replace, or the
     /// upload. What's compared with the object's date to tell whether the
@@ -104,6 +127,19 @@ final class UploadRecord: Identifiable {
     }
 
     var isEncrypted: Bool { encryptionKey != nil }
+
+    /// The service's ids for this upload, or nil when it kept none.
+    var remote: UploadRemote? {
+        get {
+            let remote = UploadRemote(id: remoteID, linkId: remoteLinkID, created: remoteCreated)
+            return remote.isEmpty ? nil : remote
+        }
+        set {
+            remoteID = newValue?.id
+            remoteLinkID = newValue?.linkId
+            remoteCreated = newValue?.created
+        }
+    }
 
     /// The share page's (or gallery's) own address, without a fragment.
     var sharePageURL: URL? {

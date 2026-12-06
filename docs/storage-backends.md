@@ -20,6 +20,10 @@ interchangeable.
    Raycast, ShareX import of WebDAV and SFTP destinations, previews in
    folders without public links. See "Phase 4" below.
 
+FTP, FTPS, SCP, Nextcloud, GitHub, Immich, pCloud, Imgur and local folders
+come in Mac 0.28.0, desktop 0.22.0 and phone 1.17.0: see
+more-destinations.md.
+
 ## The destination's kind
 
 The kind is told by `preset`, not by a new field. New preset values:
@@ -347,8 +351,10 @@ Raycast updates).
   or key file and passphrase, sub folder, HTTP home path for the public
   URL) becomes an SFTP destination, and ShareX's WebDAV-based uploaders
   (ownCloud/Nextcloud: host, user name, password, path) become WebDAV
-  destinations. Plain FTP and FTPS accounts stay out of scope and are
-  listed as skipped.
+  destinations. Plain FTP and FTPS accounts were listed as skipped up to
+  Mac 0.27 and desktop 0.21; from Mac 0.28.0 and desktop 0.22.0 they
+  become FTP and FTPS destinations, and ownCloud accounts that made share
+  links become Nextcloud destinations (more-destinations.md, "Imports").
 - **Previews without public links**: when a WebDAV or SFTP destination's
   public link doesn't load (or there's no Public Base URL that works),
   the bucket browser and history load previews and thumbnails through

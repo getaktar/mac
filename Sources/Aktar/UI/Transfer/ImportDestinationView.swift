@@ -32,6 +32,12 @@ struct ImportDestinationView: View {
     @State private var keepHooks = false
     @State private var keepUseFor = false
     @State private var keepTemplate = false
+    /// History sync's key from the transfer, when it carried one and sync
+    /// isn't on here yet (docs/history-sync.md, "With a QR transfer").
+    @State private var syncKey: SyncKeyMaterial?
+    @State private var joinSync = true
+    @State private var isJoiningSync = false
+    @State private var syncError: String?
 
     init(initialLink: String? = nil, onImported: @escaping () -> Void) {
         self.initialLink = initialLink
@@ -388,6 +394,7 @@ struct ImportDestinationView: View {
         if let template = payload.customTemplate, manager.customTemplate == UploadManager.defaultCustomTemplate {
             manager.customTemplate = template
         }
+        syncKey = appState.sync.isEnabled || !config.canHoldSync ? nil : payload.sync
         step = .saved(config, updated: existing != nil)
         // Before the result step first draws, so it starts on "Testing…".
         isTesting = true
@@ -439,6 +446,26 @@ struct ImportDestinationView: View {
                 } else {
                     ConnectionTestSection(result: testResult, error: testError, kind: config.kind)
                 }
+
+                if syncKey != nil {
+                    Section {
+                        Toggle("Also turn on History Sync with this destination", isOn: $joinSync)
+                            .disabled(isJoiningSync)
+                        if isJoiningSync {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text(appState.sync.statusText)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        if let syncError {
+                            Text(syncError)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             }
             .formStyle(.grouped)
 
@@ -451,11 +478,35 @@ struct ImportDestinationView: View {
                     // default flag on the way in.
                     step = .editing(appState.destinationStore.destinations.first { $0.id == config.id } ?? config)
                 }
-                Button("Done") { onImported() }
+                Button("Done") { finish(config) }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(isJoiningSync)
             }
             .padding()
         }
         .frame(width: 460, height: 560)
+    }
+
+    /// Joins history sync with the transferred key first when asked. A key
+    /// from before a passphrase change doesn't match: then Settings > Sync
+    /// asks for the passphrase.
+    private func finish(_ config: DestinationConfig) {
+        guard let key = syncKey, joinSync, syncError == nil else {
+            onImported()
+            return
+        }
+        isJoiningSync = true
+        Task {
+            defer { isJoiningSync = false }
+            let stored = appState.destinationStore.destinations.first { $0.id == config.id } ?? config
+            do {
+                try await appState.sync.turnOn(destination: stored, passphrase: nil, creating: false, transferredKey: key)
+                onImported()
+            } catch {
+                syncKey = nil
+                syncError = SyncService.message(for: error, destination: stored.name)
+                    + " " + String(localized: "Turn on History Sync in Settings > Sync with the passphrase.")
+            }
+        }
     }
 }

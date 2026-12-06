@@ -109,14 +109,27 @@ final class ShareXSFTPImportTests: XCTestCase {
         XCTAssertFalse(destination.notes.isEmpty, "the dropped dated folders are mentioned")
     }
 
-    func testFTPAndFTPSAreSkipped() throws {
+    func testFTPAndFTPSAccountsAreImported() throws {
         let result = try parse(["FTPAccountList": [
-            ["Name": "Plain", "Protocol": "FTP", "Host": "ftp.example.com"],
-            ["Name": "Secure", "Protocol": "FTPS", "Host": "ftps.example.com"],
-            ["Name": "Numbered", "Protocol": 0, "Host": "x.example.com"],
+            ["Name": "Plain", "Protocol": "FTP", "Host": "ftp.example.com", "Port": 21, "Username": "u", "Password": "p", "HttpHomePath": "example.com", "BrowserProtocol": "https"],
+            ["Name": "Secure", "Protocol": "FTPS", "Host": "ftps.example.com", "Port": 990, "FTPSEncryption": "Implicit", "FTPSCertificateLocation": "C:\\c.pfx", "IsActive": true, "Username": "u"],
+            ["Name": "Numbered", "Protocol": 1, "Host": "x.example.com", "Port": 2121, "FTPSEncryption": 0],
         ]])
-        XCTAssertTrue(result.destinations.isEmpty)
-        XCTAssertEqual(result.skipped.map(\.name), ["Plain", "Secure", "Numbered"].map { String(localized: "FTP account \($0)") })
+        XCTAssertTrue(result.skipped.isEmpty)
+        XCTAssertEqual(result.destinations.map(\.preset), [.ftp, .ftps, .ftps])
+        XCTAssertEqual(result.destinations.map(\.kind), [.ftp, .ftp, .ftp])
+        let plain = result.destinations[0]
+        XCTAssertEqual(plain.endpoint, "ftp.example.com")
+        XCTAssertEqual(plain.secretKey, "p")
+        XCTAssertEqual(plain.publicBaseURL, "https://example.com")
+        let secure = result.destinations[1]
+        XCTAssertEqual(secure.endpoint, "ftps.example.com", "990 is implicit FTPS's own port")
+        XCTAssertEqual(secure.ftpsMode, .implicit)
+        XCTAssertEqual(secure.config().ftpsMode, .implicit)
+        XCTAssertTrue(secure.notes.contains(String(localized: "Client certificates aren\u{2019}t supported.")))
+        XCTAssertTrue(secure.notes.contains(String(localized: "Aktar uses passive mode.")))
+        XCTAssertEqual(result.destinations[2].endpoint, "x.example.com:2121")
+        XCTAssertEqual(result.destinations[2].ftpsMode, .explicit)
     }
 
     func testNextcloudBecomesWebDAV() throws {
@@ -147,5 +160,27 @@ final class ShareXSFTPImportTests: XCTestCase {
         XCTAssertTrue(nas.secretIsEncrypted)
         XCTAssertEqual(nas.endpoint, "http://nas.local/remote.php/webdav")
         XCTAssertNotNil(WebDAVBackend.problem(withServerURL: nas.endpoint), "http:// isn't allowed off this Mac; the review says so")
+    }
+
+    func testOwnCloudSharesBecomeNextcloud() throws {
+        let result = try parse([
+            "OwnCloudHost": "https://cloud.example.com/nc/",
+            "OwnCloudUsername": "me",
+            "OwnCloudPassword": "app-password",
+            "OwnCloudPath": "/ShareX/",
+            "OwnCloudCreateShare": true,
+            "OwnCloudDirectLink": true,
+            "OwnCloudAutoExpire": true,
+            "OwnCloudUsePreviewLinks": true,
+        ])
+        let destination = try XCTUnwrap(result.destinations.first)
+        XCTAssertEqual(destination.kind, .nextcloud)
+        XCTAssertEqual(destination.preset, .nextcloud)
+        XCTAssertEqual(destination.nextcloud, NextcloudSettings(server: "https://cloud.example.com/nc", userId: "me", folder: "ShareX", links: .download))
+        XCTAssertEqual(destination.notes.count, 2)
+        let config = destination.config()
+        XCTAssertEqual(config.endpoint, "https://cloud.example.com/nc/remote.php/dav/files/me/ShareX")
+        XCTAssertEqual(config.publicBaseURL, "")
+        XCTAssertFalse(config.capabilities.keyLinks)
     }
 }

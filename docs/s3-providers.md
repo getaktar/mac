@@ -46,3 +46,34 @@ Left out for now:
 Not every service was tried with a real account; the endpoints and options
 are from the docs. A service that answers differently is a bug report away
 from a fix here.
+
+## Prices
+
+For Library > Statistics' estimated monthly cost (docs/library.md, "Price
+data"). `schemaVersion` stays 1: every reader ignores keys it doesn't know.
+
+- `pricesAsOf`: the day the prices were read.
+- `price` on each entry of `providers`, and `presetPrices` for the built-in
+  presets keyed by the `ProviderPreset` raw value (`cloudflareR2`,
+  `amazonS3`, ...). `null` means unknown: the destination shows "Unknown,
+  set a price" and its own price can be set on the device.
+- Fields: `currency` (`USD`/`EUR`), `unit` (`GB` = 10^9 bytes, `GiB` =
+  2^30), `perGBMonth`, and optional `freeGB`, `freePlanGB`, `includedGB`,
+  `baseMonthly`, `minimumMonthly`, `minimumBilledGB`, `minimumDays`,
+  `egress` (short English note, shown as is), `note`, `source` (URL).
+
+The formula, per account (destinations with the same preset and, for R2,
+the same account id in the endpoint; for the others the same endpoint and
+access key id), split between its destinations by stored size:
+
+```
+billableGB = max(storedGB, minimumBilledGB ?? 0)
+cost = (baseMonthly ?? 0)
+     + max(0, billableGB - (includedGB ?? 0) - (freeGB ?? 0)) * perGBMonth
+cost = max(cost, minimumMonthly ?? 0)
+cost = 0 when freePlanGB is set and storedGB <= freePlanGB
+```
+
+Storage only: egress, requests, minimum storage durations and early-deletion
+fees aren't counted. Prices are approximate list prices without tax; check
+them whenever this file is touched and at least every six months.

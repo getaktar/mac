@@ -99,7 +99,11 @@ enum DestinationRouting {
     /// otherwise one listing its kind, otherwise the default. Among several
     /// at the same step, the default wins if it's one of them, otherwise
     /// the first in the list. Nil only when there are no destinations.
-    static func destination(forFilename filename: String, destinations: [DestinationConfig], defaultID: UUID?) -> DestinationConfig? {
+    static func destination(forFilename filename: String, destinations allDestinations: [DestinationConfig], defaultID: UUID?) -> DestinationConfig? {
+        // Immich takes only photos and videos: another file skips it
+        // (docs/more-destinations.md, "Immich"), unless nothing else is left.
+        let takers = allDestinations.filter { $0.takes(filename: filename) }
+        let destinations = takers.isEmpty ? allDestinations : takers
         let fallback = destinations.first { $0.id == defaultID } ?? destinations.first
         let ext = (filename as NSString).pathExtension.lowercased()
         guard !ext.isEmpty else { return fallback }
@@ -113,6 +117,7 @@ enum DestinationRouting {
     }
 
     private static func pick(_ matches: [DestinationConfig], defaultID: UUID?) -> DestinationConfig? {
+        // (Matches come from destinations that take the file.)
         matches.first { $0.id == defaultID } ?? matches.first
     }
 
@@ -135,5 +140,13 @@ enum DestinationRouting {
             let list = ListFormatter.localizedString(byJoining: parts)
             return String(localized: "\(list) go to \(destination.name).")
         }
+    }
+}
+
+extension DestinationConfig {
+    /// Whether this destination takes a file by its name: Immich only
+    /// photos and videos; everything else takes anything.
+    func takes(filename: String) -> Bool {
+        kind != .immich || ImmichBackend.accepts(filename: filename)
     }
 }

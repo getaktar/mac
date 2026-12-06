@@ -436,12 +436,21 @@ final class SFTPBackend: StorageBackend, Sendable {
             return StorageError.unknown(message)
         case .Other(let message):
             return StorageError.network(String(localized: "The connection to \(server) failed: \(message)"))
+        // SCP (docs/more-destinations.md, "SCP"), from the core's SCP channel.
+        case .NoScp:
+            return StorageError.unknown(String(localized: "The server has no scp. Use SFTP."))
+        case .ScpFolderRefused:
+            return StorageError.unknown(String(localized: "This server\u{2019}s scp didn\u{2019}t accept the folder. If it\u{2019}s a Windows server, use SFTP."))
+        case .ScpAnswered(let message):
+            return StorageError.unknown(String(localized: "The server answered: \(message)"))
+        case .NoCommands:
+            return StorageError.unknown(String(localized: "This server doesn\u{2019}t let Aktar delete files. The file is still on the server."))
         }
     }
 }
 
 /// Counts an upload's bytes into the app's progress reporter.
-private final class SFTPProgressSink: SftpProgress, @unchecked Sendable {
+final class SFTPProgressSink: SftpProgress, @unchecked Sendable {
     private let reporter: ProgressReporter
     private let lock = NSLock()
     private var sent: Int64 = 0
@@ -465,7 +474,7 @@ private final class SFTPProgressSink: SftpProgress, @unchecked Sendable {
 }
 
 /// Passes a host key learned on first use on to the app.
-private final class SFTPHostKeyListenerBox: SftpHostKeyListener, @unchecked Sendable {
+final class SFTPHostKeyListenerBox: SftpHostKeyListener, @unchecked Sendable {
     private let onLearned: @Sendable (String) -> Void
 
     init(_ onLearned: @escaping @Sendable (String) -> Void) {

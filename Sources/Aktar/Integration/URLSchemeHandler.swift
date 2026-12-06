@@ -19,6 +19,7 @@ extension Notification.Name {
 ///     aktar://watch/resume       resume watching
 ///     aktar://connect?callback=raycast://extensions/<author>/<extension>/<command>
 ///     aktar://connect?callback=obsidian://aktar-connect
+///     aktar://pcloud#access_token=...   the answer of Sign in with pCloud
 ///     aktar://import#<data>      open Settings > Destinations to import a
 ///                                destination shared from another device
 ///                                (the transfer code is still asked for)
@@ -51,6 +52,10 @@ enum URLSchemeHandler {
             connect(url)
         case "watch":
             watch(url, appState: appState)
+        case "pcloud":
+            // The answer of "Sign in with pCloud"; only taken while the
+            // form that asked waits for it (its `state`).
+            PCloudSignIn.shared.receive(url)
         case "import":
             // Never saves by itself: it only fills in the link, and the
             // transfer code and Import are still up to the user.

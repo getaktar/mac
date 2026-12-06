@@ -166,7 +166,8 @@ final class BucketBrowserModel {
             do {
                 let listing = try await storage().list(prefix: requestedPrefix, continuationToken: continuationToken)
                 guard !Task.isCancelled, requestedPrefix == prefix else { return }
-                let hidden = thumbnailPrefixes()
+                // History sync's folder is hidden like thumbnail folders.
+                let hidden = thumbnailPrefixes() + [SyncLayout.rootPrefix]
                 // The trash has a view of its own (docs/trash.md).
                 folders += listing.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) && $0 != Trash.prefix }
                 objects += listing.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
@@ -215,7 +216,8 @@ final class BucketBrowserModel {
                 let page = try await storage().listRecursively(prefix: scopePrefix, continuationToken: index.nextContinuationToken)
                 guard !Task.isCancelled, searchIndex?.prefix == scopePrefix,
                       searchIndex?.nextContinuationToken == index.nextContinuationToken else { return }
-                let hidden = thumbnailPrefixes()
+                // History sync's folder is hidden like thumbnail folders.
+                let hidden = thumbnailPrefixes() + [SyncLayout.rootPrefix]
                 let objects = page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
                 searchIndex?.objects += objects
                 searchIndex?.folders.formUnion(page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) && !Trash.isTrashKey($0) })
@@ -290,16 +292,45 @@ final class BucketBrowserModel {
 
     /// Opens the object's public link, or beeps when there's none.
     func openPublicURL(for key: String) {
+        guard destination.capabilities.keyLinks else {
+            askForLinks([key]) { urls in if let url = urls.first { NSWorkspace.shared.open(url) } }
+            return
+        }
         guard let url = publicURL(for: key) else { return NSSound.beep() }
         NSWorkspace.shared.open(url)
     }
 
     /// Copies one line per key, as `format` makes it from the link, or
     /// beeps when the links can't be made.
-    func copyPublicURLs(_ keys: [String], format: (URL, String) -> String = { url, _ in url.absoluteString }) {
+    func copyPublicURLs(_ keys: [String], format: @escaping (URL, String) -> String = { url, _ in url.absoluteString }) {
+        guard destination.capabilities.keyLinks else {
+            askForLinks(keys) { urls in
+                ClipboardService.copy(zip(urls, keys).map { format($0, $1) }.joined(separator: "\n"))
+            }
+            return
+        }
         let lines = keys.compactMap { key in publicURL(for: key).map { format($0, key) } }
         guard !lines.isEmpty, lines.count == keys.count else { return NSSound.beep() }
         ClipboardService.copy(lines.joined(separator: "\n"))
+    }
+
+    /// Where a link is a request (a Nextcloud share, a pCloud public link):
+    /// the rows spin while the service makes them, then `done` gets them in
+    /// order. A failure is shown as the action's error.
+    private func askForLinks(_ keys: [String], done: @escaping @MainActor ([URL]) -> Void) {
+        guard !keys.isEmpty else { return NSSound.beep() }
+        busyKeys.formUnion(keys)
+        Task {
+            defer { busyKeys.subtract(keys) }
+            do {
+                let storage = try storage()
+                var urls: [URL] = []
+                for key in keys { urls.append(try await storage.link(for: key)) }
+                done(urls)
+            } catch {
+                actionError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
     }
 
     /// A presigned link. Previews use these too (cached for most of their
@@ -470,7 +501,9 @@ final class BucketBrowserModel {
             let plan = shortLinks.movePlan(key: object.key, destination: destination, records: records)
             // A rename on the server where there is one (SFTP), unless
             // short links may have to keep pointing at the old file.
-            let renames = destination.capabilities.rename && plan != .update
+            // A share that follows its file (Nextcloud, pCloud) keeps
+            // working after a rename, so it's renamed whatever the plan.
+            let renames = destination.capabilities.rename && (plan != .update || !destination.capabilities.keyLinks)
             if renames {
                 try await storage.move(from: object.key, to: newKey)
             } else {
@@ -478,7 +511,7 @@ final class BucketBrowserModel {
             }
             await BucketThumbnails.copy(from: object.key, to: newKey, prefixes: prefixes, provider: storage)
             var keepsOld = false
-            if plan == .update, let newURL = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: newKey) {
+            if plan == .update, destination.capabilities.keyLinks, let newURL = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: newKey) {
                 keepsOld = !(await shortLinks.updateTargets(of: records, to: newURL, destination: destination))
             }
             if !keepsOld {

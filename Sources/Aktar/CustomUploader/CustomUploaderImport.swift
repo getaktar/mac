@@ -18,6 +18,9 @@ enum CustomUploaderImport {
         var secretLocations: [ShareXImport.SecretLocation]
         /// What the review mentions (dropped settings and the like).
         var notes: [String] = []
+        /// A service from docs/upload-providers.json (Imgur): its request is
+        /// fixed and the review asks for the token when it's empty.
+        var uploadProvider: String? = nil
 
         var host: String { URL(string: endpoint)?.host() ?? endpoint }
 
@@ -36,13 +39,20 @@ enum CustomUploaderImport {
             DestinationConfig(
                 id: id, name: name, preset: .customHTTP, endpoint: endpoint, region: "", bucket: "",
                 publicBaseURL: "", objectPathTemplate: "{filename}.{ext}", forcePathStyle: false, isDefault: false,
-                httpUploader: uploader
+                httpUploader: uploader, uploadProvider: uploadProvider
             )
+        }
+
+        /// The provider's request with `token`, as an import of it.
+        static func provider(_ provider: UploadProvider, name: String, token: String, notes: [String] = []) -> Uploader {
+            var uploader = Uploader(name: name, endpoint: provider.endpoint, uploader: provider.httpUploader, token: token, secretLocations: [], notes: notes)
+            uploader.uploadProvider = provider.id
+            return uploader
         }
 
         static func == (a: Uploader, b: Uploader) -> Bool {
             a.name == b.name && a.endpoint == b.endpoint && a.uploader == b.uploader && a.token == b.token
-                && a.secretLocations == b.secretLocations && a.notes == b.notes
+                && a.secretLocations == b.secretLocations && a.notes == b.notes && a.uploadProvider == b.uploadProvider
         }
     }
 
@@ -534,6 +544,15 @@ enum CustomUploaderImport {
             case "advancedplist":
                 do { result.uploaders.append(try picAdvanced(fields, name: "PicList: " + configName)) }
                 catch { result.skipped.append(.init(name: name, reason: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)) }
+            case "github":
+                if let destination = picGitHub(fields, name: "PicGo: " + configName) { result.destinations.append(destination) }
+                else { result.skipped.append(.init(name: name, reason: String(localized: "Its GitHub settings are incomplete."))) }
+            case "imgur":
+                if let uploader = picImgur(fields, name: "PicGo: " + configName) { result.uploaders.append(uploader) }
+                else { result.skipped.append(.init(name: name, reason: String(localized: "Its Imgur settings are incomplete."))) }
+            case "local":
+                if let destination = picLocal(fields, name: "PicList: " + configName) { result.destinations.append(destination) }
+                else { result.skipped.append(.init(name: name, reason: String(localized: "Its folder settings are incomplete."))) }
             default:
                 result.skipped.append(.init(name: name, reason: String(localized: "Aktar can\u{2019}t upload to \(type). For Tencent COS, Aliyun OSS or Qiniu, add it as Other S3-Compatible.")))
             }
@@ -616,6 +635,58 @@ enum CustomUploaderImport {
         )
     }
 
+    /// PicGo's `github`: `repo` (owner/repo), `branch`, `token`, `path` as
+    /// the template's folder, `customUrl` as a custom Public Base URL, else
+    /// jsDelivr.
+    static func picGitHub(_ fields: [String: Any], name: String) -> ShareXConfigImport.Destination? {
+        guard let repo = GitHubLinks.normalizedRepository(fields["repo"] as? String ?? "") else { return nil }
+        let branch = (fields["branch"] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.trimmingCharacters(in: .whitespaces) } ?? "main"
+        let token = (fields["token"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        var base = (fields["customUrl"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        while base.hasSuffix("/") { base.removeLast() }
+        if base.isEmpty { base = GitHubLinks.jsDelivr.baseURL(repository: repo, branch: branch) ?? "" }
+        return github(repo: repo, branch: branch, token: token, base: base, template: joinPath(prefix: fields["path"] as? String ?? "", "{filename}.{ext}"), name: name, notes: [])
+    }
+
+    static func github(repo: String, branch: String, token: String, base: String, template: String, name: String, notes: [String]) -> ShareXConfigImport.Destination {
+        var destination = ShareXConfigImport.Destination(
+            kind: .github, name: name, preset: .github, accountID: nil, endpoint: GitHubLinks.apiBase, region: "",
+            bucket: repo, publicBaseURL: base, objectPathTemplate: template, forcePathStyle: false,
+            accessKeyID: "", secretKey: token.isEmpty ? nil : token, secretIsEncrypted: false, notes: notes
+        )
+        destination.githubBranch = branch
+        return destination
+    }
+
+    /// PicGo's `imgur`: its `clientId`; a `proxy` isn't imported.
+    static func picImgur(_ fields: [String: Any], name: String) -> Uploader? {
+        guard let provider = UploadProviders.imgur else { return nil }
+        let clientID = (fields["clientId"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        var notes: [String] = []
+        if let proxy = fields["proxy"] as? String, !proxy.trimmingCharacters(in: .whitespaces).isEmpty {
+            notes.append(String(localized: "The proxy (\(proxy)) isn\u{2019}t imported."))
+        }
+        if clientID.isEmpty { notes.append(String(localized: "Enter your Imgur Client ID.")) }
+        return .provider(provider, name: name, token: clientID, notes: notes)
+    }
+
+    /// PicList's `local`: the folder (`path`), with links from its URL
+    /// prefix (`customUrl`, or `webPath` in some versions). The folder is
+    /// chosen again on this Mac.
+    static func picLocal(_ fields: [String: Any], name: String) -> ShareXConfigImport.Destination? {
+        let path = (fields["path"] as? String ?? fields["localPath"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        guard !path.isEmpty else { return nil }
+        var base = (fields["customUrl"] as? String ?? fields["webPath"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        while base.hasSuffix("/") { base.removeLast() }
+        if !base.isEmpty, !base.contains("://") { base = "https://" + base }
+        return ShareXConfigImport.Destination(
+            kind: .local, name: name, preset: .localFolder, accountID: nil, endpoint: path, region: "", bucket: "",
+            publicBaseURL: PublicURLResolver.isValidBaseURL(base) ? base : "", objectPathTemplate: "{filename}.{ext}", forcePathStyle: false,
+            accessKeyID: "", secretKey: "", secretIsEncrypted: false,
+            notes: [String(localized: "PicList copied files to \(path). Choose the folder on this Mac.")]
+        )
+    }
+
     static func picAdvanced(_ fields: [String: Any], name: String) throws -> Uploader {
         guard let endpoint = (fields["endpoint"] as? String)?.trimmingCharacters(in: .whitespaces), !endpoint.isEmpty else {
             throw ShareXImportError.missingRequestURL
@@ -673,6 +744,14 @@ enum CustomUploaderImport {
             case "s3":
                 if let destination = upicS3(data, name: "uPic: " + name) { result.destinations.append(destination) }
                 else { result.skipped.append(.init(name: name, reason: String(localized: "Its S3 settings are incomplete."))) }
+            case "github":
+                if let destination = upicGitHub(data, name: "uPic: " + name) { result.destinations.append(destination) }
+                else { result.skipped.append(.init(name: name, reason: String(localized: "Its GitHub settings are incomplete."))) }
+            case "imgur":
+                if let provider = UploadProviders.imgur {
+                    let clientID = (data["clientId"] as? String ?? data["clientID"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+                    result.uploaders.append(.provider(provider, name: "uPic: " + name, token: clientID, notes: clientID.isEmpty ? [String(localized: "Enter your Imgur Client ID.")] : []))
+                }
             default:
                 result.skipped.append(.init(name: name, reason: String(localized: "Aktar can\u{2019}t upload to \(type).")))
             }
@@ -730,6 +809,38 @@ enum CustomUploaderImport {
     /// uPic's `{filename}` and `{suffix}` in request values.
     static func upicTokens(_ raw: String) -> String {
         raw.replacingOccurrences(of: "{.suffix}", with: ".{ext}").replacingOccurrences(of: "{suffix}", with: "{ext}")
+    }
+
+    /// uPic's `github`: `owner`, `repo`, `branch`, `token`, `saveKeyPath`
+    /// as for S3, and its domain choice (CDN, raw or a custom `domain`) as
+    /// the link style.
+    static func upicGitHub(_ data: [String: Any], name: String) -> ShareXConfigImport.Destination? {
+        let owner = (data["owner"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        let repoName = (data["repo"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        guard let repo = GitHubLinks.normalizedRepository(repoName.contains("/") ? repoName : owner + "/" + repoName) else { return nil }
+        let branch = (data["branch"] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } ?? "main"
+        let token = (data["token"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        var domain = (data["domain"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        while domain.hasSuffix("/") { domain.removeLast() }
+        if !domain.isEmpty, !domain.contains("://") { domain = "https://" + domain }
+        let style: GitHubLinks = {
+            switch data["domainType"] {
+            case let text as String:
+                switch text.lowercased() {
+                case "raw": return .raw
+                case "custom", "domain": return .custom
+                default: return .jsDelivr
+                }
+            case let number as Int: return number == 1 ? .raw : number == 2 ? .custom : .jsDelivr
+            default: return domain.isEmpty ? .jsDelivr : .custom
+            }
+        }()
+        var notes: [String] = []
+        let base = style == .custom ? domain : style.baseURL(repository: repo, branch: branch) ?? ""
+        if base.isEmpty { notes.append(String(localized: "Enter the web address files are served from.")) }
+        let (template, dropped) = picTemplate(data["saveKeyPath"] as? String ?? "", style: .upic)
+        if let dropped { notes.append(String(localized: "The file name template uses \(dropped), so Aktar\u{2019}s default is used.")) }
+        return github(repo: repo, branch: branch, token: token, base: base, template: template, name: name, notes: notes)
     }
 
     static func upicS3(_ data: [String: Any], name: String) -> ShareXConfigImport.Destination? {

@@ -46,7 +46,7 @@ final class ShortLinkService {
     }
 
     private func destination(_ id: UUID) -> DestinationConfig? {
-        destinationStore.destinations.first { $0.id == id }
+        destinationStore.destination(id: id)
     }
 
     // MARK: - Creating

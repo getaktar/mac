@@ -9,8 +9,8 @@ options:
 # One version for the app and its Share extension, which must match.
 settings:
   base:
-    MARKETING_VERSION: "0.27.0"
-    CURRENT_PROJECT_VERSION: "36"
+    MARKETING_VERSION: "0.28.0"
+    CURRENT_PROJECT_VERSION: "37"
 
 packages:
   Soto:
@@ -72,6 +72,10 @@ targets:
       - path: docs/short-link-providers.json
         buildPhase: resources
       - path: docs/s3-providers.json
+        buildPhase: resources
+      # Services that are a custom uploader with a fixed request (Imgur);
+      # see UploadProviders.
+      - path: docs/upload-providers.json
         buildPhase: resources
       # The share page, bundled straight from the docs: the same file ships
       # in every app, byte for byte; see SharePages.
@@ -211,6 +215,15 @@ targets:
       - path: Sources/Aktar/Storage/StorageBackend.swift
       - path: Sources/Aktar/Storage/WebDAVBackend.swift
       - path: Sources/Aktar/Storage/SFTPBackend.swift
+      - path: Sources/Aktar/Storage/MoreDestinations.swift
+      - path: Sources/Aktar/Storage/RESTSupport.swift
+      - path: Sources/Aktar/Storage/NextcloudBackend.swift
+      - path: Sources/Aktar/Storage/GitHubBackend.swift
+      - path: Sources/Aktar/Storage/ImmichBackend.swift
+      - path: Sources/Aktar/Storage/PCloudBackend.swift
+      - path: Sources/Aktar/Storage/LocalFolderBackend.swift
+      - path: Sources/Aktar/Storage/FTPBackend.swift
+      - path: Sources/Aktar/Storage/SCPBackend.swift
       - path: build/sftp-core/swift/AktarSFTP.swift
         optional: true
       - path: Sources/Aktar/Upload/ContentHasher.swift
@@ -268,13 +281,44 @@ targets:
       - path: Sources/Aktar/Requests/RequestWebhook.swift
       - path: Sources/Aktar/Transfer/ShareXConfigImport.swift
       - path: Sources/Aktar/Transfer/ShareXHistory.swift
+      # The Library (docs/library.md): folding, models and store, search,
+      # bulk eligibility, the ZIP writer, the text index, statistics and
+      # costs, galleries from existing uploads, and the local API's part.
+      - path: Sources/Aktar/Library/LibraryFolding.swift
+      - path: Sources/Aktar/Library/LibraryModels.swift
+      - path: Sources/Aktar/Library/LibraryStore.swift
+      - path: Sources/Aktar/Library/LibrarySearch.swift
+      - path: Sources/Aktar/Library/BulkActions.swift
+      - path: Sources/Aktar/Library/ZipStreamWriter.swift
+      - path: Sources/Aktar/Library/TextIndex.swift
+      - path: Sources/Aktar/Library/LibraryStats.swift
+      - path: Sources/Aktar/Library/LibraryGalleryBuilder.swift
+      - path: Sources/Aktar/Library/LibraryAPI.swift
+      # History sync (docs/history-sync.md): format, crypto, merge, local
+      # tables and the engine; the vectors come as a folder (sync/) so they
+      # don't clash with the share page's vectors.json.
+      - path: Sources/Aktar/Sync/SyncJSON.swift
+      - path: Sources/Aktar/Sync/SyncCrypto.swift
+      - path: Sources/Aktar/Sync/SyncFormat.swift
+      - path: Sources/Aktar/Sync/SyncMerge.swift
+      - path: Sources/Aktar/Sync/SyncDatabase.swift
+      - path: Sources/Aktar/Sync/SyncHistory.swift
+      - path: Sources/Aktar/Sync/SyncStorage.swift
+      - path: Sources/Aktar/Sync/SyncEngine.swift
+      - path: docs/sync
+        type: folder
+        buildPhase: resources
       - path: docs/short-link-providers.json
         buildPhase: resources
       - path: docs/s3-providers.json
         buildPhase: resources
+      - path: docs/upload-providers.json
+        buildPhase: resources
       - path: docs/share-page/template.html
         buildPhase: resources
       - path: docs/share-page/vectors.json
+        buildPhase: resources
+      - path: docs/library-fold-vectors.json
         buildPhase: resources
     dependencies:
       - package: Soto

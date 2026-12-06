@@ -21,6 +21,9 @@ struct ShortLinkSection: View {
     }
 
     private var service: ShortLinkService { appState.uploadManager.shortLinks }
+    /// Synced from a destination that isn't on this Mac: the provider's
+    /// token isn't here, so deleting is off.
+    private var notHere: Bool { appState.sync.isEnabled && !appState.destinationStore.isAvailable(record) }
     private var active: ShortLink? { ShortLinkRules.active(links) }
     private var older: [ShortLink] { links.filter { $0.id != active?.id && $0.status != .deleted } }
 
@@ -84,7 +87,7 @@ struct ShortLinkSection: View {
                 Image(systemName: "trash")
             }
             .help("Delete Short Link")
-            .disabled(isWorking)
+            .disabled(isWorking || notHere)
         }
         .buttonStyle(.plain)
     }
@@ -113,7 +116,7 @@ struct ShortLinkSection: View {
                 }
                 .buttonStyle(.plain)
                 .help("Delete Short Link")
-                .disabled(isWorking)
+                .disabled(isWorking || notHere)
             }
         }
         .font(.callout)

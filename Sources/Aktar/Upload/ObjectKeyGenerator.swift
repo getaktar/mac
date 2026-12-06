@@ -105,6 +105,9 @@ enum ObjectKeyGenerator {
         if allowsTrailingSlash, segments.count > 1, segments.last == "" { segments.removeLast() }
         if segments.contains(where: { $0 == "." || $0 == ".." }) { return .dotSegment }
         if segments.contains(where: \.isEmpty), !key.isEmpty { return .emptySegment }
+        // History sync's folder (docs/history-sync.md, "Hiding and
+        // protecting .aktar/sync/").
+        if SyncLayout.isSyncKey(key) { return .syncFolder }
         return nil
     }
 
@@ -146,6 +149,7 @@ enum UserKeyProblem: Error, Equatable, LocalizedError {
     case leadingSlash
     case dotSegment
     case emptySegment
+    case syncFolder
 
     var errorDescription: String? {
         switch self {
@@ -157,6 +161,8 @@ enum UserKeyProblem: Error, Equatable, LocalizedError {
             return String(localized: "A name or path can\u{2019}t have \u{201C}.\u{201D} or \u{201C}..\u{201D} as a folder or file name.")
         case .emptySegment:
             return String(localized: "A path can\u{2019}t have an empty folder name (\u{201C}//\u{201D}).")
+        case .syncFolder:
+            return String(localized: "The folder .aktar/sync/ holds History Sync\u{2019}s data. Pick another one.")
         }
     }
 }

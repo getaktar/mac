@@ -11,6 +11,10 @@ final class AppState {
     let watchService: WatchService
     /// File requests (docs/share-pages.md, part 4).
     let fileRequests: FileRequestService
+    /// The text in images index (docs/library.md, part 5).
+    let textIndex: TextIndexQueue
+    /// History sync (docs/history-sync.md).
+    let sync: SyncService
     let updater = AppUpdater()
     /// The Settings tab to show next, by `SettingsTab` raw value; Settings
     /// switches to it and clears it.
@@ -25,6 +29,20 @@ final class AppState {
         uploadManager = UploadManager(destinationStore: destinationStore, repository: repository)
         watchService = WatchService(uploadManager: uploadManager, destinationStore: destinationStore)
         fileRequests = FileRequestService(uploadManager: uploadManager, destinationStore: destinationStore)
+        textIndex = TextIndexQueue(repository: repository, destinationStore: destinationStore)
+        uploadManager.textIndex = textIndex
+        let textIndex = textIndex
+        repository.onRecordRemoved = { id in textIndex.recordRemoved(id) }
+        sync = SyncService(repository: repository, destinationStore: destinationStore)
+        // Records whose destination is here under another id (matched by
+        // fingerprint) resolve to it; see DestinationStore.destination(for:).
+        let sync = sync
+        destinationStore.resolveElsewhere = { id, destinations, defaultID in
+            sync.resolve(id, destinations: destinations, defaultID: defaultID)
+        }
+        // Tombstones older than 180 days, unless history sync is on.
+        repository.library.purgeTombstones()
+        textIndex.start()
         NotificationService.requestAuthorizationIfNeeded()
         KeyboardShortcuts.onKeyDown(for: .uploadFromClipboard) { [weak self] in
             Task { @MainActor in self?.uploadFromClipboard() }
@@ -54,6 +72,8 @@ final class AppState {
         }
         startExpirySweep()
         startTrashSweep()
+        // 10 s after launch, every 15 minutes, after changes, on wake.
+        sync.start()
         fileRequests.start()
         RemoteThumbnailLoader.shared.repository = repository
         destinationStore.onUpdate = { [weak self] old, new in
@@ -65,9 +85,17 @@ final class AppState {
         let store = destinationStore
         SFTPBackend.hostKeyLearned = { id, endpoint, hostKey in
             Task { @MainActor in
-                guard var destination = store.destinations.first(where: { $0.id == id }), destination.kind == .sftp,
+                guard var destination = store.destinations.first(where: { $0.id == id }), destination.kind == .sftp || destination.kind == .scp,
                       destination.sshHostKey == nil, destination.endpoint == endpoint else { return }
                 destination.sshHostKey = hostKey
+                store.update(destination)
+            }
+        }
+        // A folder destination's bookmark made again when it went stale.
+        LocalFolderBackend.onStaleBookmark = { id, bookmark in
+            Task { @MainActor in
+                guard var destination = store.destinations.first(where: { $0.id == id }), destination.kind == .local else { return }
+                destination.folderBookmark = bookmark
                 store.update(destination)
             }
         }
@@ -150,6 +178,8 @@ final class AppState {
     /// keys are still there to empty them.
     func removeDestination(_ destination: DestinationConfig) {
         fileRequests.closeRequests(of: destination)
+        // Its galleries are forgotten (docs/library.md, 3.4).
+        repository.library.forgetGalleries(destinationID: destination.id)
         destinationStore.remove(destination)
     }
 

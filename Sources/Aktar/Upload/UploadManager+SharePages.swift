@@ -321,7 +321,7 @@ extension UploadManager {
     }
 
     private func pageContext(_ record: UploadRecord) throws -> (DestinationConfig, StorageCredentials, any StorageBackend) {
-        guard let destination = destinationStore.destinations.first(where: { $0.id == record.destinationID }),
+        guard let destination = destinationStore.destination(for: record),
               let credentials = try? KeychainService.load(for: destination.id) else { throw PageLinkError.noDestination }
         return (destination, credentials, StorageBackends.make(config: destination, credentials: credentials))
     }

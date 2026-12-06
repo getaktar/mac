@@ -13,6 +13,9 @@ enum DestinationTransferError: Error, Equatable, LocalizedError {
     case wrongCode
     /// Its `expiresAt` has passed (with a few minutes for clocks that are off).
     case expired
+    /// A folder on this computer: never sent (docs/more-destinations.md,
+    /// "QR transfer").
+    case staysOnThisComputer
 
     var errorDescription: String? {
         switch self {
@@ -20,6 +23,7 @@ enum DestinationTransferError: Error, Equatable, LocalizedError {
         case .newerVersion: return String(localized: "This was shared from a newer version of Aktar. Update Aktar and try again.")
         case .wrongCode: return String(localized: "That code doesn\u{2019}t match. Check it and try again.")
         case .expired: return String(localized: "This transfer link has expired. Make a new one on the other device.")
+        case .staysOnThisComputer: return String(localized: "A folder destination stays on this computer.")
         }
     }
 }
@@ -46,6 +50,11 @@ enum DestinationTransfer {
         /// When the link stops being accepted, in Unix seconds. Set by
         /// `seal`; links from apps before it was added don't have one.
         var expiresAt: Int? = nil
+        /// History sync's derived key, when this destination holds the
+        /// sync and the sender chose Include History Sync
+        /// (docs/history-sync.md, "With a QR transfer"). Optional: older
+        /// apps ignore it, the format version stays.
+        var sync: SyncKeyMaterial? = nil
     }
 
     /// The newest format this app reads. Version 2 is version 1 for a
@@ -57,14 +66,19 @@ enum DestinationTransfer {
     /// uploader (docs/custom-uploaders.md, "QR transfer"), which carries
     /// `httpUploader` and has no public base URL, so apps that know only 1
     /// and 2 turn it down the same way.
-    static let formatVersion: UInt8 = 3
+    /// Version 4 carries the presets of docs/more-destinations.md (FTP,
+    /// FTPS, SCP, Nextcloud, GitHub, Immich, pCloud) and their fields; a
+    /// custom uploader (Imgur too) stays 3, WebDAV and SFTP 2, S3 1, so
+    /// transfers of those between old and new apps keep working.
+    static let formatVersion: UInt8 = 4
 
     /// The version a link for `destination` is sealed with.
     static func formatVersion(for destination: DestinationConfig) -> UInt8 {
-        switch destination.kind {
-        case .s3: 1
+        switch destination.preset {
+        case .cloudflareR2, .amazonS3, .minIO, .backblazeB2, .digitalOceanSpaces, .customS3: 1
         case .webdav, .sftp: 2
-        case .http: 3
+        case .customHTTP: 3
+        case .ftp, .ftps, .scp, .nextcloud, .github, .immich, .pcloud, .localFolder: 4
         }
     }
     static let linkPrefix = "aktar://import#"
@@ -267,6 +281,7 @@ enum DestinationTransfer {
 
     static func encodePayload(_ payload: Payload) throws -> Data {
         let config = payload.destination
+        guard config.preset.travels else { throw DestinationTransferError.staysOnThisComputer }
         var destination: [String: Any] = [
             "id": config.id.uuidString,
             "name": config.name,
@@ -310,6 +325,18 @@ enum DestinationTransfer {
         if config.trash == false { destination["trash"] = false }
         // An SFTP server's key travels with it (docs/storage-backends.md).
         if let hostKey = config.sshHostKey.flatMap(SSHHostKey.normalized) { destination["sshHostKey"] = hostKey }
+        // docs/more-destinations.md: format 4's fields, none of them secret.
+        if config.preset == .ftps {
+            destination["ftpsMode"] = (config.ftpsMode ?? .explicit).rawValue
+            if let fingerprint = config.tlsCertFingerprint, !fingerprint.isEmpty { destination["tlsCertFingerprint"] = fingerprint }
+        }
+        if config.preset == .scp, let commands = config.scpCommands { destination["scpCommands"] = commands }
+        if config.preset == .nextcloud, let nextcloud = config.nextcloud {
+            destination["nextcloud"] = ["server": nextcloud.server, "userId": nextcloud.userId, "folder": nextcloud.folder, "links": nextcloud.links.rawValue]
+        }
+        if config.preset == .github, let branch = config.githubBranch, !branch.isEmpty { destination["githubBranch"] = branch }
+        if config.preset == .immich, let links = config.immichLinks { destination["immichLinks"] = links.rawValue }
+        if config.kind == .http, let provider = config.uploadProvider, !provider.isEmpty { destination["uploadProvider"] = provider }
         // A custom uploader's request and answer, as in destinations.json.
         if config.kind == .http, let uploader = config.httpUploader,
            let data = try? JSONEncoder().encode(uploader),
@@ -345,6 +372,9 @@ enum DestinationTransfer {
             root["customTemplate"] = template
         }
         if let expiresAt = payload.expiresAt { root["expiresAt"] = expiresAt }
+        if let sync = payload.sync {
+            root["sync"] = ["id": sync.syncID, "epoch": sync.epoch, "key": base64URLEncoded(sync.key)] as [String: Any]
+        }
         return try JSONSerialization.data(withJSONObject: root, options: [.withoutEscapingSlashes])
     }
 
@@ -356,20 +386,44 @@ enum DestinationTransfer {
             throw DestinationTransferError.notAktarTransfer
         }
         if let version = int(root["v"]), version > Int(formatVersion) { throw DestinationTransferError.newerVersion }
+        // A folder on another computer means nothing here.
+        if let object = root["destination"] as? [String: Any], string(object["preset"]) == ProviderPreset.localFolder.rawValue {
+            throw DestinationTransferError.staysOnThisComputer
+        }
         guard let object = root["destination"] as? [String: Any],
               let keys = root["credentials"] as? [String: Any],
               let id = string(object["id"]).flatMap(UUID.init(uuidString:)),
               let name = string(object["name"]),
-              let preset = string(object["preset"]).flatMap(ProviderPreset.init(rawValue:)),
+              let preset = string(object["preset"]).flatMap(ProviderPreset.init(rawValue:)), preset.travels,
               let endpoint = string(object["endpoint"]),
-              // Only S3 has buckets; another kind sends an empty one.
-              let bucket = preset.kind == .s3 ? string(object["bucket"]) : object["bucket"] as? String ?? "",
-              // A custom uploader has no public base URL, and may have no token.
-              let publicBaseURL = preset.kind == .http ? "" : string(object["publicBaseURL"]),
-              preset.kind == .http || PublicURLResolver.isValidBaseURL(publicBaseURL),
-              let accessKeyId = preset.kind == .http ? "" : string(keys["accessKeyId"]),
+              // Only S3 and GitHub (owner/repo) need a bucket; another kind
+              // sends an empty one or its folder.
+              let bucket = preset.kind == .s3 || preset == .github ? string(object["bucket"]) : object["bucket"] as? String ?? "",
+              // A custom uploader has no public base URL; Nextcloud,
+              // Immich and pCloud may have none.
+              let publicBaseURL = preset.kind == .http ? "" : preset.requiresPublicBaseURL ? string(object["publicBaseURL"]) : object["publicBaseURL"] as? String ?? "",
+              !preset.requiresPublicBaseURL || PublicURLResolver.isValidBaseURL(publicBaseURL),
+              publicBaseURL.isEmpty || PublicURLResolver.isValidBaseURL(publicBaseURL),
+              // Tokens without a user name: a custom uploader, GitHub,
+              // Immich, pCloud.
+              let accessKeyId = Self.tokenOnly(preset) ? keys["accessKeyId"] as? String ?? "" : string(keys["accessKeyId"]),
               let secretAccessKey = preset.kind == .http ? keys["secretAccessKey"] as? String ?? "" : string(keys["secretAccessKey"]) else {
             throw DestinationTransferError.notAktarTransfer
+        }
+        // Nextcloud can't work without its server and user; its endpoint
+        // is built from them.
+        var nextcloud: NextcloudSettings?
+        if preset == .nextcloud {
+            guard let raw = object["nextcloud"] as? [String: Any], let server = string(raw["server"]),
+                  WebDAVBackend.problem(withServerURL: server) == nil else {
+                throw DestinationTransferError.notAktarTransfer
+            }
+            nextcloud = NextcloudSettings(
+                server: server,
+                userId: string(raw["userId"]) ?? "",
+                folder: raw["folder"] as? String ?? NextcloudSettings.defaultFolder,
+                links: string(raw["links"]).flatMap(NextcloudSettings.Links.init(rawValue:)) ?? .page
+            )
         }
         // A custom uploader can't work without a definition this app can run.
         var httpUploader: HTTPUploader?
@@ -414,9 +468,16 @@ enum DestinationTransfer {
             shortLinks: shortLinks(object["shortLinks"]),
             sharePage: bool(object["sharePage"]) == true ? true : nil,
             encryption: string(object["encryption"]).flatMap(ShareEncryption.Mode.init(rawValue:)),
-            sshHostKey: preset.kind == .sftp ? string(object["sshHostKey"]).flatMap(SSHHostKey.normalized) : nil,
+            sshHostKey: preset.kind == .sftp || preset == .scp ? string(object["sshHostKey"]).flatMap(SSHHostKey.normalized) : nil,
             trash: bool(object["trash"]) == false ? false : nil,
-            httpUploader: httpUploader
+            httpUploader: httpUploader,
+            uploadProvider: preset.kind == .http ? string(object["uploadProvider"]) : nil,
+            ftpsMode: preset == .ftps ? string(object["ftpsMode"]).flatMap(FTPSMode.init(rawValue:)) ?? .explicit : nil,
+            tlsCertFingerprint: preset == .ftps ? string(object["tlsCertFingerprint"]).flatMap { $0.hasPrefix("SHA256:") ? $0 : nil } : nil,
+            scpCommands: preset == .scp ? bool(object["scpCommands"]) : nil,
+            nextcloud: nextcloud,
+            githubBranch: preset == .github ? string(object["githubBranch"]) : nil,
+            immichLinks: preset == .immich ? string(object["immichLinks"]).flatMap(ImmichLinks.init(rawValue:)) : nil
         )
         let credentials = StorageCredentials(
             accessKeyId: accessKeyId,
@@ -424,14 +485,22 @@ enum DestinationTransfer {
             sessionToken: string(keys["sessionToken"]),
             cloudflareToken: string(keys["cloudflareToken"]),
             shortLinkToken: destination.shortLinks == nil ? nil : string(keys["shortLinkToken"]),
-            keyPassphrase: preset.kind == .sftp ? string(keys["keyPassphrase"]) : nil
+            keyPassphrase: preset.kind == .sftp || preset == .scp ? string(keys["keyPassphrase"]) : nil
         )
         return Payload(
             destination: destination,
             credentials: credentials,
             customTemplate: string(root["customTemplate"]),
-            expiresAt: int(root["expiresAt"])
+            expiresAt: int(root["expiresAt"]),
+            sync: syncKey(root["sync"])
         )
+    }
+
+    /// Lenient: anything missing or of the wrong type drops the field.
+    private static func syncKey(_ value: Any?) -> SyncKeyMaterial? {
+        guard let object = value as? [String: Any], let id = string(object["id"]), let epoch = int(object["epoch"]), epoch >= 1,
+              let key = string(object["key"]).flatMap(base64URLDecoded), key.count == 32 else { return nil }
+        return SyncKeyMaterial(key: key, syncID: id, epoch: epoch)
     }
 
     /// An unknown format drops the whole setting; a quality or size the
@@ -499,6 +568,14 @@ enum DestinationTransfer {
     }
 
     // MARK: - JSON values
+
+    /// Presets whose credential is a token alone (`accessKeyId` empty).
+    private static func tokenOnly(_ preset: ProviderPreset) -> Bool {
+        switch preset {
+        case .customHTTP, .github, .immich, .pcloud: return true
+        default: return false
+        }
+    }
 
     private static func string(_ value: Any?) -> String? {
         guard let string = value as? String, !string.isEmpty else { return nil }

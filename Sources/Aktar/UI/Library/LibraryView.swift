@@ -14,6 +14,21 @@ private enum LibrarySource: Hashable {
     /// Deleted files kept in the buckets (docs/trash.md).
     case trash
     case bucket(UUID)
+    /// The Library's own lists (docs/library.md): History filtered to
+    /// starred uploads, a collection or a tag; galleries; statistics.
+    case starred
+    case collection(UUID)
+    case tag(UUID)
+    case galleries
+    case statistics
+
+    /// The History list, filtered or not.
+    var showsHistory: Bool {
+        switch self {
+        case .history, .starred, .collection, .tag: true
+        default: false
+        }
+    }
 }
 
 /// Keeps one browser per destination alive while the window is open, so
@@ -46,6 +61,8 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var selectedIDs: Set<UUID> = []
     @State private var destinationFilter: UUID?
+    /// History sync: only records whose destination is on this Mac.
+    @State private var onlyHere = false
     @State private var sourceFilter: SourceFilter?
     @State private var recordsPendingDeletion: [UploadRecord] = []
     @State private var deletionInFlight: Set<UUID> = []
@@ -57,6 +74,16 @@ struct LibraryView: View {
     @State private var selectedRequestID: String?
     @State private var trashModel = TrashModel()
     @FocusState private var isSearchFocused: Bool
+    @State private var actions = LibraryActions()
+    @State private var searchCache = SearchCache()
+    @State private var tagsExpanded = true
+    @State private var showsSearchHelp = false
+    /// Rename, merge and delete of a tag or collection.
+    @State private var renaming: (kind: LibraryGroupKind, id: UUID, name: String)?
+    @State private var pendingMerge: (kind: LibraryGroupKind, from: UUID, into: UUID)?
+    @State private var pendingGroupDeletion: (kind: LibraryGroupKind, id: UUID)?
+    @State private var isCreatingCollection = false
+    @State private var groupError: String?
 
     var body: some View {
         NavigationSplitView {
@@ -65,11 +92,15 @@ struct LibraryView: View {
         } content: {
             Group {
                 if let browser = currentBrowser {
-                    BucketListView(model: browser)
+                    BucketListView(model: browser, actions: actions)
                 } else if source == .requests {
                     RequestsListView(selection: $selectedRequestID)
                 } else if source == .trash {
                     TrashListView(model: trashModel)
+                } else if source == .galleries {
+                    GalleriesView { ids in selectUploads(ids) }
+                } else if source == .statistics {
+                    StatisticsSummaryColumn()
                 } else {
                     sidebar
                 }
@@ -78,6 +109,12 @@ struct LibraryView: View {
         } detail: {
             if let browser = currentBrowser {
                 BucketDetailView(model: browser)
+            } else if source == .statistics {
+                StatisticsView { id in selectUploads([id]) }
+            } else if source == .galleries {
+                Text("Right-click a gallery for its link and more.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if source == .trash {
                 TrashDetailView(model: trashModel)
             } else if source == .requests {
@@ -92,6 +129,40 @@ struct LibraryView: View {
         }
         .frame(minWidth: 860, minHeight: 500)
         .background(hiddenShortcuts)
+        .libraryActions(actions)
+        .onAppear { actions.appState = appState }
+        .sheet(isPresented: $isCreatingCollection) {
+            NameSheet(title: "New Collection", prompt: "Collection name", confirm: "Create") { name in
+                actions.createCollection(named: name, adding: [])
+            }
+        }
+        .sheet(item: Binding(get: { renaming.map { RenameBox(kind: $0.kind, id: $0.id, name: $0.name) } }, set: { if $0 == nil { renaming = nil } })) { box in
+            NameSheet(title: box.kind == .tag ? "Rename Tag" : "Rename Collection", prompt: "Name", confirm: "Rename", initial: box.name) { name in
+                rename(box.kind, id: box.id, to: name)
+            }
+        }
+        .alert(mergeTitle, isPresented: Binding(get: { pendingMerge != nil }, set: { if !$0 { pendingMerge = nil } })) {
+            Button("Cancel", role: .cancel) {}
+            Button("Merge") {
+                if let merge = pendingMerge { appState.repository.library.merge(merge.kind, from: merge.from, into: merge.into) }
+            }
+        }
+        .alert(groupDeletionTitle, isPresented: Binding(get: { pendingGroupDeletion != nil }, set: { if !$0 { pendingGroupDeletion = nil } })) {
+            Button("Cancel", role: .cancel) {}
+            Button(pendingGroupDeletion?.kind == .tag ? LocalizedStringKey("Delete Tag") : LocalizedStringKey("Delete Collection"), role: .destructive) {
+                if let deletion = pendingGroupDeletion {
+                    appState.repository.library.delete(deletion.kind, id: deletion.id)
+                    if source == .tag(deletion.id) || source == .collection(deletion.id) { source = .history }
+                }
+            }
+        } message: {
+            Text(groupDeletionMessage)
+        }
+        .alert("Couldn\u{2019}t do that", isPresented: Binding(get: { groupError != nil }, set: { if !$0 { groupError = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(groupError ?? "")
+        }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop)
         .overlay {
             if isDropTargeted {
@@ -126,15 +197,89 @@ struct LibraryView: View {
     // MARK: - Source list
 
     private var sourceList: some View {
-        List(selection: $source) {
+        let library = appState.repository.library
+        let snapshot = library.snapshot
+        let visible = visibleIDs
+        return List(selection: $source) {
             Section("Library") {
                 Label("History", systemImage: "clock")
                     .tag(LibrarySource.history)
+                Label("Starred", systemImage: "star")
+                    .badge(records.filter(\.isStarred).count)
+                    .tag(LibrarySource.starred)
                 Label("Requests", systemImage: "tray.and.arrow.down")
                     .tag(LibrarySource.requests)
                 if appState.destinationStore.destinations.contains(where: \.usesTrash) {
                     Label("Trash", systemImage: "trash")
                         .tag(LibrarySource.trash)
+                }
+                if !library.galleries().isEmpty {
+                    Label("Galleries", systemImage: "square.grid.2x2")
+                        .tag(LibrarySource.galleries)
+                }
+                Label("Statistics", systemImage: "chart.bar")
+                    .tag(LibrarySource.statistics)
+            }
+            Section {
+                ForEach(snapshot.collections, id: \.id) { collection in
+                    Label {
+                        Text(verbatim: collection.name)
+                    } icon: {
+                        Image(systemName: "rectangle.stack")
+                    }
+                    .badge(snapshot.count(.collection, groupID: collection.id, visible: visible))
+                    .tag(LibrarySource.collection(collection.id))
+                    .dropDestination(for: String.self) { items, _ in
+                        let ids = items.flatMap { $0.split(separator: "\n") }.compactMap { UUID(uuidString: String($0)) }
+                        guard !ids.isEmpty else { return false }
+                        actions.addToCollection(collection.id, ids: ids)
+                        return true
+                    }
+                    .contextMenu {
+                        Button("Rename\u{2026}") { renaming = (.collection, collection.id, collection.name) }
+                        Button("Share as Gallery\u{2026}") {
+                            let ids = snapshot.memberships(.collection, groupID: collection.id).filter(visible.contains)
+                            source = .collection(collection.id)
+                            selectedIDs = Set(ids)
+                            actions.requestGallery(ids)
+                        }
+                        Divider()
+                        Button("Delete Collection\u{2026}", role: .destructive) { pendingGroupDeletion = (.collection, collection.id) }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Collections")
+                    Spacer()
+                    Button {
+                        isCreatingCollection = true
+                    } label: { Image(systemName: "plus") }
+                    .buttonStyle(.plain)
+                    .help("New Collection")
+                }
+            }
+            if !snapshot.tags.isEmpty {
+                Section("Tags", isExpanded: $tagsExpanded) {
+                    ForEach(snapshot.tags, id: \.id) { tag in
+                        Label {
+                            Text(verbatim: tag.name)
+                        } icon: {
+                            Image(systemName: "tag").foregroundStyle(TagColorSwatch.color(tag.color))
+                        }
+                        .badge(snapshot.count(.tag, groupID: tag.id, visible: visible))
+                        .tag(LibrarySource.tag(tag.id))
+                        .contextMenu {
+                            Button("Rename\u{2026}") { renaming = (.tag, tag.id, tag.name) }
+                            Menu("Color") {
+                                Button("None") { library.setColor(nil, for: tag) }
+                                ForEach(LibraryTagColor.allCases) { color in
+                                    Button(color.label) { library.setColor(color, for: tag) }
+                                }
+                            }
+                            Divider()
+                            Button("Delete Tag\u{2026}", role: .destructive) { pendingGroupDeletion = (.tag, tag.id) }
+                        }
+                    }
                 }
             }
             // A custom uploader has nothing to browse.
@@ -157,6 +302,67 @@ struct LibraryView: View {
                 source = .history
             }
         }
+        .onChange(of: source) { _, new in
+            // Another filter: the selection starts over.
+            if new?.showsHistory == true { selectedIDs = selectedIDs.filter { id in filteredRecords.contains { $0.id == id } } }
+        }
+    }
+
+    /// Uploads that count: not trashed (the query), not deleted.
+    private var visibleIDs: Set<UUID> {
+        Set(records.lazy.filter { $0.remoteDeletedAt == nil }.map(\.id))
+    }
+
+    private struct RenameBox: Identifiable {
+        let kind: LibraryGroupKind
+        let id: UUID
+        let name: String
+    }
+
+    private func rename(_ kind: LibraryGroupKind, id: UUID, to name: String) {
+        do {
+            switch try appState.repository.library.rename(kind, id: id, to: name) {
+            case .renamed: break
+            case .needsMerge(let target): pendingMerge = (kind, id, target)
+            }
+        } catch {
+            groupError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func groupName(_ kind: LibraryGroupKind, _ id: UUID) -> String {
+        let snapshot = appState.repository.library.snapshot
+        return kind == .tag ? snapshot.tag(id)?.name ?? "" : snapshot.collection(id)?.name ?? ""
+    }
+
+    private var mergeTitle: String {
+        guard let merge = pendingMerge else { return "" }
+        return String(localized: "Merge \u{201C}\(groupName(merge.kind, merge.from))\u{201D} into \u{201C}\(groupName(merge.kind, merge.into))\u{201D}?")
+    }
+
+    private var groupDeletionTitle: String {
+        guard let deletion = pendingGroupDeletion else { return "" }
+        let name = groupName(deletion.kind, deletion.id)
+        return deletion.kind == .tag
+            ? String(localized: "Delete the tag \u{201C}\(name)\u{201D}?")
+            : String(localized: "Delete the collection \u{201C}\(name)\u{201D}?")
+    }
+
+    private var groupDeletionMessage: String {
+        guard let deletion = pendingGroupDeletion else { return "" }
+        let count = appState.repository.library.snapshot.count(deletion.kind, groupID: deletion.id, visible: visibleIDs)
+        return deletion.kind == .tag
+            ? String(localized: "It\u{2019}s removed from \(count) uploads. The uploads themselves stay.")
+            : String(localized: "The \(count) uploads in it stay in your history and storage.")
+    }
+
+    /// History with `ids` selected (Select Uploads, Largest Stored Files).
+    private func selectUploads(_ ids: [UUID]) {
+        source = .history
+        searchText = ""
+        destinationFilter = nil
+        sourceFilter = nil
+        selectedIDs = Set(ids.filter { id in records.contains { $0.id == id } })
     }
 
     private var currentBrowser: BucketBrowserModel? {
@@ -170,7 +376,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var sidebar: some View {
         Group {
-            if records.isEmpty && activeJobs.isEmpty {
+            if records.isEmpty && activeJobs.isEmpty && source == .history {
                 EmptyLibraryView { chooseAndUpload() }
             } else {
                 sidebarList
@@ -181,6 +387,9 @@ struct LibraryView: View {
             ToolbarItem {
                 Button("Upload", systemImage: "plus") { chooseAndUpload() }
             }
+            ToolbarItem {
+                SyncStatusButton()
+            }
         }
     }
 
@@ -188,6 +397,7 @@ struct LibraryView: View {
     private var sidebarList: some View {
         let list = listBody
             .searchable(text: $searchText, placement: .sidebar, prompt: "Search uploads")
+            .searchSuggestions { searchSuggestions }
             .onAppear { selectFirstIfNeeded() }
             .onChange(of: records.map(\.id)) { selectFirstIfNeeded() }
 
@@ -204,13 +414,28 @@ struct LibraryView: View {
                 ActiveUploadRow(job: job)
                     .selectionDisabled()
             }
-            if availableDestinations.count > 1 || !availableWatchedFolders.isEmpty {
-                filterRow
-                    .selectionDisabled()
+            if let chip = filterChip {
+                chip.selectionDisabled()
             }
+            filterRow
+                .selectionDisabled()
             if filteredRecords.isEmpty {
-                NoSearchResultsRow { searchText = "" }
-                    .selectionDisabled()
+                if let unknown = unknownTag {
+                    Text("No tag named \u{201C}\(unknown)\u{201D}.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .selectionDisabled()
+                } else if !searchText.isEmpty {
+                    NoSearchResultsRow { searchText = "" }
+                        .selectionDisabled()
+                } else {
+                    Text(emptyFilterText)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .selectionDisabled()
+                }
             } else {
                 ForEach(groupedSections) { section in
                     if section.title.isEmpty {
@@ -228,19 +453,82 @@ struct LibraryView: View {
         // default single-line height, clipping the thumbnail and subtitle.
         // Rows here are all 48pt, so make that the floor.
         .environment(\.defaultMinListRowHeight, 48)
+        // S stars the selection while the list has focus (not while
+        // typing in a field).
+        .onKeyPress(characters: CharacterSet(charactersIn: "sS")) { press in
+            guard press.modifiers.isEmpty || press.modifiers == .shift, !isSearchFocused, !selectedIDs.isEmpty else { return .ignored }
+            actions.toggleStar(ids: Array(selectedIDs))
+            return .handled
+        }
     }
 
     private func row(for record: UploadRecord) -> some View {
-        LibraryRowView(
+        let snapshot = appState.repository.library.snapshot
+        return LibraryRowView(
             record: record,
             isDeleting: deletionInFlight.contains(record.id),
-            subtitle: rowSubtitle(record)
+            subtitle: rowSubtitle(record),
+            tags: snapshot.tags(of: record.id),
+            snippet: textSnippet(for: record),
+            notHere: isNotHere(record)
         )
         .contextMenu { contextMenuContent(for: record) }
+        // Drag to a collection in the sidebar: the selection when the row
+        // is part of it.
+        .draggable(dragPayload(for: record))
+    }
+
+    private func dragPayload(for record: UploadRecord) -> String {
+        guard selectedIDs.contains(record.id), selectedIDs.count > 1 else { return record.id.uuidString }
+        return filteredRecords.filter { selectedIDs.contains($0.id) }.map(\.id.uuidString).joined(separator: "\n")
+    }
+
+    /// "Tag: Bug Report" above a filtered list, with an x back to History.
+    private var filterChip: AnyView? {
+        let snapshot = appState.repository.library.snapshot
+        let label: String
+        switch source {
+        case .starred: label = String(localized: "Starred")
+        case .tag(let id): label = String(localized: "Tag: \(snapshot.tag(id)?.name ?? "")")
+        case .collection(let id): label = String(localized: "Collection: \(snapshot.collection(id)?.name ?? "")")
+        default: return nil
+        }
+        return AnyView(
+            HStack(spacing: 6) {
+                Text(verbatim: label).font(.callout)
+                Button { source = .history } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Show all uploads")
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .listRowSeparator(.hidden)
+        )
+    }
+
+    private var emptyFilterText: String {
+        switch source {
+        case .starred: String(localized: "Nothing starred yet. Press S to star the selected uploads.")
+        case .tag: String(localized: "No uploads with this tag.")
+        case .collection: String(localized: "This collection is empty. Drag uploads here, or use Add to Collection.")
+        default: String(localized: "No uploads")
+        }
     }
 
     private var filterRow: some View {
         HStack(spacing: 12) {
+            Button {
+                showsSearchHelp.toggle()
+            } label: {
+                Image(systemName: "questionmark.circle")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Search help")
+            .popover(isPresented: $showsSearchHelp) { SearchHelpView() }
             Spacer()
             if !availableWatchedFolders.isEmpty {
                 Menu(sourceFilterLabel) {
@@ -250,6 +538,15 @@ struct LibraryView: View {
                     ForEach(availableWatchedFolders, id: \.id) { folder in
                         Button(folder.name) { sourceFilter = .folder(folder.id) }
                     }
+                }
+                .menuStyle(.borderlessButton)
+                .font(.caption)
+                .fixedSize()
+            }
+            if appState.sync.isEnabled {
+                Menu(onlyHere ? String(localized: "Destinations on This Mac") : String(localized: "All Devices")) {
+                    Button("All Devices") { onlyHere = false }
+                    Button("Destinations on This Mac") { onlyHere = true }
                 }
                 .menuStyle(.borderlessButton)
                 .font(.caption)
@@ -319,14 +616,7 @@ struct LibraryView: View {
                 ClipboardService.copy(targets.map { markdown(for: $0) }.joined(separator: "\n"))
             }
             Divider()
-            // A custom uploader's file without a deletion link can only
-            // leave History.
-            let deletable = targets.filter(appState.destinationStore.canDeleteRemotely)
-            if !deletable.isEmpty {
-                Button("Delete \(deletable.count) Remote Files\u{2026}", role: .destructive) {
-                    recordsPendingDeletion = deletable
-                }
-            }
+            LibraryBulkMenu(actions: actions, ids: targets.map(\.id), collectionFilter: collectionFilter)
         } else {
             RecordShortLinkMenuItems(record: record)
             Button("Copy Markdown") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown)) }
@@ -341,12 +631,24 @@ struct LibraryView: View {
             }
             Button("Reveal Details") { selectedIDs = [record.id] }
             Divider()
-            if appState.destinationStore.canAddressByKey(record) {
-                Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+            if isNotHere(record) {
+                // Synced from a destination that isn't on this Mac.
+                Button("Replace File\u{2026}") {}.disabled(true)
+                Text(NotHereNotice.text(record, sync: appState.sync))
+            } else {
+                if appState.destinationStore.canAddressByKey(record) {
+                    Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                }
+                PageLinkMenuItem(record: record)
             }
-            PageLinkMenuItem(record: record)
             Divider()
-            if appState.destinationStore.canDeleteRemotely(record) {
+            Menu("Library") {
+                LibraryBulkMenu(actions: actions, ids: [record.id], collectionFilter: collectionFilter)
+            }
+            Divider()
+            if isNotHere(record) {
+                Button("Delete Remote File\u{2026}", role: .destructive) {}.disabled(true)
+            } else if appState.destinationStore.canDeleteRemotely(record) {
                 Button("Delete Remote File\u{2026}", role: .destructive) { recordsPendingDeletion = [record] }
             }
             Button("Remove from History", role: .destructive) {
@@ -354,6 +656,11 @@ struct LibraryView: View {
                 selectedIDs.remove(record.id)
             }
         }
+    }
+
+    private var collectionFilter: UUID? {
+        if case .collection(let id) = source { return id }
+        return nil
     }
 
     /// A right-click on a row that's part of the current multi-selection
@@ -368,6 +675,13 @@ struct LibraryView: View {
         appState.uploadManager.formattedLink(for: record, mode: .markdown)
     }
 
+    /// A record that came by history sync from a destination that isn't on
+    /// this Mac: shown greyed, its storage actions off.
+    private func isNotHere(_ record: UploadRecord) -> Bool {
+        _ = appState.sync.directoryRevision
+        return appState.sync.isEnabled && !appState.destinationStore.isAvailable(record)
+    }
+
 
     // MARK: - Detail
 
@@ -375,8 +689,8 @@ struct LibraryView: View {
     private var detail: some View {
         let selectedRecords = records.filter { selectedIDs.contains($0.id) }
         if selectedRecords.count > 1 {
-            MultiSelectionDetailView(records: selectedRecords) {
-                recordsPendingDeletion = selectedRecords
+            MultiSelectionDetailView(records: selectedRecords, actions: actions, collectionFilter: collectionFilter) {
+                actions.deleteRemote(selectedRecords.map(\.id))
             }
         } else if let record = selectedRecords.first {
             UploadDetailView(
@@ -455,20 +769,74 @@ struct LibraryView: View {
     }
 
     private var filteredRecords: [UploadRecord] {
+        let snapshot = appState.repository.library.snapshot
         var result = records
+        switch source {
+        case .starred:
+            result = result.filter(\.isStarred)
+        case .tag(let id):
+            let members = Set(snapshot.memberships(.tag, groupID: id))
+            result = result.filter { members.contains($0.id) }
+        case .collection(let id):
+            // Newest added first.
+            let order = snapshot.memberships(.collection, groupID: id)
+            let byID = Dictionary(result.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            result = order.compactMap { byID[$0] }
+        default:
+            break
+        }
         if let destinationFilter {
             result = result.filter { $0.destinationID == destinationFilter }
+        }
+        if onlyHere, appState.sync.isEnabled {
+            result = result.filter { !isNotHere($0) }
         }
         switch sourceFilter {
         case .watched: result = result.filter { $0.watchedFolderID != nil }
         case .folder(let id): result = result.filter { $0.watchedFolderID == id }
         case nil: break
         }
-        guard !searchText.isEmpty else { return result }
-        return result.filter {
-            $0.localFilename.localizedCaseInsensitiveContains(searchText)
-                || $0.publicURLString.localizedCaseInsensitiveContains(searchText)
-                || $0.objectKey.localizedCaseInsensitiveContains(searchText)
+        let query = parsedQuery
+        guard !query.isEmpty else { return result }
+        let text = textMatches
+        return result.filter { LibrarySearch.matches(LibrarySearchItem(record: $0, snapshot: snapshot), query: query, text: text) }
+    }
+
+    private var parsedQuery: LibraryQuery { searchCache.query(searchText) }
+
+    /// Asked once per search text and index revision, not per row.
+    private var textMatches: LibraryTextMatches {
+        searchCache.matches(searchText, revision: appState.textIndex.revision) { appState.textIndex.matches(for: $0) }
+    }
+
+    private var unknownTag: String? {
+        let known = Set(appState.repository.library.snapshot.tags.map(\.foldedName))
+        return LibrarySearch.unknownTag(in: parsedQuery, known: known)
+    }
+
+    /// The matching line under a row that matched only by its image text.
+    private func textSnippet(for record: UploadRecord) -> AttributedString? {
+        let query = parsedQuery
+        guard !query.positiveWords.isEmpty else { return nil }
+        let snapshot = appState.repository.library.snapshot
+        let item = LibrarySearchItem(record: record, snapshot: snapshot)
+        guard LibrarySearch.matchedByTextOnly(item, query: query, text: textMatches),
+              let text = appState.textIndex.index.text(record.id) else { return nil }
+        return LibrarySearch.snippet(text: text, words: query.positiveWords)
+    }
+
+    /// `tag:` and `in:` names while one is being typed.
+    @ViewBuilder
+    private var searchSuggestions: some View {
+        if let context = LibrarySearch.completionContext(searchText) {
+            let snapshot = appState.repository.library.snapshot
+            let typed = LibraryFolding.fold(context.typed)
+            let names = context.term == "tag"
+                ? snapshot.tags.filter { typed.isEmpty || $0.foldedName.hasPrefix(typed) }.map(\.name)
+                : snapshot.collections.filter { typed.isEmpty || $0.foldedName.hasPrefix(typed) }.map(\.name)
+            ForEach(names.prefix(12), id: \.self) { name in
+                Text(verbatim: name).searchCompletion(LibrarySearch.complete(searchText, term: context.term, name: name))
+            }
         }
     }
 
@@ -586,7 +954,7 @@ struct LibraryView: View {
     private var deleteAlertMessage: String {
         // To the trash only when every one's destination keeps one.
         let trash = recordsPendingDeletion.allSatisfy { record in
-            appState.destinationStore.destinations.first { $0.id == record.destinationID }?.usesTrash ?? false
+            appState.destinationStore.destination(for: record)?.usesTrash ?? false
         }
         if recordsPendingDeletion.count > 1 {
             return DeleteCopy.message(count: recordsPendingDeletion.count, trash: trash)
@@ -629,16 +997,46 @@ private struct LibraryRowView: View {
     let record: UploadRecord
     let isDeleting: Bool
     let subtitle: String
+    var tags: [LibraryTag] = []
+    /// The image text line that matched the search.
+    var snippet: AttributedString?
+    /// Synced from a destination that isn't on this Mac.
+    var notHere = false
 
     var body: some View {
         HStack(spacing: 10) {
             LibraryThumbnail(record: record, size: 44)
+                .saturation(notHere ? 0 : 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.localFilename)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(record.localFilename)
+                HStack(spacing: 4) {
+                    Text(record.localFilename)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(record.localFilename)
+                    if record.isStarred {
+                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                    }
+                    if let note = record.note, !note.isEmpty {
+                        Image(systemName: "note.text").font(.caption2).foregroundStyle(.secondary)
+                            .help(String(note.prefix(200)))
+                    }
+                    ForEach(tags.prefix(3), id: \.id) { tag in
+                        TagChip(name: tag.name, color: tag.color)
+                    }
+                    if tags.count > 3 {
+                        Text(verbatim: "+\(tags.count - 3)").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                if let snippet {
+                    Text(snippet).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 HStack(spacing: 6) {
+                    if notHere {
+                        Label("Not on this device", systemImage: "icloud.slash")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                     Text(subtitle)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -647,6 +1045,7 @@ private struct LibraryRowView: View {
                             .foregroundStyle(.orange)
                             .lineLimit(1)
                             .fixedSize()
+                            .help(record.expiryByApp == true ? String(localized: "Deleted by Aktar on this Mac when it\u{2019}s running (by Aktar)") : "")
                     }
                 }
                 .font(.caption)
@@ -656,7 +1055,7 @@ private struct LibraryRowView: View {
                 ProgressView().controlSize(.small)
             }
         }
-        .opacity(isDeleting ? 0.6 : 1)
+        .opacity(isDeleting || notHere ? 0.6 : 1)
         .padding(.vertical, 2)
     }
 }
@@ -776,7 +1175,11 @@ private struct LibraryThumbnail: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.18))
         .task(id: record.id) {
-            guard let destination = appState.destinationStore.destinations.first(where: { $0.id == record.destinationID }) else { return }
+            guard let destination = appState.destinationStore.destination(for: record), destination.id == record.destinationID else {
+                // Synced from elsewhere: from its links instead.
+                if appState.sync.isEnabled { await RemoteThumbnailLoader.shared.loadSyncedThumbnail(for: record) }
+                return
+            }
             await RemoteThumbnailLoader.shared.loadThumbnail(for: record, destination: destination)
         }
     }
@@ -1201,8 +1604,15 @@ private struct UploadDetailView: View {
                 if let deletionError {
                     deletionErrorBanner(deletionError)
                 }
+                if notHere {
+                    Label(NotHereNotice.text(record, sync: appState.sync), systemImage: "icloud.slash")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 linkSection
                 ShortLinkSection(record: record)
+                LibraryDetailSection(record: record)
                 detailsSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1224,10 +1634,16 @@ private struct UploadDetailView: View {
         }
     }
 
+    /// Synced from a destination that isn't on this Mac.
+    private var notHere: Bool {
+        _ = appState.sync.directoryRevision
+        return appState.sync.isEnabled && !appState.destinationStore.isAvailable(record)
+    }
+
     /// The upload's destination when it's a kind of storage without
     /// temporary links (WebDAV, SFTP).
     private var backendDestination: DestinationConfig? {
-        appState.destinationStore.destinations.first { $0.id == record.destinationID && $0.kind != .s3 }
+        appState.destinationStore.destination(for: record).flatMap { $0.kind != .s3 ? $0 : nil }
     }
 
     /// The public link, or for WebDAV and SFTP what `BackendPreview` found.
@@ -1509,7 +1925,7 @@ private struct UploadDetailView: View {
                 if let expiresAt = record.expiresAt {
                     DetailRow(
                         label: "Deletes",
-                        value: expiresAt.formatted(date: .abbreviated, time: .shortened),
+                        value: expiresAt.formatted(date: .abbreviated, time: .shortened) + (record.expiryByApp == true ? " " + String(localized: "(by Aktar)") : ""),
                         tooltip: expiresAt.formatted(date: .complete, time: .standard)
                     )
                 }
@@ -1558,13 +1974,20 @@ private struct UploadDetailView: View {
                     if let url = record.shareURL { NSWorkspace.shared.open(url) }
                 }
                 Divider()
-                if appState.destinationStore.canAddressByKey(record) {
-                    Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                if notHere {
+                    Button("Replace File\u{2026}") {}.disabled(true)
+                    Text(NotHereNotice.text(record, sync: appState.sync))
+                } else {
+                    if appState.destinationStore.canAddressByKey(record) {
+                        Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                    }
+                    PageLinkMenuItem(record: record)
                 }
-                PageLinkMenuItem(record: record)
                 Divider()
                 if isDeleting {
                     Label("Deleting\u{2026}", systemImage: "hourglass")
+                } else if notHere {
+                    Button("Delete Remote File\u{2026}", role: .destructive) {}.disabled(true)
                 } else if appState.destinationStore.canDeleteRemotely(record) {
                     Button("Delete Remote File\u{2026}", role: .destructive, action: requestRemoteDeletion)
                 }
@@ -1643,7 +2066,7 @@ private struct ZoomedPreviewView: View {
         .frame(minWidth: 480, idealWidth: 760, minHeight: 360, idealHeight: 600)
         .task(id: record.id) {
             // As in the detail view: WebDAV and SFTP may need a copy.
-            guard let destination = appState.destinationStore.destinations.first(where: { $0.id == record.destinationID && $0.kind != .s3 }) else {
+            guard let destination = appState.destinationStore.destination(for: record).flatMap({ $0.kind != .s3 ? $0 : nil }) else {
                 source = .some(record.publicURL)
                 return
             }
@@ -1662,6 +2085,8 @@ private struct ZoomedPreviewView: View {
 
 private struct MultiSelectionDetailView: View {
     let records: [UploadRecord]
+    let actions: LibraryActions
+    let collectionFilter: UUID?
     let requestRemoteDeletion: () -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 96, maximum: 96), spacing: 12)]
@@ -1699,9 +2124,50 @@ private struct MultiSelectionDetailView: View {
                     }
                     ClipboardService.copy(lines.joined(separator: "\n"))
                 }
+                Menu("More") {
+                    LibraryBulkMenu(actions: actions, ids: records.map(\.id), collectionFilter: collectionFilter)
+                }
+                .fixedSize()
                 Button("Delete Remote Files\u{2026}", role: .destructive, action: requestRemoteDeletion)
             }
         }
         .padding()
+    }
+}
+
+/// The parsed search and its image text matches, kept while the text and
+/// the index don't change.
+@MainActor
+private final class SearchCache {
+    private var text: String?
+    private var parsed = LibraryQuery()
+    private var matchesKey: (String, Int)?
+    private var cachedMatches = LibraryTextMatches.none
+
+    func query(_ text: String) -> LibraryQuery {
+        if self.text != text {
+            self.text = text
+            parsed = LibraryQuery.parse(text)
+        }
+        return parsed
+    }
+
+    func matches(_ text: String, revision: Int, compute: (LibraryQuery) -> LibraryTextMatches) -> LibraryTextMatches {
+        if let key = matchesKey, key.0 == text, key.1 == revision { return cachedMatches }
+        cachedMatches = compute(query(text))
+        matchesKey = (text, revision)
+        return cachedMatches
+    }
+}
+
+/// What a record synced from a destination that isn't on this Mac says
+/// about its disabled actions (docs/history-sync.md, "Records whose
+/// destination isn't here").
+enum NotHereNotice {
+    @MainActor
+    static func text(_ record: UploadRecord, sync: SyncService) -> String {
+        let destination = record.destinationName.isEmpty ? String(localized: "its destination") : record.destinationName
+        let origin = sync.originName(record.origin) ?? String(localized: "the device that uploaded it")
+        return String(localized: "Add \(destination) to this device to manage this file. Use Share to Another Device on \(origin).")
     }
 }

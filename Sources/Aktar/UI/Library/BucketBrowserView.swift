@@ -12,6 +12,7 @@ private struct SearchTrigger: Equatable {
 
 struct BucketListView: View {
     @Bindable var model: BucketBrowserModel
+    var actions: LibraryActions?
     @Environment(AppState.self) private var appState
 
     @State private var isCreatingFolder = false
@@ -150,6 +151,30 @@ struct BucketListView: View {
                 )
             }
 
+            if model.isSearchActive {
+                let found = foundInImages
+                if !found.isEmpty {
+                    Section("Found in Images") {
+                        ForEach(found, id: \.id) { record in
+                            Button { model.openPublicURL(for: record.objectKey) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "text.viewfinder").foregroundStyle(.secondary).frame(width: 24)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(verbatim: record.localFilename).lineLimit(1).truncationMode(.middle)
+                                        Text(verbatim: locationText(forKey: record.objectKey)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .selectionDisabled()
+                            .contextMenu {
+                                Button("Copy URL") { model.copyPublicURLs([record.objectKey]) }
+                            }
+                        }
+                    }
+                }
+            }
+
             if model.isSearchActive && model.isSearching {
                 HStack {
                     Spacer()
@@ -186,11 +211,47 @@ struct BucketListView: View {
         }
     }
 
+    /// History records of this destination whose image text matches the
+    /// search and whose key is in its scope (docs/library.md, part 5).
+    private var foundInImages: [UploadRecord] {
+        let words = LibraryQuery.parse(model.searchText).positiveWords
+        guard !words.isEmpty else { return [] }
+        var ids: Set<UUID>?
+        for word in words {
+            let matches = appState.textIndex.index.search(word: word)
+            ids = ids.map { $0.intersection(matches) } ?? matches
+        }
+        guard let ids, !ids.isEmpty else { return [] }
+        let shown = Set(model.visibleObjects.map(\.key))
+        let scope = model.searchPrefix
+        return ids.compactMap { appState.repository.record(id: $0) }
+            .filter { $0.destinationID == model.destination.id && $0.trashedAt == nil && $0.objectKey.hasPrefix(scope) && !shown.contains($0.objectKey) }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
     @ViewBuilder
     private func objectMenu(for keys: [String]) -> some View {
         if keys.count > 1 {
             Button("Copy \(keys.count) URLs") {
                 model.copyPublicURLs(keys)
+            }
+            if let actions {
+                let capabilities = model.destination.capabilities
+                let objects = keys.compactMap(model.object(forKey:))
+                if capabilities.temporaryLinks {
+                    Menu("Copy Temporary Links") {
+                        ForEach(TemporaryLinkDuration.allCases) { duration in
+                            Button(duration.title) { actions.bucketTemporaryLinks(keys, model: model, duration: duration) }
+                        }
+                    }
+                }
+                Button("Download as ZIP\u{2026}") { actions.bucketZip(objects, model: model) }
+                if capabilities.sharePages {
+                    Button("Share as Gallery\u{2026}") { actions.sheet = .bucketGallery(model, objects) }
+                }
+                if capabilities.copy || capabilities.rename {
+                    Button("Move to Folder\u{2026}") { actions.sheet = .bucketMove(model, keys) }
+                }
             }
             Divider()
             Button("Delete \(keys.count) Remote Files\u{2026}", role: .destructive) { keysPendingDeletion = keys }

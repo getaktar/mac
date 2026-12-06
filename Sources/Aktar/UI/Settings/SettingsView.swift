@@ -6,6 +6,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case destinations
     case watchedFolders
+    case sync
     case output
     case integrations
     case about
@@ -20,6 +21,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
             return "Destinations"
         case .watchedFolders:
             return "Watched Folders"
+        case .sync:
+            return "Sync"
         case .output:
             return "Output"
         case .integrations:
@@ -37,6 +40,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
             return "cloud"
         case .watchedFolders:
             return "eye"
+        case .sync:
+            return "arrow.triangle.2.circlepath"
         case .output:
             return "square.on.square"
         case .integrations:
@@ -100,6 +105,9 @@ struct SettingsView: View {
 
         case .watchedFolders:
             WatchedFoldersSettingsView()
+
+        case .sync:
+            SyncSettingsView()
 
         case .output:
             OutputSettingsView()
@@ -340,6 +348,8 @@ private struct GeneralSettingsView: View {
                 }
             }
 
+            TextSearchSettingsSection()
+
             SettingsSection(title: "Thumbnails") {
                 SettingsCard {
                     HStack {
@@ -493,6 +503,26 @@ private struct DestinationsSettingsView: View {
     @State private var shareXError: String?
     @State private var uploaderFileError: String?
 
+    /// The sync destination warns first: deleting it turns history sync
+    /// off on this Mac (docs/history-sync.md, "Turning sync off").
+    private func remove(_ destination: DestinationConfig) {
+        let sync = appState.sync
+        guard sync.isEnabled, sync.destinationID == destination.id else {
+            appState.removeDestination(destination)
+            return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "\(destination.name) holds History Sync. Deleting it turns sync off on this device.")
+        alert.addButton(withTitle: String(localized: "Remove"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        Task {
+            await sync.turnOff()
+            appState.removeDestination(destination)
+        }
+    }
+
     var body: some View {
         SettingsPage(title: "Destinations", subtitle: "Manage where your files are uploaded.") {
             if appState.destinationStore.destinations.isEmpty {
@@ -511,9 +541,9 @@ private struct DestinationsSettingsView: View {
                                     formTarget = .edit(copy)
                                 },
                                 onShare: {
-                                    ShareDestinationWindowController.shared.show(destination, customTemplate: appState.uploadManager.customTemplate)
+                                    ShareDestinationWindowController.shared.show(destination, customTemplate: appState.uploadManager.customTemplate, syncKey: appState.sync.transferKey(for: destination))
                                 },
-                                onRemove: { appState.removeDestination(destination) }
+                                onRemove: { remove(destination) }
                             )
                         }
                     }
@@ -680,7 +710,13 @@ private struct DestinationRow: View {
                     Button("Set as Default", action: onSetDefault)
                 }
                 Button("Duplicate", action: onDuplicate)
-                Button("Share to Another Device\u{2026}", action: onShare)
+                if destination.preset.travels {
+                    Button("Share to Another Device\u{2026}", action: onShare)
+                } else {
+                    Button("Share to Another Device\u{2026}", action: onShare)
+                        .disabled(true)
+                    Text("A folder destination stays on this computer.")
+                }
                 Divider()
                 Button("Remove", role: .destructive, action: onRemove)
             } label: {

@@ -61,7 +61,9 @@ final class StorageBackendTests: XCTestCase {
 
     func testConditionalWritesOnlyOnR2AndAmazonS3() {
         let conditional = ProviderPreset.allCases.filter { StorageCapabilities(preset: $0).conditionalWrites }
-        XCTAssertEqual(Set(conditional), [.cloudflareR2, .amazonS3])
+        // Of the S3 providers; GitHub (a PUT without sha) and a folder on
+        // this Mac (an exclusive rename) refuse a taken key too.
+        XCTAssertEqual(Set(conditional), [.cloudflareR2, .amazonS3, .github, .localFolder])
     }
 
     func testCloudflareSetupOnlyOnR2() {

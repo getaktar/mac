@@ -8,7 +8,10 @@ import SwiftData
 ///
 ///     GET    /v1/status
 ///     GET    /v1/destinations
-///     GET    /v1/uploads?query=&destinationId=&limit=
+///     GET    /v1/uploads?query=&destinationId=&limit=&tag=&collectionId=&starred=1   (query takes the search syntax; tag repeats)
+///     PATCH  /v1/uploads/{id}                               {"starred", "note", "addTags", "removeTags", "addCollections", "removeCollections"}
+///     GET    /v1/tags
+///     GET    /v1/collections
 ///     POST   /v1/uploads?filename=&destinationId=&prefix=&expires=&short=     (raw file bytes; "reused" in the reply)
 ///     POST   /v1/uploads/clipboard?destinationId=&expires=&short=
 ///     DELETE /v1/uploads/{id}
@@ -71,6 +74,12 @@ final class LocalAPIRouter {
             return await uploadBody(request)
         case ("POST", 2) where route == ["uploads", "clipboard"]:
             return await uploadClipboard(request)
+        case ("PATCH", 2) where route[0] == "uploads":
+            return patchUpload(id: route[1], request: request)
+        case ("GET", 1) where route[0] == "tags":
+            return .json(200, LibraryAPI.tags(appState.repository.library, visible: visibleUploadIDs()))
+        case ("GET", 1) where route[0] == "collections":
+            return .json(200, LibraryAPI.collections(appState.repository.library, visible: visibleUploadIDs()))
         case ("DELETE", 2) where route[0] == "uploads":
             return await deleteUpload(id: route[1])
         case ("GET", 3) where route[0] == "uploads" && route[2] == "short-link":
@@ -115,34 +124,71 @@ final class LocalAPIRouter {
         ))
     }
 
+    /// `query` takes the Library's search syntax (docs/library.md, part 2)
+    /// and matches image text too; `tag` (repeatable), `collectionId` and
+    /// `starred=1` narrow it further.
     private func listUploads(_ request: HTTPRequest) -> HTTPResponse {
         let limit = min(max(Int(request.query["limit"] ?? "") ?? 200, 1), 1000)
         let query = request.query["query"]?.trimmingCharacters(in: .whitespaces) ?? ""
         let destinationID = request.query["destinationId"].flatMap(UUID.init(uuidString:))
+        let tags = request.queryValues("tag").filter { !$0.isEmpty }
+        let collectionID = request.query["collectionId"].flatMap { $0.isEmpty ? nil : $0 }
+        let starredOnly = ["1", "true"].contains(request.query["starred"]?.lowercased() ?? "")
+        let filtered = !query.isEmpty || destinationID != nil || !tags.isEmpty || collectionID != nil || starredOnly
 
         // Not the ones in the trash (docs/trash.md).
         var descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.trashedAt == nil }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
-        if query.isEmpty, destinationID == nil {
+        if !filtered {
             descriptor.fetchLimit = limit
         }
         let records = (try? appState.repository.modelContext.fetch(descriptor)) ?? []
-        let matching = records.lazy
-            .filter { destinationID == nil || $0.destinationID == destinationID }
-            .filter {
-                query.isEmpty
-                    || $0.localFilename.localizedCaseInsensitiveContains(query)
-                    || $0.objectKey.localizedCaseInsensitiveContains(query)
+        let snapshot = appState.repository.library.snapshot
+        let parsed = LibraryQuery.parse(query)
+        let text = appState.textIndex.matches(for: parsed)
+        var results: [UploadDTO] = []
+        for record in records {
+            if let destinationID, record.destinationID != destinationID { continue }
+            guard LibraryAPI.matchesFilters(record, snapshot: snapshot, tags: tags, collectionID: collectionID, starredOnly: starredOnly) else { continue }
+            var textMatch: Bool?
+            if !parsed.isEmpty {
+                let item = LibrarySearchItem(record: record, snapshot: snapshot)
+                guard LibrarySearch.matches(item, query: parsed, text: text) else { continue }
+                if LibrarySearch.matchedByTextOnly(item, query: parsed, text: text) { textMatch = true }
             }
-            .prefix(limit)
-        return .json(200, ["uploads": Array(matching).map(uploadDTO)])
+            results.append(uploadDTO(record, reused: nil, textMatch: textMatch, snapshot: snapshot))
+            if results.count >= limit { break }
+        }
+        return .json(200, ["uploads": results])
+    }
+
+    private func patchUpload(id: String, request: HTTPRequest) -> HTTPResponse {
+        guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
+            return .error(404, "No upload with that ID.")
+        }
+        if let failure = LibraryAPI.patch(request.body, record: record, store: appState.repository.library) {
+            return .error(failure.status, failure.message)
+        }
+        return .json(200, uploadDTO(record))
+    }
+
+    /// Uploads that count: not trashed, not deleted.
+    private func visibleUploadIDs() -> Set<UUID> {
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.trashedAt == nil && $0.remoteDeletedAt == nil })
+        return Set(((try? appState.repository.modelContext.fetch(descriptor)) ?? []).map(\.id))
     }
 
     private func deleteUpload(id: String) async -> HTTPResponse {
         guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
             return .error(404, "No upload with that ID.")
         }
-        if let destination = destination(id: record.destinationID.uuidString), !destination.capabilities.keys, record.deletionURL == nil {
-            return .error(409, "This upload has no deletion link, so it can't be deleted from Aktar.")
+        if let conflict = notHere(record) { return conflict }
+        if let destination = appState.destinationStore.destination(for: record), !appState.destinationStore.canDeleteRemotely(record) {
+            if !destination.capabilities.delete {
+                return .error(409, "This server doesn't let Aktar delete files (an SCP server that runs no commands).")
+            }
+            return .error(409, destination.kind == .http
+                ? "This upload has no deletion link, so it can't be deleted from Aktar."
+                : "This upload has no ids from the service, so it can't be deleted from Aktar.")
         }
         do {
             try await appState.uploadManager.deleteRemote(record)
@@ -175,7 +221,8 @@ final class LocalAPIRouter {
         if let active = manager.shortLinks.active(for: uuid) {
             return .json(200, ShortLinkCreatedDTO(shortLink: ShortLinkDTO(active), upload: uploadDTO(record)))
         }
-        guard let destination = destination(id: record.destinationID.uuidString), destination.id == record.destinationID else {
+        if let conflict = notHere(record) { return conflict }
+        guard let destination = appState.destinationStore.destination(for: record) else {
             return .error(409, "This upload's destination was removed.")
         }
         guard destination.shortLinks?.definition != nil else {
@@ -214,7 +261,7 @@ final class LocalAPIRouter {
         guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
             return .error(404, "No upload with that ID.")
         }
-        let destination = destination(id: record.destinationID.uuidString)
+        let destination = appState.destinationStore.destination(for: record)
         if destination?.thumbnailMode == .off { return .noContent }
         if ThumbnailStore.shared.image(for: uuid) == nil, let destination, Self.generates(request) {
             await RemoteThumbnailLoader.shared.loadThumbnail(for: record, destination: destination)
@@ -392,7 +439,8 @@ final class LocalAPIRouter {
         guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
             return .error(404, "No upload with that ID.")
         }
-        if let destination = destination(id: record.destinationID.uuidString), !destination.capabilities.keys {
+        if let conflict = notHere(record) { return conflict }
+        if let destination = appState.destinationStore.destination(for: record), !destination.capabilities.keys {
             return .error(409, "This destination is a custom uploader: it has no keys to list, check, move or replace (docs/custom-uploaders.md).")
         }
         let filename = Self.filename(request) ?? record.localFilename
@@ -491,7 +539,18 @@ final class LocalAPIRouter {
     // MARK: - Bucket browsing
 
     private func handleBucket(_ request: HTTPRequest, destination: DestinationConfig, route: [String]) async -> HTTPResponse {
-        guard destination.capabilities.keys else { return .error(409, "This destination is a custom uploader: it has no keys to list, check, move or replace (docs/custom-uploaders.md).") }
+        guard destination.capabilities.keys else {
+            return .error(409, destination.kind == .http
+                ? "This destination is a custom uploader: it has no keys to list, check, move or replace (docs/custom-uploaders.md)."
+                : "This destination's service names the files: there are no keys to list, check, move or replace (docs/more-destinations.md).")
+        }
+        // SCP: no listing, no move (docs/more-destinations.md, "SCP").
+        if !destination.capabilities.list, request.method == "GET", route == ["objects"] {
+            return .error(409, "This destination can't list its files.")
+        }
+        if !destination.capabilities.copy, !destination.capabilities.rename, request.method == "POST", route == ["objects", "move"] {
+            return .error(409, "This destination can't copy or move files.")
+        }
         let storage: any StorageBackend
         do {
             storage = StorageBackends.make(config: destination, credentials: try KeychainService.load(for: destination.id))
@@ -510,8 +569,9 @@ final class LocalAPIRouter {
                 let listing = BucketListing(
                     prefix: page.prefix,
                     // And the trash (docs/trash.md).
-                    folders: page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: thumbnailPrefixes) && $0 != Trash.prefix },
-                    objects: page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: thumbnailPrefixes) && !Trash.isTrashKey($0.key) },
+                    // And history sync's folder (docs/history-sync.md).
+                    folders: page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: thumbnailPrefixes + [SyncLayout.rootPrefix]) && $0 != Trash.prefix },
+                    objects: page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: thumbnailPrefixes) && !Trash.isTrashKey($0.key) && !SyncLayout.isSyncKey($0.key) },
                     nextContinuationToken: page.nextContinuationToken
                 )
                 return .json(200, listingDTO(listing, destination: destination))
@@ -592,7 +652,7 @@ final class LocalAPIRouter {
                 let records = appState.repository.records(key: body.from, destinationID: destination.id)
                 let plan = shortLinks.movePlan(key: body.from, destination: destination, records: records)
                 // A rename on the server where there is one (SFTP).
-                let renames = destination.capabilities.rename && plan != .update
+                let renames = destination.capabilities.rename && (plan != .update || !destination.capabilities.keyLinks)
                 if renames {
                     try await storage.move(from: body.from, to: newKey)
                 } else {
@@ -600,7 +660,7 @@ final class LocalAPIRouter {
                 }
                 await BucketThumbnails.copy(from: body.from, to: newKey, prefixes: thumbnailPrefixes, provider: storage)
                 var shortLinkStatus = "none"
-                if plan == .update, let newURL = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: newKey) {
+                if plan == .update, destination.capabilities.keyLinks, let newURL = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: newKey) {
                     let updated = await shortLinks.updateTargets(of: records, to: newURL, destination: destination)
                     shortLinkStatus = updated ? "updated" : "notUpdated"
                 }
@@ -682,9 +742,20 @@ final class LocalAPIRouter {
         return appState.destinationStore.destinations.first { $0.id.uuidString.caseInsensitiveCompare(id) == .orderedSame }
     }
 
+    /// An id handed out before history sync merged the upload into
+    /// another one answers for the survivor.
     private func record(id: UUID) -> UploadRecord? {
         let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == id && $0.trashedAt == nil })
-        return try? appState.repository.modelContext.fetch(descriptor).first
+        if let record = try? appState.repository.modelContext.fetch(descriptor).first { return record }
+        guard let survivor = appState.sync.survivor(of: id), survivor != id else { return nil }
+        let redirected = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == survivor && $0.trashedAt == nil })
+        return try? appState.repository.modelContext.fetch(redirected).first
+    }
+
+    /// 409 for an action on a synced upload whose destination isn't on
+    /// this Mac (docs/history-sync.md, "Local API").
+    private func notHere(_ record: UploadRecord) -> HTTPResponse? {
+        appState.destinationStore.isAvailable(record) ? nil : .error(409, "This upload's destination isn't on this device.")
     }
 
     private func decode<T: Decodable>(_ type: T.Type, from request: HTTPRequest) throws -> T {
@@ -745,7 +816,9 @@ final class LocalAPIRouter {
             shortCache: destination.shortCache == true,
             hasCloudflarePurge: CloudflarePurge.isSetUp(destination, credentials: try? KeychainService.load(for: destination.id)),
             hasShortener: destination.shortLinks?.definition != nil,
-            hooks: (destination.hooks ?? []).filter(\.enabled).count
+            hooks: (destination.hooks ?? []).filter(\.enabled).count,
+            uploadProvider: destination.kind == .http ? destination.uploadProvider : nil,
+            capabilities: DestinationCapabilitiesDTO(destination)
         )
     }
 
@@ -753,8 +826,14 @@ final class LocalAPIRouter {
         uploadDTO(record, reused: nil)
     }
 
+    private func uploadDTO(_ record: UploadRecord, reused: Bool?, textMatch: Bool?, snapshot: LibrarySnapshot) -> UploadDTO {
+        var dto = uploadDTO(record, reused: reused, snapshot: snapshot)
+        dto.textMatch = textMatch
+        return dto
+    }
+
     /// The formats use the upload's active short link, as copying does.
-    private func uploadDTO(_ record: UploadRecord, reused: Bool?, shortLinkError: String? = nil) -> UploadDTO {
+    private func uploadDTO(_ record: UploadRecord, reused: Bool?, shortLinkError: String? = nil, snapshot: LibrarySnapshot? = nil) -> UploadDTO {
         // An encrypted upload's file is noise; its link is the page.
         let url = record.isEncrypted ? record.shareURL : record.publicURL
         let manager = appState.uploadManager
@@ -775,9 +854,13 @@ final class LocalAPIRouter {
             replacedAt: record.replacedAt,
             formats: .init(url: formatted(.url), markdown: formatted(.markdown), html: formatted(.html), custom: formatted(.custom)),
             shortUrl: manager.shortLinks.active(for: record.id)?.shortUrl,
-            deletable: destination(id: record.destinationID.uuidString).map { $0.capabilities.keys || record.deletionURL != nil } ?? false,
+            deletable: appState.destinationStore.destination(for: record).map { _ in appState.destinationStore.canDeleteRemotely(record) } ?? false,
+            remote: record.remote,
             reused: reused,
-            shortLinkError: shortLinkError
+            shortLinkError: shortLinkError,
+            library: LibraryAPI.fields(record, snapshot: snapshot ?? appState.repository.library.snapshot),
+            origin: appState.sync.originName(record.origin),
+            destinationAvailable: appState.destinationStore.isAvailable(record)
         )
     }
 
@@ -791,7 +874,7 @@ final class LocalAPIRouter {
     }
 
     private func objectDTO(_ object: BucketObject, destination: DestinationConfig) -> ObjectDTO {
-        let hasPublicURL = !destination.publicBaseURL.trimmingCharacters(in: .whitespaces).isEmpty
+        let hasPublicURL = !destination.publicBaseURL.trimmingCharacters(in: .whitespaces).isEmpty && destination.capabilities.keyLinks
         return ObjectDTO(
             key: object.key,
             name: object.name,
@@ -886,8 +969,9 @@ private struct EnabledBody: Decodable {
 private struct DestinationDTO: Encodable {
     let id: String
     let name: String
-    /// The kind of storage (`s3`, `webdav`), told by the preset in
-    /// `provider`; see docs/storage-backends.md.
+    /// The kind of storage (`s3`, `webdav`, `sftp`, `http`, `ftp`, `scp`,
+    /// `github`, `immich`, `pcloud`, `local`), told by the preset in
+    /// `provider`; see docs/storage-backends.md and more-destinations.md.
     let kind: String
     let provider: String
     let providerName: String
@@ -902,6 +986,11 @@ private struct DestinationDTO: Encodable {
     let hasShortener: Bool
     /// Enabled After Upload hooks.
     let hooks: Int
+    /// A custom uploader set up from the provider list (`imgur`); nil
+    /// otherwise.
+    let uploadProvider: String?
+    /// What the destination can do, so clients hide what it can't.
+    let capabilities: DestinationCapabilitiesDTO
 }
 
 private struct UseForDTO: Encodable {
@@ -935,14 +1024,29 @@ private struct UploadDTO: Encodable {
     /// Whether Delete can remove the file from storage: a custom uploader's
     /// upload only with a deletion link.
     let deletable: Bool
+    /// The service's ids for the upload (docs/more-destinations.md), for
+    /// paired clients like the deletion link; omitted when there are none.
+    let remote: UploadRemote?
     /// Only in the response to an upload.
     let reused: Bool?
     /// Only in the response to an upload whose short link couldn't be made.
     let shortLinkError: String?
+    /// Star, note, tags and collections (docs/library.md, "Local API").
+    let library: LibraryAPI.Fields
+    /// True when the search matched it only through the text in the image
+    /// (never the text itself); omitted otherwise.
+    var textMatch: Bool?
+    /// History sync (docs/history-sync.md, "Local API"): the name of the
+    /// device that made the upload, omitted for this Mac's own; and whether
+    /// its destination is on this Mac.
+    var origin: String?
+    var destinationAvailable: Bool = true
 
     private enum CodingKeys: String, CodingKey {
         case id, filename, objectKey, url, destinationId, destinationName, mimeType, size, createdAt, expiresAt, replacedAt
-        case formats, shortUrl, deletable, reused, shortLinkError
+        case formats, shortUrl, deletable, remote, reused, shortLinkError
+        case starred, note, tags, collections, textMatch
+        case origin, destinationAvailable
     }
 
     func encode(to encoder: Encoder) throws {
@@ -960,8 +1064,17 @@ private struct UploadDTO: Encodable {
         try c.encodeIfPresent(replacedAt, forKey: .replacedAt)
         try c.encode(formats, forKey: .formats)
         try c.encode(shortUrl, forKey: .shortUrl)
+        try c.encode(deletable, forKey: .deletable)
+        try c.encodeIfPresent(remote, forKey: .remote)
         try c.encodeIfPresent(reused, forKey: .reused)
         try c.encodeIfPresent(shortLinkError, forKey: .shortLinkError)
+        try c.encode(library.starred, forKey: .starred)
+        try c.encode(library.note, forKey: .note)
+        try c.encode(library.tags, forKey: .tags)
+        try c.encode(library.collections, forKey: .collections)
+        try c.encodeIfPresent(textMatch, forKey: .textMatch)
+        try c.encodeIfPresent(origin, forKey: .origin)
+        try c.encode(destinationAvailable, forKey: .destinationAvailable)
     }
 }
 

@@ -1,7 +1,7 @@
 [package]
 name = "aktar-sftp-ffi"
 version = "0.1.0"
-description = "Swift bindings (UniFFI) for Aktar's SFTP core"
+description = "Swift bindings (UniFFI) for Aktar's SFTP/SCP and FTP/FTPS cores"
 authors = ["Mert Topuz"]
 license = "MIT"
 edition = "2021"
@@ -16,5 +16,6 @@ crate-type = ["staticlib"]
 
 [dependencies]
 aktar-sftp-core = { path = "../sftp-core" }
+aktar-ftp-core = { path = "../ftp-core" }
 uniffi = "0.33"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }

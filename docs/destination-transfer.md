@@ -87,6 +87,12 @@ link   = "aktar://import#" + base64url(bytes)   (RFC 4648 URL alphabet, no paddi
   device." Absent `expiresAt` (links from apps before it was added) is accepted.
   Older apps ignore the field like any unknown one, so the format stays v1. The
   shared test vectors have no `expiresAt`.
+- `sync` (optional object `{ "id", "epoch", "key" }`): history sync's group
+  id, epoch and derived data key (base64url, 32 bytes), sent only when the
+  destination is the sender's sync destination and Include History Sync is
+  chosen (docs/history-sync.md, "With a QR transfer"). Never the
+  passphrase. A missing or malformed field is ignored; the format version
+  doesn't change and the shared test vectors stay without it.
 
 ### Decoding rules (lenient, never crash, never lose other data)
 

@@ -6,10 +6,17 @@ import SwiftUI
 /// it. The code is never in the QR code or the copied link, so a photo of
 /// the screen or a forwarded link isn't enough on its own.
 struct ShareDestinationView: View {
-    let link: String
+    /// Without and, when this destination holds history sync, with the
+    /// sync key (docs/history-sync.md, "With a QR transfer").
+    let plainLink: String
+    let syncLink: String?
     let code: String
 
     @State private var didCopyLink = false
+    /// Include History Sync: off unless chosen.
+    @State private var includeSync = false
+
+    private var link: String { includeSync ? syncLink ?? plainLink : plainLink }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -35,6 +42,17 @@ struct ShareDestinationView: View {
                 Text(verbatim: DestinationTransfer.displayCode(code))
                     .font(.system(size: 30, weight: .semibold, design: .monospaced))
                     .textSelection(.enabled)
+            }
+
+            if syncLink != nil {
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle("Include History Sync", isOn: $includeSync)
+                    Text("The other device can read your synced history without typing the passphrase.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             Label("This QR code contains your access keys. Only scan it with your own devices.", systemImage: "exclamationmark.triangle.fill")
@@ -91,7 +109,7 @@ final class ShareDestinationWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Reads the keys first; if they're gone, says so instead.
-    func show(_ destination: DestinationConfig, customTemplate: String) {
+    func show(_ destination: DestinationConfig, customTemplate: String, syncKey: SyncKeyMaterial? = nil) {
         let credentials: StorageCredentials
         do {
             credentials = try KeychainService.load(for: destination.id)
@@ -107,18 +125,23 @@ final class ShareDestinationWindowController: NSObject, NSWindowDelegate {
 
         close()
         let payload = DestinationTransfer.Payload(destination: destination, credentials: credentials, customTemplate: customTemplate)
+        let withSync: DestinationTransfer.Payload? = syncKey.map { key in
+            var copy = payload
+            copy.sync = key
+            return copy
+        }
         let code = DestinationTransfer.generateCode()
         sealTask = Task {
             // The key derivation is slow on purpose; keep it off the main thread.
-            let link = try? await Task.detached(priority: .userInitiated) {
-                try DestinationTransfer.seal(payload, code: code)
+            let links = try? await Task.detached(priority: .userInitiated) {
+                (try DestinationTransfer.seal(payload, code: code), try withSync.map { try DestinationTransfer.seal($0, code: code) })
             }.value
             guard !Task.isCancelled else { return }
-            guard let link else {
+            guard let links else {
                 NSSound.beep()
                 return
             }
-            present(ShareDestinationView(link: link, code: code), title: destination.name)
+            present(ShareDestinationView(plainLink: links.0, syncLink: links.1, code: code), title: destination.name)
         }
     }
 

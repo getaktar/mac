@@ -22,6 +22,9 @@ struct S3ProviderPreset: Codable, Identifiable, Hashable, Sendable {
     /// "yes", "limited" (only some accounts) or "no".
     let publicBuckets: String
     let docs: String
+    /// Approximate list price (docs/library.md, "Price data"); nil when
+    /// unknown. Older files don't have it.
+    var price: StoragePrice? = nil
 
     func endpoint(region: String) -> String {
         endpoint.replacingOccurrences(of: "{region}", with: region)
@@ -40,14 +43,24 @@ enum S3Providers {
         let providers: [S3ProviderPreset]
     }
 
+    /// The price parts of the file: `pricesAsOf` and the built-in presets'
+    /// prices, keyed by `ProviderPreset` raw value (null: unknown).
+    struct PriceFile: Decodable {
+        var pricesAsOf: String?
+        var presetPrices: [String: StoragePrice?]?
+    }
+
+    private static let bundledData: Data? = {
+        guard let url = Bundle.main.url(forResource: "s3-providers", withExtension: "json")
+            ?? Bundle(for: BundleToken.self).url(forResource: "s3-providers", withExtension: "json") else { return nil }
+        return try? Data(contentsOf: url)
+    }()
+
     /// The bundled list; empty if it can't be read (the form then only
     /// offers typing the endpoint, as before).
-    static let all: [S3ProviderPreset] = {
-        guard let url = Bundle.main.url(forResource: "s3-providers", withExtension: "json")
-            ?? Bundle(for: BundleToken.self).url(forResource: "s3-providers", withExtension: "json"),
-            let data = try? Data(contentsOf: url) else { return [] }
-        return decode(data)
-    }()
+    static let all: [S3ProviderPreset] = bundledData.map(decode) ?? []
+
+    static let prices: PriceFile = bundledData.flatMap { try? JSONDecoder().decode(PriceFile.self, from: $0) } ?? PriceFile()
 
     static func decode(_ data: Data) -> [S3ProviderPreset] {
         (try? JSONDecoder().decode(File.self, from: data).providers) ?? []
@@ -66,6 +79,7 @@ extension DestinationConfig {
     /// an Other S3-Compatible destination, else the preset's name.
     var providerDisplayName: String {
         if preset == .customS3, let provider = S3Providers.find(s3Provider) { return provider.name }
+        if preset == .customHTTP, let provider = UploadProviders.find(uploadProvider) { return provider.name }
         return preset.displayName
     }
 }

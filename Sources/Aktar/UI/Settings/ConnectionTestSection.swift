@@ -37,6 +37,15 @@ struct ConnectionTestSection: View {
                     )
                     .foregroundStyle(.red)
                 }
+                // What the server told (its version, a share link, a quota).
+                ForEach(result.notes, id: \.self) { note in
+                    Label(note, systemImage: "info.circle")
+                        .textSelection(.enabled)
+                }
+                ForEach(result.warnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
                 // A custom uploader: the link its answer gave.
                 if let link = result.uploadedLink {
                     Label(link.absoluteString, systemImage: "link")
@@ -63,7 +72,7 @@ struct ConnectionTestSection: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if let hint = kind == .s3 ? Self.publicLinkHint(result.publicLink) : Self.serverPublicLinkHint(result.publicLink) {
+                if let hint = kind == .s3 ? Self.publicLinkHint(result.publicLink) : [.webdav, .sftp, .ftp, .scp, .local].contains(kind) ? Self.serverPublicLinkHint(result.publicLink) : nil {
                     Text(hint)
                         .font(.caption)
                         .foregroundStyle(.secondary)

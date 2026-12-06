@@ -1,13 +1,15 @@
-# The Rust side of the Mac app: SFTP destinations.
+# The Rust side of the Mac app: SFTP, SCP, FTP and FTPS destinations.
 #
-# sftp-core is an exact copy of crates/sftp-core in getaktar/desktop, the
-# source of truth (scripts/sync-sftp-core.sh copies it and checks it). Don't
-# edit it here. aktar-sftp-ffi wraps it for Swift with UniFFI, and
-# scripts/build-sftp-core.sh builds it and the Swift bindings into
-# build/sftp-core, which Xcode links (see project.yml).
+# sftp-core (SFTP and SCP) and ftp-core (FTP and FTPS) are exact copies of
+# crates/sftp-core and crates/ftp-core in getaktar/desktop, the source of
+# truth (scripts/sync-sftp-core.sh copies and checks both). Don't edit them
+# here. aktar-sftp-ffi wraps both for Swift with UniFFI (one static library
+# and one XCFramework: two Rust libraries would each carry a Tokio runtime
+# and clash on symbols), and scripts/build-sftp-core.sh builds it and the
+# Swift bindings into build/sftp-core, which Xcode links (see project.yml).
 [workspace]
 resolver = "2"
-members = ["sftp-core", "aktar-sftp-ffi", "uniffi-bindgen"]
+members = ["sftp-core", "ftp-core", "aktar-sftp-ffi", "uniffi-bindgen"]
 
 # The static library linked into Aktar: small, with everything inlined
 # across crates. Panics stay unwinding: UniFFI turns them into errors.

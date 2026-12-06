@@ -61,6 +61,11 @@ final class HTTPUploaderBackend: StorageBackend, Sendable {
         if let problem = definition.problem() { throw StorageError.unknown(problem.localizedDescription) }
         if let problem = definition.endpointProblem(config.endpoint) { throw StorageError.unknown(problem) }
         let size = try S3Provider.fileSize(of: fileURL)
+        // A service from the provider list says what it takes (Imgur:
+        // images); checked before anything is sent.
+        if let provider = UploadProviders.find(config.uploadProvider), let problem = provider.problem(contentType: contentType, size: size) {
+            throw StorageError.unknown(problem)
+        }
         // The name sent is the rendered path template's last part.
         let filename = (objectKey as NSString).lastPathComponent
         let file = HTTPUploader.FileInfo(filename: filename, mime: contentType)

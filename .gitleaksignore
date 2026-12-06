@@ -8,3 +8,6 @@ docs/storage-backends.md:private-key:209
 Tests/AktarTests/SFTPBackendTests.swift:private-key:171
 rust/sftp-core/src/tests.rs:private-key:109
 rust/sftp-core/src/tests.rs:private-key:128
+docs/sync/vectors.json:generic-api-key:10
+docs/sync/vectors.json:generic-api-key:11
+docs/sync/vectors.json:generic-api-key:24

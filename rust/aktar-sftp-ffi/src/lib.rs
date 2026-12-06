@@ -1,8 +1,14 @@
-//! Swift's way into Aktar's SFTP core (`aktar_sftp_core`, an exact copy of
-//! getaktar/desktop's crates/sftp-core), through UniFFI: the client and
-//! its operations as async methods, the pure helpers (paths, keys, host
-//! keys) as functions, and the core's errors as `SftpError`, which the app
-//! words itself (Storage/SFTPBackend.swift).
+//! Swift's way into Aktar's Rust cores, through UniFFI: the SFTP and SCP
+//! core (`aktar_sftp_core`) and the FTP and FTPS core (`aktar_ftp_core`),
+//! exact copies of getaktar/desktop's crates/sftp-core and crates/ftp-core.
+//! Each client and its operations are async methods, the pure helpers
+//! (paths, keys, host keys) functions, and the cores' errors `SftpError`
+//! (SFTP and SCP) and `FtpError` (FTP and FTPS), which the app words itself
+//! (Storage/SFTPBackend.swift, FTPBackend.swift). Progress (`SftpProgress`)
+//! and cancelling (`SftpCancel`) are the same objects for every client.
+//!
+//! One library for both cores: two Rust static libraries would each carry
+//! a Tokio runtime and the Rust standard library, and clash on symbols.
 //!
 //! Every async call runs on this library's own Tokio runtime, so the
 //! connection pool, its idle timers and keepalives live there whatever
@@ -13,7 +19,9 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex};
 
+use aktar_ftp_core as ftp;
 use aktar_sftp_core as core;
+use aktar_sftp_core::scp;
 
 uniffi::setup_scaffolding!();
 
@@ -57,6 +65,14 @@ pub enum SftpError {
     HostNotFound { host: String },
     NoCommonAlgorithm { host: String, detail: String },
     NoSftp,
+    /// SCP: the server has no `scp`.
+    NoScp,
+    /// SCP: Test Connection's `scp -t` refused the folder (with its message).
+    ScpFolderRefused { message: String },
+    /// SCP: `scp` or a command answered with this error.
+    ScpAnswered { message: String },
+    /// SCP: the server doesn't run shell commands (delete, info, only-if-new).
+    NoCommands,
     NoServerKey,
     Dropped { message: String },
     ServerTimeout,
@@ -99,6 +115,10 @@ impl From<core::Error> for SftpError {
             E::HostNotFound { host } => Self::HostNotFound { host },
             E::NoCommonAlgorithm { host, detail } => Self::NoCommonAlgorithm { host, detail },
             E::NoSftp => Self::NoSftp,
+            E::NoScp => Self::NoScp,
+            E::ScpFolderRefused(message) => Self::ScpFolderRefused { message },
+            E::ScpAnswered(message) => Self::ScpAnswered { message },
+            E::NoCommands => Self::NoCommands,
             E::NoServerKey => Self::NoServerKey,
             E::Dropped(message) => Self::Dropped { message },
             E::ServerTimeout => Self::ServerTimeout,
@@ -188,10 +208,23 @@ impl core::Progress for ProgressBridge {
     }
 }
 
-/// Cancels an upload or download it was given (`Error::Cancelled`; an
-/// upload's part file is removed).
+impl ftp::Progress for ProgressBridge {
+    fn start(&self, total: u64) {
+        self.0.start(total);
+    }
+
+    fn advance(&self, bytes: u64) {
+        self.0.advance(bytes);
+    }
+}
+
+/// Cancels an upload or download it was given, on any client (SFTP, SCP,
+/// FTP): it ends with `Cancelled`, and an upload's part file is removed.
 #[derive(Debug, Default, uniffi::Object)]
-pub struct SftpCancel(Arc<core::CancelToken>);
+pub struct SftpCancel {
+    sftp: Arc<core::CancelToken>,
+    ftp: Arc<ftp::CancelToken>,
+}
 
 #[uniffi::export]
 impl SftpCancel {
@@ -201,7 +234,8 @@ impl SftpCancel {
     }
 
     pub fn cancel(&self) {
-        self.0.cancel();
+        self.sftp.cancel();
+        self.ftp.cancel();
     }
 }
 
@@ -318,7 +352,7 @@ impl SftpClient {
         let client = self.0.clone();
         on_runtime(async move {
             let progress = progress.map(|progress| Arc::new(ProgressBridge(progress)) as Arc<dyn core::Progress>);
-            let token = cancel.map(|cancel| cancel.0.clone());
+            let token = cancel.map(|cancel| cancel.sftp.clone());
             Ok(client.upload(&PathBuf::from(path), &key, progress, only_if_new, token.as_deref()).await?)
         })
         .await
@@ -343,7 +377,7 @@ impl SftpClient {
     pub async fn download(&self, key: String, path: String, max_bytes: u64, cancel: Option<Arc<SftpCancel>>) -> Result<bool, SftpError> {
         let client = self.0.clone();
         on_runtime(async move {
-            let token = cancel.map(|cancel| cancel.0.clone());
+            let token = cancel.map(|cancel| cancel.sftp.clone());
             Ok(client.download(&key, &PathBuf::from(path), max_bytes, token.as_deref()).await?)
         })
         .await
@@ -457,4 +491,602 @@ pub fn sftp_key_info(key: String) -> Result<SftpKeyInfo, SftpError> {
 pub fn sftp_check_private_key(key: String, passphrase: Option<String>) -> Result<String, SftpError> {
     let key = core::decode_private_key(&key, passphrase.as_deref())?;
     Ok(key.algorithm().as_str().to_string())
+}
+
+// MARK: - SCP
+
+/// Test Connection's own connection to an SCP destination, signed in,
+/// with `scp -t` run in the folder and the test file written in place
+/// (when `writable`). `finish` tries `rm` on it, which says whether the
+/// server runs commands (`scpCommands`), and closes.
+#[derive(uniffi::Object)]
+pub struct ScpTestSession {
+    session: Mutex<Option<scp::ScpTestSession>>,
+    host_key: String,
+    fingerprint: String,
+    sftp_offered: bool,
+    writable: bool,
+    write_error: Option<SftpError>,
+    test_key: String,
+    test_path: String,
+}
+
+#[uniffi::export]
+impl ScpTestSession {
+    pub fn host_key(&self) -> String {
+        self.host_key.clone()
+    }
+
+    pub fn fingerprint(&self) -> String {
+        self.fingerprint.clone()
+    }
+
+    /// The server offers SFTP too ("Use SFTP?").
+    pub fn sftp_offered(&self) -> bool {
+        self.sftp_offered
+    }
+
+    pub fn writable(&self) -> bool {
+        self.writable
+    }
+
+    /// Why the test file couldn't be written (`PermissionDenied` reads as
+    /// "can read but can't write").
+    pub fn write_error(&self) -> Option<SftpError> {
+        self.write_error.clone()
+    }
+
+    /// The test file's key under the folder, and its path on the server
+    /// (for "The test file stays at <path>").
+    pub fn test_key(&self) -> String {
+        self.test_key.clone()
+    }
+
+    pub fn test_path(&self) -> String {
+        self.test_path.clone()
+    }
+
+    /// `rm -f -- '<test file>'`: true when the server runs commands (the
+    /// test file is gone), false when it doesn't (the file stays). Closes.
+    pub async fn finish(&self) -> bool {
+        let Some(session) = self.session.lock().unwrap().take() else { return false };
+        on_runtime(async move { Ok(session.finish().await) }).await.unwrap_or(false)
+    }
+}
+
+/// One SCP destination: the SFTP core's connection, host key trust and
+/// pool (an SFTP destination on the same server and account shares the
+/// connection), with SCP for files and, where `commands`, `mv`, `rm`,
+/// `stat` and `mkdir -p`.
+#[derive(uniffi::Object)]
+pub struct ScpClient(Arc<scp::ScpClient>);
+
+#[uniffi::export]
+impl ScpClient {
+    /// `commands`: the destination's `scpCommands` (false when missing).
+    #[uniffi::constructor]
+    pub fn new(config: SftpConfig, commands: bool, listener: Option<Arc<dyn SftpHostKeyListener>>) -> Result<Self, SftpError> {
+        let mut client = scp::ScpClient::new(
+            core::ClientConfig {
+                endpoint: config.endpoint,
+                folder: config.folder,
+                user: config.user,
+                secret: config.secret,
+                key_passphrase: config.key_passphrase,
+                host_key: config.host_key,
+                trust_id: config.trust_id,
+            },
+            commands,
+        )?;
+        if let Some(listener) = listener {
+            client = client.with_host_key_listener(move |key| listener.learned(key.to_string()));
+        }
+        Ok(Self(Arc::new(client)))
+    }
+
+    pub fn host(&self) -> String {
+        self.0.client().host().to_string()
+    }
+
+    pub fn port(&self) -> u16 {
+        self.0.client().port()
+    }
+
+    pub fn display_host(&self) -> String {
+        self.0.client().display_host()
+    }
+
+    pub fn base(&self) -> String {
+        self.0.client().base().to_string()
+    }
+
+    pub fn commands(&self) -> bool {
+        self.0.commands()
+    }
+
+    /// A fresh connection, signed in, with SFTP looked for, `scp -t` run
+    /// in the folder and a test file written. A server with another key
+    /// than the stored one is `SftpError::HostKeyChanged` and isn't signed
+    /// in to; a folder `scp` refuses is `ScpFolderRefused` (or
+    /// `FolderNotFound`); no `scp` is `NoScp`.
+    pub async fn test_connection(&self) -> Result<Arc<ScpTestSession>, SftpError> {
+        let client = self.0.clone();
+        let outcome = on_runtime(async move { Ok(client.test_connection().await?) }).await?;
+        match outcome {
+            scp::ScpTestOutcome::HostKeyChanged { stored, seen } => Err(SftpError::HostKeyChanged { stored, seen }),
+            scp::ScpTestOutcome::Connected(session) => Ok(Arc::new(ScpTestSession {
+                host_key: session.host_key.clone(),
+                fingerprint: session.fingerprint.clone(),
+                sftp_offered: session.sftp_offered,
+                writable: session.writable,
+                write_error: session.write_error.clone().map(SftpError::from),
+                test_key: session.test_key.clone(),
+                test_path: session.test_path.clone(),
+                session: Mutex::new(Some(*session)),
+            })),
+        }
+    }
+
+    /// Uploads the local file at `path` to `key`; returns its size. Without
+    /// commands it's written in place, and `only_if_new` is `NoCommands`.
+    pub async fn upload(&self, path: String, key: String, only_if_new: bool, progress: Option<Arc<dyn SftpProgress>>, cancel: Option<Arc<SftpCancel>>) -> Result<u64, SftpError> {
+        let client = self.0.clone();
+        on_runtime(async move {
+            let progress = progress.map(|progress| Arc::new(ProgressBridge(progress)) as Arc<dyn core::Progress>);
+            let token = cancel.map(|cancel| cancel.sftp.clone());
+            Ok(client.upload(&PathBuf::from(path), &key, progress, only_if_new, token.as_deref()).await?)
+        })
+        .await
+    }
+
+    pub async fn put_bytes(&self, key: String, data: Vec<u8>) -> Result<(), SftpError> {
+        let client = self.0.clone();
+        on_runtime(async move { Ok(client.put_bytes(&key, &data).await?) }).await
+    }
+
+    /// None when there's no such file; over `max_bytes` is `TooLarge`.
+    /// `last_modified_ms` is always None (SCP doesn't send it).
+    pub async fn get_small(&self, key: String, max_bytes: u64) -> Result<Option<SftpSmallFile>, SftpError> {
+        let client = self.0.clone();
+        on_runtime(async move {
+            let data = client.get_small(&key, max_bytes).await?;
+            Ok(data.map(|data| SftpSmallFile { data, last_modified_ms: None }))
+        })
+        .await
+    }
+
+    /// Downloads to the local `path`; false when there's no such file.
+    pub async fn download(&self, key: String, path: String, max_bytes: u64, cancel: Option<Arc<SftpCancel>>) -> Result<bool, SftpError> {
+        let client = self.0.clone();
+        on_runtime(async move {
+            let token = cancel.map(|cancel| cancel.sftp.clone());
+            Ok(client.download(&key, &PathBuf::from(path), max_bytes, token.as_deref()).await?)
+        })
+        .await
+    }
+
+    /// `rm -f` (a folder key: `rmdir` when empty). `NoCommands` without
+    /// commands.
+    pub async fn delete(&self, key: String) -> Result<(), SftpError> {
+        let client = self.0.clone();
+        on_runtime(async move { Ok(client.delete(&key).await?) }).await
+    }
+
+    /// `stat`. `NoCommands` without commands.
+    pub async fn info(&self, key: String) -> Result<Option<SftpFileInfo>, SftpError> {
+        let client = self.0.clone();
+        on_runtime(async move {
+            let info = client.info(&key).await?;
+            Ok(info.map(|info| SftpFileInfo { size: info.size, last_modified_ms: info.last_modified }))
+        })
+        .await
+    }
+
+    /// `mkdir -p`. `NoCommands` without commands.
+    pub async fn create_folder(&self, prefix: String) -> Result<(), SftpError> {
+        let client = self.0.clone();
+        on_runtime(async move { Ok(client.create_folder(&prefix).await?) }).await
+    }
+}
+
+/// `'...'` for a POSIX shell, as SCP's commands quote paths.
+#[uniffi::export]
+pub fn scp_shell_quote(text: String) -> String {
+    scp::shell_quote(&text)
+}
+
+// MARK: - FTP and FTPS
+
+/// Runs `future` on the runtime and waits for it from any executor.
+async fn on_ftp_runtime<T: Send + 'static>(future: impl Future<Output = Result<T, FtpError>> + Send + 'static) -> Result<T, FtpError> {
+    match RUNTIME.spawn(future).await {
+        Ok(result) => result,
+        Err(error) => Err(FtpError::Other { message: format!("The FTP task failed: {error}") }),
+    }
+}
+
+/// Plain FTP, explicit FTPS (`AUTH TLS` on the normal port) or implicit
+/// FTPS (TLS from the first byte, port 990).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FtpTlsMode {
+    None,
+    Explicit,
+    Implicit,
+}
+
+impl From<FtpTlsMode> for ftp::TlsMode {
+    fn from(mode: FtpTlsMode) -> Self {
+        match mode {
+            FtpTlsMode::None => ftp::TlsMode::None,
+            FtpTlsMode::Explicit => ftp::TlsMode::Explicit,
+            FtpTlsMode::Implicit => ftp::TlsMode::Implicit,
+        }
+    }
+}
+
+/// Why the system didn't accept a server certificate.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FtpCertificateIssue {
+    /// Self-signed, or its issuer isn't trusted.
+    UnknownIssuer,
+    /// Made for another server name.
+    WrongName,
+    Expired,
+    NotYetValid,
+    Revoked,
+    Other { message: String },
+}
+
+impl From<ftp::CertificateIssue> for FtpCertificateIssue {
+    fn from(issue: ftp::CertificateIssue) -> Self {
+        use ftp::CertificateIssue as I;
+        match issue {
+            I::UnknownIssuer => Self::UnknownIssuer,
+            I::WrongName => Self::WrongName,
+            I::Expired => Self::Expired,
+            I::NotYetValid => Self::NotYetValid,
+            I::Revoked => Self::Revoked,
+            I::Other(message) => Self::Other { message },
+        }
+    }
+}
+
+/// The FTP core's `Error`, field for field (see its documentation).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+pub enum FtpError {
+    InvalidEndpoint,
+    FolderHasParent,
+    InvalidName { name: String },
+    /// 530: wrong user name or password.
+    AuthFailed,
+    /// 421 at sign-in.
+    TooManyConnections,
+    /// An FTPS destination's server refused `AUTH TLS` or `PROT P`.
+    NoTls,
+    /// The certificate fails the system's check and none is stored: Test
+    /// Connection asks to trust `seen` (`SHA256:...`); uploads say "Run
+    /// Test Connection to review it."
+    CertificateUntrusted { seen: String, issue: FtpCertificateIssue },
+    /// Another certificate than the stored one, which fails the check:
+    /// refused before `USER`. Test Connection shows both.
+    CertificateChanged { stored: String, seen: String, issue: FtpCertificateIssue },
+    Tls { message: String },
+    PermissionDenied,
+    FolderNotFound { path: String },
+    FileNotFound,
+    Refused { host: String },
+    Timeout { host: String },
+    HostNotFound { host: String },
+    /// 425 or a data connection that couldn't be opened: the address the
+    /// server announced and the one used.
+    DataConnection { announced: Option<String>, used: Option<String> },
+    Dropped { message: String },
+    ServerTimeout,
+    OutOfSpace,
+    ServerAnswered { code: u32, message: String },
+    TooLarge,
+    AlreadyExists,
+    Cancelled,
+    Local { message: String },
+    Other { message: String },
+}
+
+impl std::fmt::Display for FtpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for FtpError {}
+
+impl From<ftp::Error> for FtpError {
+    fn from(error: ftp::Error) -> Self {
+        use ftp::Error as E;
+        match error {
+            E::InvalidEndpoint => Self::InvalidEndpoint,
+            E::FolderHasParent => Self::FolderHasParent,
+            E::InvalidName(name) => Self::InvalidName { name },
+            E::AuthFailed => Self::AuthFailed,
+            E::TooManyConnections => Self::TooManyConnections,
+            E::NoTls => Self::NoTls,
+            E::CertificateUntrusted { seen, issue } => Self::CertificateUntrusted { seen, issue: issue.into() },
+            E::CertificateChanged { stored, seen, issue } => Self::CertificateChanged { stored, seen, issue: issue.into() },
+            E::Tls(message) => Self::Tls { message },
+            E::PermissionDenied => Self::PermissionDenied,
+            E::FolderNotFound(path) => Self::FolderNotFound { path },
+            E::FileNotFound => Self::FileNotFound,
+            E::Refused { host } => Self::Refused { host },
+            E::Timeout { host } => Self::Timeout { host },
+            E::HostNotFound { host } => Self::HostNotFound { host },
+            E::DataConnection { announced, used } => Self::DataConnection { announced, used },
+            E::Dropped(message) => Self::Dropped { message },
+            E::ServerTimeout => Self::ServerTimeout,
+            E::OutOfSpace => Self::OutOfSpace,
+            E::ServerAnswered { code, message } => Self::ServerAnswered { code, message },
+            E::TooLarge => Self::TooLarge,
+            E::AlreadyExists => Self::AlreadyExists,
+            E::Cancelled => Self::Cancelled,
+            E::Local(message) => Self::Local { message },
+            E::Other(message) => Self::Other { message },
+        }
+    }
+}
+
+/// Where and how to connect; see the FTP core's `ClientConfig`. `user`
+/// empty is `anonymous`; `cert_fingerprint` is the destination's
+/// `tlsCertFingerprint` (FTPS only).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FtpConfig {
+    pub endpoint: String,
+    pub folder: String,
+    pub user: String,
+    pub secret: String,
+    pub tls: FtpTlsMode,
+    pub cert_fingerprint: Option<String>,
+}
+
+/// The addresses of a passive data connection: what the server announced
+/// and what was connected to (the control connection's peer).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FtpPassiveAddress {
+    pub announced: Option<String>,
+    pub used: Option<String>,
+    pub failed: bool,
+}
+
+/// Test Connection's own connection, signed in, with the folder looked at
+/// and the test file written (when `writable`); `finish` deletes it and
+/// closes.
+#[derive(uniffi::Object)]
+pub struct FtpTestSession {
+    session: Mutex<Option<ftp::TestSession>>,
+    encryption: Option<String>,
+    certificate_fingerprint: Option<String>,
+    certificate_pinned: bool,
+    writable: bool,
+    write_error: Option<FtpError>,
+    test_key: String,
+    passive: Option<FtpPassiveAddress>,
+}
+
+#[uniffi::export]
+impl FtpTestSession {
+    /// "TLS 1.3" / "TLS 1.2", None for plain FTP ("Not encrypted").
+    pub fn encryption(&self) -> Option<String> {
+        self.encryption.clone()
+    }
+
+    /// The server certificate's fingerprint (FTPS).
+    pub fn certificate_fingerprint(&self) -> Option<String> {
+        self.certificate_fingerprint.clone()
+    }
+
+    /// The certificate was taken as the stored one, not by the system.
+    pub fn certificate_pinned(&self) -> bool {
+        self.certificate_pinned
+    }
+
+    pub fn writable(&self) -> bool {
+        self.writable
+    }
+
+    /// Why the test file couldn't be written (`PermissionDenied` reads as
+    /// "can read but can't write"; `DataConnection` gets the passive line).
+    pub fn write_error(&self) -> Option<FtpError> {
+        self.write_error.clone()
+    }
+
+    pub fn test_key(&self) -> String {
+        self.test_key.clone()
+    }
+
+    /// The test upload's data connection.
+    pub fn passive(&self) -> Option<FtpPassiveAddress> {
+        self.passive.clone()
+    }
+
+    pub async fn finish(&self) {
+        let Some(session) = self.session.lock().unwrap().take() else { return };
+        let _ = on_ftp_runtime(async move {
+            session.finish().await;
+            Ok(())
+        })
+        .await;
+    }
+}
+
+/// One FTP or FTPS destination; cheap to make, connections come from the
+/// core's shared pool (two per server, port, account and TLS mode).
+#[derive(uniffi::Object)]
+pub struct FtpClient(Arc<ftp::Client>);
+
+#[uniffi::export]
+impl FtpClient {
+    /// Refuses a server or folder that can't be right before anything is
+    /// sent.
+    #[uniffi::constructor]
+    pub fn new(config: FtpConfig) -> Result<Self, FtpError> {
+        let client = ftp::Client::new(ftp::ClientConfig {
+            endpoint: config.endpoint,
+            folder: config.folder,
+            user: config.user,
+            secret: config.secret,
+            tls: config.tls.into(),
+            cert_fingerprint: config.cert_fingerprint,
+        })?;
+        Ok(Self(Arc::new(client)))
+    }
+
+    pub fn host(&self) -> String {
+        self.0.host().to_string()
+    }
+
+    pub fn port(&self) -> u16 {
+        self.0.port()
+    }
+
+    /// `host`, or `host:port` when the port isn't the mode's usual one.
+    pub fn display_host(&self) -> String {
+        self.0.display_host()
+    }
+
+    pub fn base(&self) -> String {
+        self.0.base().to_string()
+    }
+
+    /// A fresh connection, signed in, with the folder looked at and a test
+    /// file written. A certificate that fails the check and isn't the
+    /// stored one is `CertificateUntrusted` (none stored) or
+    /// `CertificateChanged`, before anything is sent: with its fingerprint
+    /// saved in the config, Test Connection again signs in.
+    pub async fn test_connection(&self) -> Result<Arc<FtpTestSession>, FtpError> {
+        let client = self.0.clone();
+        let outcome = on_ftp_runtime(async move { Ok(client.test_connection().await?) }).await?;
+        match outcome {
+            ftp::TestOutcome::CertificateUntrusted { stored: None, seen, issue } => Err(FtpError::CertificateUntrusted { seen, issue: issue.into() }),
+            ftp::TestOutcome::CertificateUntrusted { stored: Some(stored), seen, issue } => {
+                Err(FtpError::CertificateChanged { stored, seen, issue: issue.into() })
+            }
+            ftp::TestOutcome::Connected(session) => Ok(Arc::new(FtpTestSession {
+                encryption: session.encryption.clone(),
+                certificate_fingerprint: session.certificate_fingerprint.clone(),
+                certificate_pinned: session.certificate_pinned,
+                writable: session.writable,
+                write_error: session.write_error.clone().map(FtpError::from),
+                test_key: session.test_key.clone(),
+                passive: session.passive.clone().map(|passive| FtpPassiveAddress { announced: passive.announced, used: passive.used, failed: passive.failed }),
+                session: Mutex::new(Some(*session)),
+            })),
+        }
+    }
+
+    /// Uploads the local file at `path` to `key` through a part file;
+    /// returns its size.
+    pub async fn upload(&self, path: String, key: String, only_if_new: bool, progress: Option<Arc<dyn SftpProgress>>, cancel: Option<Arc<SftpCancel>>) -> Result<u64, FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move {
+            let progress = progress.map(|progress| Arc::new(ProgressBridge(progress)) as Arc<dyn ftp::Progress>);
+            let token = cancel.map(|cancel| cancel.ftp.clone());
+            Ok(client.upload(&PathBuf::from(path), &key, progress, only_if_new, token.as_deref()).await?)
+        })
+        .await
+    }
+
+    pub async fn put_bytes(&self, key: String, data: Vec<u8>) -> Result<(), FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move { Ok(client.put_bytes(&key, &data).await?) }).await
+    }
+
+    /// None when there's no such file; over `max_bytes` is `TooLarge`.
+    pub async fn get_small(&self, key: String, max_bytes: u64) -> Result<Option<SftpSmallFile>, FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move {
+            let file = client.get_small(&key, max_bytes).await?;
+            Ok(file.map(|(data, last_modified_ms)| SftpSmallFile { data, last_modified_ms }))
+        })
+        .await
+    }
+
+    /// Downloads to the local `path`; false when there's no such file.
+    pub async fn download(&self, key: String, path: String, max_bytes: u64, cancel: Option<Arc<SftpCancel>>) -> Result<bool, FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move {
+            let token = cancel.map(|cancel| cancel.ftp.clone());
+            Ok(client.download(&key, &PathBuf::from(path), max_bytes, token.as_deref()).await?)
+        })
+        .await
+    }
+
+    pub async fn delete(&self, key: String) -> Result<(), FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move { Ok(client.delete(&key).await?) }).await
+    }
+
+    pub async fn info(&self, key: String) -> Result<Option<SftpFileInfo>, FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move {
+            let info = client.info(&key).await?;
+            Ok(info.map(|info| SftpFileInfo { size: info.size, last_modified_ms: info.last_modified }))
+        })
+        .await
+    }
+
+    /// The folder `prefix`'s entries; a missing folder is `FolderNotFound`.
+    pub async fn list(&self, prefix: String) -> Result<Vec<SftpEntry>, FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move {
+            let entries = client.list(&prefix).await?;
+            Ok(entries
+                .into_iter()
+                .map(|entry| SftpEntry { name: entry.name, is_folder: entry.is_folder, size: entry.size, last_modified_ms: entry.last_modified })
+                .collect())
+        })
+        .await
+    }
+
+    /// Through the app (FTP has no server-side copy).
+    pub async fn copy(&self, source: String, destination: String) -> Result<(), FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move { Ok(client.copy(&source, &destination).await?) }).await
+    }
+
+    pub async fn rename(&self, source: String, destination: String) -> Result<(), FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move { Ok(client.rename(&source, &destination).await?) }).await
+    }
+
+    pub async fn create_folder(&self, prefix: String) -> Result<(), FtpError> {
+        let client = self.0.clone();
+        on_ftp_runtime(async move { Ok(client.create_folder(&prefix).await?) }).await
+    }
+}
+
+/// The server and its port (21, or 990 for implicit FTPS, when left out).
+#[uniffi::export]
+pub fn ftp_parse_endpoint(endpoint: String, tls: FtpTlsMode) -> Result<SftpEndpoint, FtpError> {
+    let (host, port) = ftp::parse_endpoint(&endpoint)?;
+    Ok(SftpEndpoint { host, port: port.unwrap_or(ftp::TlsMode::from(tls).default_port()) })
+}
+
+#[uniffi::export]
+pub fn ftp_normalize_folder(folder: String) -> Result<String, FtpError> {
+    Ok(ftp::normalize_folder(&folder)?)
+}
+
+/// A stored `tlsCertFingerprint` as it's compared (`SHA256:...`), or None
+/// when empty.
+#[uniffi::export]
+pub fn ftp_normalize_fingerprint(fingerprint: String) -> Option<String> {
+    ftp::normalize_fingerprint(&fingerprint)
+}
+
+/// Closes the idle pooled FTP connections (`QUIT`), for when the app goes
+/// to sleep or quits.
+#[uniffi::export]
+pub async fn ftp_close_idle_connections() {
+    let _ = on_ftp_runtime(async move {
+        ftp::close_pooled_connections().await;
+        Ok(())
+    })
+    .await;
 }

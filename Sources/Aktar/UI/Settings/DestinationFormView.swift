@@ -117,6 +117,10 @@ struct DestinationFormView: View {
     @State private var testedHostKey: String?
     /// SFTP: Test Connection found another key than the stored one.
     @State private var hostKeyChange: SFTPHostKeyChanged?
+    /// The settings of docs/more-destinations.md's presets.
+    @State private var more: MoreDestinationsFormState
+    /// FTPS: Test Connection met a certificate to trust (or a changed one).
+    @State private var certificateQuestion: FTPCertificateQuestion?
 
     enum SFTPSignIn: Hashable {
         case password
@@ -178,9 +182,10 @@ struct DestinationFormView: View {
         _destinationID = State(initialValue: id)
         if existing == nil, !prefillToken.isEmpty { _secretAccessKey = State(initialValue: prefillToken) }
         _cleanURLSuggestionDismissed = State(initialValue: UserDefaults.standard.bool(forKey: Self.cleanURLSuggestionKey(id)))
+        _more = State(initialValue: MoreDestinationsFormState(seed))
         initialExpiryDurations = existing.map { ExpiryRuleStore.shared.durations($0.id) } ?? []
         _expiryDurations = State(initialValue: initialExpiryDurations)
-        let savedSecret = existing?.kind == .sftp ? existing.flatMap { try? KeychainService.load(for: $0.id).secretAccessKey } : nil
+        let savedSecret = existing.map { $0.kind == .sftp || $0.kind == .scp } == true ? existing.flatMap { try? KeychainService.load(for: $0.id).secretAccessKey } : nil
         let savedKey = savedSecret.map(SSHPrivateKey.looksLikeKey) ?? false
         _sftpSignIn = State(initialValue: savedKey ? .privateKey : .password)
         _keyStatus = State(initialValue: savedKey ? String(localized: "Saved key (unchanged)") : nil)
@@ -198,7 +203,7 @@ struct DestinationFormView: View {
             Form {
                 Section {
                     Picker("Provider", selection: $preset) {
-                        ForEach(ProviderPreset.allCases) { preset in
+                        ForEach(pickablePresets) { preset in
                             Text(preset.displayName).tag(preset)
                         }
                     }
@@ -211,20 +216,41 @@ struct DestinationFormView: View {
                 }
 
                 switch preset.kind {
+                case .webdav where preset == .nextcloud:
+                    moreConnectionSection
                 case .webdav: webdavConnectionSection
-                case .sftp: sftpConnectionSection
+                case .sftp, .scp: sftpConnectionSection
                 case .s3: s3ConnectionSections
+                case .ftp, .github, .immich, .pcloud, .local:
+                    moreConnectionSection
                 case .http:
-                    CustomUploaderFormSection(
-                        uploader: $httpUploader,
-                        endpoint: $endpoint,
-                        token: $secretAccessKey,
-                        hasSavedToken: existing?.kind == .http
-                    )
+                    if let provider = UploadProviders.find(more.uploadProvider) {
+                        UploadProviderSection(provider: provider, token: $secretAccessKey, hasSavedToken: existing?.kind == .http) {
+                            more.uploadProvider = nil
+                        }
+                    } else {
+                        if existing == nil, !UploadProviders.all.isEmpty {
+                            Section {
+                                Picker("From a service", selection: Binding(get: { more.uploadProvider }, set: pickUploadProvider)) {
+                                    Text("None").tag(String?.none)
+                                    ForEach(UploadProviders.all) { provider in
+                                        Text(verbatim: provider.name).tag(String?.some(provider.id))
+                                    }
+                                }
+                            }
+                        }
+                        CustomUploaderFormSection(
+                            uploader: $httpUploader,
+                            endpoint: $endpoint,
+                            token: $secretAccessKey,
+                            hasSavedToken: existing?.kind == .http
+                        )
+                    }
                 }
 
-                // A custom uploader's links come from the server's answer.
-                if preset.kind != .http {
+                // A custom uploader's links come from the server's answer,
+                // pCloud's from pCloud, Nextcloud's from its shares.
+                if more.showsPublicBaseURL(preset: preset) {
                 Section {
                     if preset.kind == .s3 {
                         TextField("Bucket", text: $bucket, prompt: Text("screenshots"))
@@ -242,6 +268,12 @@ struct DestinationFormView: View {
                         }
                         Text(preset.kind == .s3
                             ? String(localized: "The domain files are served from, for example a custom domain or CDN in front of the bucket.")
+                            : preset == .immich
+                            ? String(localized: "The address shared links use, if it isn\u{2019}t the server\u{2019}s (Immich\u{2019}s External Domain). Empty uses the server.")
+                            : preset == .localFolder
+                            ? String(localized: "Optional: the web address this folder is served from. Without one, links point to the file on this Mac.")
+                            : preset == .github
+                            ? String(localized: "The address in front of the repository, such as GitHub Pages. A file\u{2019}s path in the repository is added to it.")
                             : preset.kind == .sftp
                             ? String(localized: "The web address a web server serves this folder from: SFTP itself has no links. A file\u{2019}s path in the folder is added to it for its link.")
                             : String(localized: "The web address this folder is served from. A file\u{2019}s path in the folder is added to it for its link."))
@@ -295,7 +327,7 @@ struct DestinationFormView: View {
                     sharingSection
                 }
 
-                if capabilities.keys {
+                if capabilities.keys, capabilities.list, capabilities.keyLinks, capabilities.copy || capabilities.rename {
                     trashSection
                 }
 
@@ -321,6 +353,9 @@ struct DestinationFormView: View {
 
                 if let hostKeyChange {
                     hostKeyChangeSection(hostKeyChange)
+                }
+                if let certificateQuestion {
+                    certificateSection(certificateQuestion)
                 }
                 ConnectionTestSection(result: testResult, error: testError, kind: preset.kind)
             }
@@ -454,10 +489,18 @@ struct DestinationFormView: View {
     private var serverURLProblem: String? {
         guard !endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         switch preset.kind {
+        case .webdav where preset == .nextcloud: return nil
         case .webdav: return WebDAVBackend.problem(withServerURL: endpoint)
-        case .sftp: return SFTPAddress.problem(with: endpoint)
+        case .sftp, .scp: return SFTPAddress.problem(with: endpoint)
+        case .ftp: return FTPBackend.problem(withEndpoint: endpoint, tls: preset == .ftps ? ((more.ftpsMode == .implicit) ? .implicit : .explicit) : .none)
         case .http: return httpUploader.endpointProblem(endpoint) ?? httpUploader.problem()?.localizedDescription
-        case .s3: return nil
+        case .immich:
+            guard let url = URL(string: endpoint.contains("://") ? endpoint : "https://" + endpoint), url.host() != nil,
+                  url.scheme?.lowercased() == "https" || ImmichBackend.isPrivateHost(url) else {
+                return String(localized: "Enter your Immich server\u{2019}s address, starting with https://.")
+            }
+            return nil
+        case .s3, .github, .pcloud, .local: return nil
         }
     }
 
@@ -515,6 +558,36 @@ struct DestinationFormView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+
+    /// FTPS: a certificate this Mac doesn't trust, or another than the
+    /// trusted one. Trusting it tests again with its fingerprint; saving
+    /// keeps it (docs/more-destinations.md, "Certificates").
+    private func certificateSection(_ question: FTPCertificateQuestion) -> some View {
+        Section {
+            Label(question.localizedDescription, systemImage: "exclamationmark.shield.fill")
+                .foregroundStyle(.orange)
+            Text(question.reason)
+                .font(.caption)
+            if let stored = question.stored {
+                Text("Trusted certificate: \(stored)")
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+            }
+            Text(verbatim: question.seen)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+            Button("Trust This Certificate") {
+                more.tlsCertFingerprint = question.seen
+                certificateQuestion = nil
+                Task { await testConnection() }
+            }
+        } footer: {
+            Text("Nothing was sent to the server. Trust the certificate only if it\u{2019}s your server\u{2019}s own, such as one it made for itself.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -581,7 +654,7 @@ struct DestinationFormView: View {
     /// The SFTP sign-in: what's typed, else the saved one, with the typed
     /// passphrase (or the saved one).
     private func sftpCredentials() throws -> StorageCredentials {
-        let saved = existing?.kind == .sftp ? existing.flatMap { try? KeychainService.load(for: $0.id) } : nil
+        let saved = existing.map { $0.kind == .sftp || $0.kind == .scp } == true ? existing.flatMap { try? KeychainService.load(for: $0.id) } : nil
         let user = accessKeyId.isEmpty ? saved?.accessKeyId ?? "" : accessKeyId
         let secret = secretAccessKey.isEmpty ? saved?.secretAccessKey ?? "" : secretAccessKey
         var credentials = StorageCredentials(accessKeyId: user, secretAccessKey: secret, sessionToken: nil)
@@ -599,7 +672,7 @@ struct DestinationFormView: View {
     /// saved one while the server stays the same.
     private var currentHostKey: String? {
         if let testedHostKey { return testedHostKey }
-        guard let existing, existing.kind == .sftp,
+        guard let existing, existing.kind == .sftp || existing.kind == .scp,
               existing.endpoint.trimmingCharacters(in: .whitespacesAndNewlines) == endpoint.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
         // One that can't be read isn't kept: Test Connection trusts the
         // key it sees instead.
@@ -649,7 +722,61 @@ struct DestinationFormView: View {
     /// What the picked provider's kind of storage can do; controls for
     /// what it can't are left out.
     private var capabilities: StorageCapabilities {
-        StorageCapabilities(preset: preset)
+        StorageCapabilities(config: currentConfig())
+    }
+
+    /// The presets the picker offers: the addable ones, and a saved
+    /// destination's own.
+    private var pickablePresets: [ProviderPreset] {
+        var presets = ProviderPreset.addable
+        if !presets.contains(preset) { presets.append(preset) }
+        return presets
+    }
+
+    /// FTP, FTPS, Nextcloud, GitHub, Immich, pCloud and a folder on this Mac.
+    private var moreConnectionSection: some View {
+        MoreDestinationsConnectionSection(
+            preset: preset,
+            state: $more,
+            endpoint: $endpoint,
+            bucket: $bucket,
+            accessKeyId: $accessKeyId,
+            secretAccessKey: $secretAccessKey,
+            isEditing: existing != nil,
+            watchedFolders: appState.watchService.folders.map(\.path),
+            onEdited: connectionEdited
+        )
+    }
+
+    /// Picking a service from the provider list fills in its request.
+    private func pickUploadProvider(_ id: String?) {
+        more.uploadProvider = id
+        guard let provider = UploadProviders.find(id) else { return }
+        httpUploader = provider.httpUploader
+        endpoint = provider.endpoint
+        if name.isEmpty { name = provider.name }
+    }
+
+    /// Kinds whose credential is a token alone.
+    private var usesTokenOnly: Bool {
+        [.github, .immich, .pcloud].contains(preset.kind)
+    }
+
+    /// The SSH kinds, which share the SFTP form.
+    private var isSSH: Bool { preset.kind == .sftp || preset.kind == .scp }
+
+    /// Whether the form has what the kind connects to: Nextcloud's server,
+    /// GitHub's repository, pCloud's sign-in, the chosen folder.
+    private var hasEndpoint: Bool {
+        switch preset {
+        case .nextcloud:
+            return !more.nextcloudServer.trimmingCharacters(in: .whitespaces).isEmpty
+                && WebDAVBackend.problem(withServerURL: more.nextcloudServer) == nil
+        case .github: return GitHubLinks.normalizedRepository(bucket) != nil
+        case .pcloud: return !endpoint.isEmpty || existing != nil
+        case .localFolder: return !endpoint.isEmpty && more.folderBookmark != nil
+        default: return !endpoint.isEmpty
+        }
     }
 
     private var uploadDefaultsSection: some View {
@@ -1099,6 +1226,7 @@ struct DestinationFormView: View {
         testError = nil
         testedHostKey = nil
         hostKeyChange = nil
+        certificateQuestion = nil
         guard checkedExpiryRules || expiryRulesActive || expiryRulesError != nil else { return }
         checkedExpiryRules = false
         checkedConnection = nil
@@ -1202,10 +1330,18 @@ struct DestinationFormView: View {
         if preset.kind == .http {
             return !endpoint.isEmpty && serverURLProblem == nil
         }
-        if preset.kind == .sftp {
+        if preset.kind == .local {
+            return hasEndpoint
+        }
+        if usesTokenOnly || preset.kind == .ftp || preset == .nextcloud {
+            let saved = existing?.preset == preset
+            return hasEndpoint && serverURLProblem == nil
+                && (usesTokenOnly || !accessKeyId.isEmpty || saved) && (!secretAccessKey.isEmpty || saved)
+        }
+        if isSSH {
             // Saved sign-ins can be tested without typing them again: an
             // empty user name or password (or key) keeps the saved one.
-            let saved = existing?.kind == .sftp
+            let saved = existing?.kind == preset.kind
             return !endpoint.isEmpty && serverURLProblem == nil
                 && (!accessKeyId.isEmpty || saved) && (!secretAccessKey.isEmpty || saved)
         }
@@ -1219,18 +1355,32 @@ struct DestinationFormView: View {
     }
 
     private var canSave: Bool {
-        !name.isEmpty && (preset.kind != .s3 || !bucket.isEmpty) && !endpoint.isEmpty && serverURLProblem == nil
-            && (preset.kind == .http || (!publicBaseURL.isEmpty && !isPublicBaseURLInvalid))
+        let base = effectivePublicBaseURL
+        let needsBase = more.requiresPublicBaseURL(preset: preset)
+        let credentialsOK = existing != nil || preset.kind == .http || preset.kind == .local
+            || (usesTokenOnly ? !secretAccessKey.isEmpty : (!accessKeyId.isEmpty && !secretAccessKey.isEmpty))
+        return !name.isEmpty && (preset.kind != .s3 || !bucket.isEmpty) && hasEndpoint && serverURLProblem == nil
+            && (!needsBase || !base.isEmpty) && (base.isEmpty || PublicURLResolver.isValidBaseURL(base))
             && thumbnailPrefixProblem == nil && useForProblem == nil && !HookListEditor.hasUnusableWebhook(hooks)
             && shortLinks.problem(hasSavedToken: savedShortLinkProvider != nil && savedShortLinkProvider == shortLinks.providerId) == nil
-            && (existing != nil || preset.kind == .http || (!accessKeyId.isEmpty && !secretAccessKey.isEmpty))
+            && credentialsOK
+    }
+
+    /// The Public Base URL the destination gets (GitHub's jsDelivr and
+    /// raw ones are made from the repository), empty where links come
+    /// from the service.
+    private var effectivePublicBaseURL: String {
+        guard more.showsPublicBaseURL(preset: preset) || preset == .github else { return "" }
+        return more.publicBaseURL(preset: preset, typed: publicBaseURL, repository: bucket)
     }
 
     private func currentConfig() -> DestinationConfig {
         // Another kind than S3 keeps the S3 fields, empty (docs/storage-backends.md).
         let isS3 = preset.kind == .s3
-        let isSFTP = preset.kind == .sftp
-        return DestinationConfig(
+        // SFTP, FTP, SCP and pCloud keep their folder in `bucket`, GitHub
+        // its repository.
+        let isSFTP = [.sftp, .ftp, .scp, .github, .pcloud].contains(preset.kind)
+        var config = DestinationConfig(
             id: destinationID,
             name: name,
             preset: preset,
@@ -1239,7 +1389,7 @@ struct DestinationFormView: View {
             region: isS3 ? region : "",
             // SFTP keeps its folder in `bucket`.
             bucket: isS3 ? bucket : isSFTP ? bucket.trimmingCharacters(in: .whitespacesAndNewlines) : "",
-            publicBaseURL: preset.kind == .http ? "" : publicBaseURL,
+            publicBaseURL: preset.kind == .http ? "" : effectivePublicBaseURL,
             objectPathTemplate: objectPathTemplate,
             forcePathStyle: isS3 ? forcePathStyle : false,
             isDefault: existing?.isDefault ?? false,
@@ -1267,10 +1417,16 @@ struct DestinationFormView: View {
                 isS3 && Connection(old) == Connection(endpoint: endpoint, bucket: bucket, region: region)
                     && old.publicBaseURL == publicBaseURL && old.temporaryLink == temporaryLink ? old.requestCorsOrigin : nil
             },
-            sshHostKey: isSFTP ? currentHostKey : nil,
+            sshHostKey: isSSH ? currentHostKey : nil,
             trash: trash ? nil : false,
             httpUploader: preset.kind == .http ? httpUploader : nil
         )
+        // Nextcloud's user id falls back to the login until a test finds it.
+        let login = preset == .nextcloud && accessKeyId.isEmpty
+            ? existing.flatMap { try? KeychainService.load(for: $0.id).accessKeyId } ?? ""
+            : accessKeyId
+        more.apply(to: &config, login: login)
+        return config
     }
 
     /// Trash (docs/trash.md).
@@ -1440,7 +1596,16 @@ struct DestinationFormView: View {
         defer { isTesting = false }
         let config = currentConfig()
         var credentials = StorageCredentials(accessKeyId: accessKeyId, secretAccessKey: secretAccessKey, sessionToken: nil)
-        if config.kind == .sftp {
+        // A saved destination is tested with what's saved where the fields
+        // are left empty.
+        if let existing, existing.preset == preset, let saved = try? KeychainService.load(for: existing.id) {
+            credentials = StorageCredentials(
+                accessKeyId: accessKeyId.isEmpty ? saved.accessKeyId : accessKeyId,
+                secretAccessKey: secretAccessKey.isEmpty ? saved.secretAccessKey : secretAccessKey,
+                sessionToken: nil
+            )
+        }
+        if config.kind == .sftp || config.kind == .scp {
             do {
                 credentials = try sftpCredentials()
             } catch {
@@ -1454,6 +1619,24 @@ struct DestinationFormView: View {
             testError = nil
             hostKeyChange = nil
             if let hostKey = testResult?.sshHostKey { testedHostKey = hostKey }
+            // What the server told: Nextcloud's user id, GitHub's default
+            // branch, Immich's External Domain.
+            if let discovered = testResult?.discovered {
+                if let userId = discovered.nextcloudUserId { more.nextcloudUserId = userId }
+                if let branch = discovered.githubDefaultBranch, more.githubBranch.trimmingCharacters(in: .whitespaces).isEmpty {
+                    more.githubBranch = branch
+                }
+                if let domain = discovered.immichExternalDomain, publicBaseURL.trimmingCharacters(in: .whitespaces).isEmpty {
+                    publicBaseURL = domain
+                }
+                if let commands = discovered.scpCommands { more.scpCommands = commands }
+                if let fingerprint = discovered.tlsCertFingerprint { more.tlsCertFingerprint = fingerprint }
+            }
+            certificateQuestion = nil
+        } catch let question as FTPCertificateQuestion {
+            testResult = nil
+            testError = nil
+            certificateQuestion = question
         } catch let change as SFTPHostKeyChanged {
             // Shown with both fingerprints; another test trusts the new
             // key, and so does saving.
@@ -1484,10 +1667,16 @@ struct DestinationFormView: View {
            let existingCredentials = try? KeychainService.load(for: existing.id) {
             credentials = existingCredentials
         }
-        if preset.kind == .sftp, let sftp = try? sftpCredentials() {
+        if isSSH, let sftp = try? sftpCredentials() {
             credentials = sftp
-        } else if preset.kind != .sftp {
+        } else if !isSSH {
             credentials.keyPassphrase = nil
+        }
+        if preset.kind == .local {
+            // No secret: the item only holds tokens such as a short link's.
+            credentials = StorageCredentials(accessKeyId: "", secretAccessKey: "", sessionToken: nil)
+        } else if usesTokenOnly, !secretAccessKey.isEmpty {
+            credentials = StorageCredentials(accessKeyId: "", secretAccessKey: secretAccessKey, sessionToken: nil)
         }
         let config = currentConfig()
         // The Cloudflare token: a typed one, otherwise the saved one, and

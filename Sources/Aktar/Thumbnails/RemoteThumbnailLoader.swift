@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 import CryptoKit
 import Foundation
@@ -126,6 +127,57 @@ final class RemoteThumbnailLoader {
         let uploadedAt = record.writtenAt
         let outcome = await limited {
             await self.make(objectKey: objectKey, size: size, writtenAfter: writtenAfter, destination: destination, uploadedAt: uploadedAt)
+        }
+        switch outcome {
+        case .made(let data): store.store(data, for: id)
+        case .unavailable: store.markUnavailable(id)
+        case .failed: break
+        }
+    }
+
+    /// A record that came by history sync from a destination that isn't
+    /// on this Mac (docs/history-sync.md, "Records whose destination isn't
+    /// here"): its `thumbnailURL`, else, for an image or video that isn't
+    /// encrypted, the file from its public link (25 MB at most), once.
+    func loadSyncedThumbnail(for record: UploadRecord) async {
+        let store = ThumbnailStore.shared
+        let id = record.id
+        guard record.remoteDeletedAt == nil, record.trashedAt == nil, !record.isEncrypted,
+              !historyInFlight.contains(id), store.image(for: id) == nil, !store.isUnavailable(id) else { return }
+        let name = record.localFilename
+        let isMedia = UTType(filenameExtension: (name as NSString).pathExtension).map { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? false
+        let source = record.thumbnailURL.flatMap(URL.init(string:)) ?? (isMedia && Int64(record.byteSize) <= Self.maxSourceBytes ? record.publicURL : nil)
+        guard let source, ["https", "http"].contains(source.scheme?.lowercased() ?? "") else {
+            store.markUnavailable(id)
+            return
+        }
+        historyInFlight.insert(id)
+        defer { historyInFlight.remove(id) }
+        let hasThumbnailURL = record.thumbnailURL != nil
+        let outcome: Outcome = await limited {
+            let folder: URL
+            do {
+                folder = try TempFiles.newFolder(in: TempFiles.thumbnails)
+            } catch {
+                return .failed
+            }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let fileName = hasThumbnailURL ? "thumbnail." + (source.pathExtension.isEmpty ? "png" : source.pathExtension) : name
+            let file = folder.appendingPathComponent(ObjectKeyGenerator.sanitizedFilename(fileName))
+            do {
+                var request = URLRequest(url: source, timeoutInterval: 30)
+                request.httpMethod = "GET"
+                let (downloaded, response) = try await URLSession.shared.download(for: request)
+                defer { try? FileManager.default.removeItem(at: downloaded) }
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return .unavailable }
+                let size = (try? FileManager.default.attributesOfItem(atPath: downloaded.path)[.size] as? NSNumber)?.int64Value ?? 0
+                guard size <= Self.maxSourceBytes else { return .unavailable }
+                try FileManager.default.moveItem(at: downloaded, to: file)
+            } catch {
+                return .failed
+            }
+            guard let thumbnail = await ThumbnailGenerator.make(from: file) else { return .unavailable }
+            return .made(thumbnail.data)
         }
         switch outcome {
         case .made(let data): store.store(data, for: id)

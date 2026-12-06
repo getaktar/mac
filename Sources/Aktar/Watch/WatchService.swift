@@ -525,6 +525,14 @@ extension WatchService: WatchUploading {
                 }
                 continue
             }
+            // Immich takes only photos and videos: other files are skipped.
+            var requests = requests
+            requests.removeAll { request in
+                guard !destination.takes(filename: request.fileURL.lastPathComponent) else { return false }
+                engines[folderID]?.uploadFinished(requestID: request.id, outcome: .cancelled)
+                return true
+            }
+            if requests.isEmpty { continue }
             switch folder.temporaryLink {
             case .publicLink: destination.temporaryLink = nil
             case .temporary(let seconds): destination.temporaryLink = TemporaryLinkDuration(rawValue: seconds) ?? destination.temporaryLink

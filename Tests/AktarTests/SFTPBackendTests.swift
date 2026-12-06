@@ -24,8 +24,9 @@ final class SFTPBackendTests: XCTestCase {
         XCTAssertFalse(capabilities.multipart)
         XCTAssertFalse(capabilities.conditionalWrites)
         XCTAssertFalse(capabilities.cloudflareSetup)
-        // Only SFTP renames on the server.
-        XCTAssertEqual(ProviderPreset.allCases.filter { StorageCapabilities(preset: $0).rename }, [.sftp])
+        // Renaming on the server: SFTP and the kinds of more-destinations.md
+        // that have it (Nextcloud's comes with its settings).
+        XCTAssertEqual(ProviderPreset.allCases.filter { StorageCapabilities(preset: $0).rename }, [.sftp, .ftp, .ftps, .github, .pcloud, .localFolder])
     }
 
     func testFactoryMakesAnSFTPBackend() {

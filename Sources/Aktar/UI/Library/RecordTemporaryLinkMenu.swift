@@ -16,7 +16,7 @@ struct RecordTemporaryLinkMenu: View {
     /// Only where the upload's destination signs links (one that's gone
     /// keeps the menu, which then says so).
     private var canSign: Bool {
-        appState.destinationStore.destinations.first { $0.id == record.destinationID }?.capabilities.temporaryLinks ?? true
+        appState.destinationStore.destination(for: record)?.capabilities.temporaryLinks ?? true
     }
 
     private var menu: some View {

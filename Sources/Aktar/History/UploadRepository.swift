@@ -8,9 +8,10 @@ final class UploadRepository {
     let modelContext: ModelContext
 
     init() {
-        // ShortLink is a model of its own, not a relationship, so adding
-        // it is a lightweight migration of the existing store.
-        let schema = Schema([UploadRecord.self, ShortLink.self])
+        // ShortLink and the Library's models are models of their own, not
+        // relationships, so adding them is a lightweight migration of the
+        // existing store (docs/library.md, "Data model per platform").
+        let schema = Self.schema
         let configuration = ModelConfiguration(schema: schema)
         do {
             modelContainer = try ModelContainer(for: schema, configurations: [configuration])
@@ -18,7 +19,17 @@ final class UploadRepository {
             fatalError("Failed to create ModelContainer: \(error)")
         }
         modelContext = modelContainer.mainContext
+        library = LibraryStore(modelContext: modelContext)
     }
+
+    static let schema = Schema([UploadRecord.self, ShortLink.self, LibraryTag.self, LibraryCollection.self, LibraryMembership.self, LibraryGallery.self])
+
+    /// Star, note, tags, collections and galleries.
+    let library: LibraryStore
+
+    /// Told when a record leaves history for good, so its text in the image
+    /// index goes too (docs/library.md, "Privacy").
+    var onRecordRemoved: ((UUID) -> Void)?
 
     @discardableResult
     /// `uploadedFileURL` is the file that was actually sent when it isn't
@@ -91,9 +102,13 @@ final class UploadRepository {
     }
 
     func delete(_ record: UploadRecord) {
+        let id = record.id
         modelContext.delete(record)
         try? modelContext.save()
-        ThumbnailStore.shared.remove(for: record.id)
+        ThumbnailStore.shared.remove(for: id)
+        // Its memberships are tombstoned; its star and note went with it.
+        library.recordRemoved(id)
+        onRecordRemoved?(id)
     }
 
     /// Turning a destination's thumbnails off removes the ones made for it.
@@ -123,13 +138,16 @@ final class UploadRepository {
                     // Renamed inside its folder: expires on the same day.
                 } else if rulesActive {
                     record.expiresAt = Date.now.addingTimeInterval(TimeInterval(days) * 86_400)
-                } else {
+                    record.expiryByApp = nil
+                } else if record.expiryByApp != true {
                     record.expiresAt = nil
                 }
-            } else {
+            } else if record.expiryByApp != true {
+                // Aktar deletes an app-mode upload itself, wherever it is.
                 record.expiresAt = nil
             }
-            if let url = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: newKey) {
+            // A share link follows its file; a key link is made again.
+            if destination.capabilities.keyLinks, let url = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: newKey) {
                 record.publicURLString = url.absoluteString
             }
         }
@@ -139,11 +157,13 @@ final class UploadRepository {
     /// Uploads to `destinationID` stop expiring: its bucket no longer has
     /// Aktar's rules, so those files stay for good, and neither the history
     /// nor the expiry sweep may treat them as due.
+    /// Uploads set to be deleted by Aktar itself (`expiryByApp`, Delete
+    /// After in app mode) aren't affected: they don't rely on the rules.
     func clearExpiry(destinationID: UUID) {
         let descriptor = FetchDescriptor<UploadRecord>(
             predicate: #Predicate { $0.destinationID == destinationID && $0.expiresAt != nil }
         )
-        for record in (try? modelContext.fetch(descriptor)) ?? [] {
+        for record in (try? modelContext.fetch(descriptor)) ?? [] where record.expiryByApp != true {
             record.expiresAt = nil
         }
         try? modelContext.save()

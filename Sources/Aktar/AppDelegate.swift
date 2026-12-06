@@ -39,6 +39,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    /// History sync: unsynced changes get a last try (at most 5 seconds)
+    /// before quitting; whatever doesn't make it goes on the next launch.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard appState.sync.hasPendingChanges else { return .terminateNow }
+        let sync = appState.sync
+        Task { @MainActor in
+            let flush = Task { await sync.flushOnQuit() }
+            let deadline = Task {
+                try? await Task.sleep(for: .seconds(5))
+                flush.cancel()
+            }
+            await flush.value
+            deadline.cancel()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBarController = MenuBarPanelController(appState: appState)
         LocalAPIService.shared.configure(appState: appState)

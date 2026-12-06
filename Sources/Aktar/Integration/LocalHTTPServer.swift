@@ -12,6 +12,12 @@ struct HTTPRequest: Sendable {
     /// `bodyFile` instead and `body` is left empty.
     let body: Data
     let bodyFile: URL?
+    /// Every query item in order, for repeatable parameters (`tag`).
+    var queryItems: [URLQueryItem] = []
+
+    func queryValues(_ name: String) -> [String] {
+        queryItems.filter { $0.name == name }.compactMap(\.value)
+    }
 }
 
 struct HTTPResponse: Sendable {
@@ -218,6 +224,7 @@ fileprivate struct RequestHead {
     let method: String
     let path: String
     let query: [String: String]
+    let queryItems: [URLQueryItem]
     let headers: [String: String]
     let contentLength: Int
 
@@ -236,6 +243,7 @@ fileprivate struct RequestHead {
             query[item.name] = item.value ?? ""
         }
         self.query = query
+        queryItems = components.queryItems ?? []
 
         var headers: [String: String] = [:]
         for line in lines where !line.isEmpty {
@@ -371,7 +379,8 @@ private final class HTTPConnection: @unchecked Sendable {
             query: head.query,
             headers: head.headers,
             body: bodyFile == nil ? buffer : Data(),
-            bodyFile: bodyFile
+            bodyFile: bodyFile,
+            queryItems: head.queryItems
         )
         buffer = Data()
         let handler = server.requestHandler

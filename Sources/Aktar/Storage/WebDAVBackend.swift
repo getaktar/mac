@@ -64,6 +64,22 @@ final class WebDAVBackend: StorageBackend, Sendable {
         onlyIfNew: Bool,
         progress: (@MainActor (Double) -> Void)?
     ) async throws -> UploadResult {
+        let size = try await send(fileURL: fileURL, objectKey: objectKey, contentType: contentType, onlyIfNew: onlyIfNew, progress: progress)
+        guard let url = publicURL(for: objectKey) else {
+            throw StorageError.invalidPublicBaseURL
+        }
+        return UploadResult(objectKey: objectKey, publicURL: url, byteSize: Int(size))
+    }
+
+    /// The upload without its link (Nextcloud asks its share API for
+    /// that): the file's size once it's on the server.
+    func send(
+        fileURL: URL,
+        objectKey: String,
+        contentType: String,
+        onlyIfNew: Bool,
+        progress: (@MainActor (Double) -> Void)?
+    ) async throws -> Int64 {
         let size = try S3Provider.fileSize(of: fileURL)
         // WebDAV has no conditional writes Aktar relies on, so a caller
         // asking for one anyway gets the same answer from a check first.
@@ -81,10 +97,18 @@ final class WebDAVBackend: StorageBackend, Sendable {
             try check(response, data: data)
         }
         await progress?(1)
-        guard let url = publicURL(for: objectKey) else {
-            throw StorageError.invalidPublicBaseURL
+        return size
+    }
+
+    /// Whether the endpoint folder is there: PROPFIND `Depth: 0`, false on
+    /// 404 (Nextcloud's Test Connection then makes it).
+    func endpointExists() async throws -> Bool {
+        try await withRetries {
+            let (data, response) = try await send(try request("PROPFIND", url: try folderURL(""), headers: ["Depth": "0"], body: Self.propfindBody))
+            if (response as? HTTPURLResponse)?.statusCode == 404 { return false }
+            try check(response, data: data, onEndpoint: true)
+            return true
         }
-        return UploadResult(objectKey: objectKey, publicURL: url, byteSize: Int(size))
     }
 
     func putObject(data: Data, objectKey: String, contentType: String, cacheControl: String?) async throws {
@@ -289,6 +313,18 @@ final class WebDAVBackend: StorageBackend, Sendable {
         let target = try fileURL(destinationKey)
         try await withRetries {
             let request = try request("COPY", url: try fileURL(sourceKey), headers: ["Destination": target.absoluteString, "Overwrite": "T"])
+            let (data, response) = try await send(request, followsRedirects: false)
+            try check(response, data: data)
+        }
+    }
+
+    /// MOVE on the server (Nextcloud keeps the file's id, and its shares),
+    /// after the target's folders are made.
+    func davMove(from sourceKey: String, to destinationKey: String) async throws {
+        try await createParents(of: destinationKey)
+        let target = try fileURL(destinationKey)
+        try await withRetries {
+            let request = try request("MOVE", url: try fileURL(sourceKey), headers: ["Destination": target.absoluteString, "Overwrite": "T"])
             let (data, response) = try await send(request, followsRedirects: false)
             try check(response, data: data)
         }

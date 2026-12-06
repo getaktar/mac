@@ -25,6 +25,9 @@ struct ShareXImportView: View {
     @State private var savedUploaders: [UUID] = []
     /// What "Import ShareX History" did, or why it couldn't.
     @State private var historyStatus: String?
+    /// Tokens typed for uploaders that came without one (an Imgur Client ID).
+    @State private var uploaderTokens: [UUID: String] = [:]
+    @State private var uploaderErrors: [UUID: String] = [:]
 
     private enum Step { case review, imported }
 
@@ -98,7 +101,7 @@ struct ShareXImportView: View {
     private var reviewSections: some View {
         if rows.isEmpty, result.uploaders.isEmpty {
             Section {
-                Text("ShareX has no S3, Backblaze B2, SFTP or ownCloud uploaders set up.")
+                Text("ShareX has no uploaders Aktar can import set up.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -115,14 +118,34 @@ struct ShareXImportView: View {
                 switch row.found.kind {
                 case .s3, .b2:
                     LabeledContent("Bucket", value: row.found.bucket)
-                case .sftp:
+                case .sftp, .ftp:
                     LabeledContent("Folder", value: row.found.bucket.isEmpty ? String(localized: "Login folder") : row.found.bucket)
+                case .github:
+                    LabeledContent("Repository", value: row.found.bucket)
+                    LabeledContent("Branch", value: row.found.githubBranch ?? "main")
+                case .nextcloud:
+                    LabeledContent("Folder", value: row.found.nextcloud?.folder ?? "")
                 case .webdav:
                     EmptyView()
+                case .local:
+                    LabeledContent("Folder") {
+                        HStack(spacing: 8) {
+                            Text(row.found.folderBookmark == nil ? String(localized: "Not chosen") : (row.found.endpoint as NSString).abbreviatingWithTildeInPath)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Button("Choose Folder\u{2026}") { chooseFolder(for: $row) }
+                        }
+                    }
                 }
-                if row.found.kind == .sftp || row.found.kind == .webdav {
-                    LabeledContent(row.found.kind == .sftp ? "Server" : "Server URL", value: row.found.endpoint)
+                if row.found.kind == .nextcloud {
+                    LabeledContent("Server", value: row.found.nextcloud?.server ?? row.found.endpoint)
+                    LabeledContent("Login", value: row.found.accessKeyID)
+                } else if row.found.kind == .sftp || row.found.kind == .webdav || row.found.kind == .ftp {
+                    LabeledContent(row.found.kind == .webdav ? "Server URL" : "Server", value: row.found.endpoint)
                     LabeledContent("User Name", value: row.found.accessKeyID)
+                } else if row.found.kind == .github || row.found.kind == .local {
+                    EmptyView()
                 } else if row.found.kind == .b2, row.found.endpoint.isEmpty {
                     TextField("Endpoint", text: $row.found.endpoint, prompt: Text(verbatim: "https://s3.us-west-004.backblazeb2.com"))
                     Text("Left empty, Aktar asks Backblaze for it with the key below.")
@@ -130,7 +153,9 @@ struct ShareXImportView: View {
                 } else {
                     LabeledContent("Endpoint", value: row.found.endpoint)
                 }
-                TextField("Public Base URL", text: $row.found.publicBaseURL, prompt: Text(row.found.kind == .b2 ? "Found with the key" : "img.example.com"))
+                if row.found.kind != .nextcloud {
+                    TextField("Public Base URL", text: $row.found.publicBaseURL, prompt: Text(row.found.kind == .b2 ? "Found with the key" : row.found.kind == .local ? "Optional" : "img.example.com"))
+                }
                 LabeledContent("Object Path", value: row.found.objectPathTemplate)
                 if row.found.keyFile != nil {
                     LabeledContent("Private Key") {
@@ -149,7 +174,10 @@ struct ShareXImportView: View {
                     switch row.found.kind {
                     case .b2: SecureField("Application Key", text: $row.secret)
                     case .s3: SecureField("Secret Access Key", text: $row.secret)
-                    case .sftp, .webdav: SecureField("Password", text: $row.secret)
+                    case .sftp, .webdav, .ftp: SecureField("Password", text: $row.secret)
+                    case .nextcloud: SecureField("App Password", text: $row.secret)
+                    case .github: SecureField("Token", text: $row.secret)
+                    case .local: EmptyView()
                     }
                     if row.found.secretIsEncrypted {
                         Text(row.found.kind == .s3 || row.found.kind == .b2
@@ -181,9 +209,30 @@ struct ShareXImportView: View {
                 )) {
                     Text(verbatim: uploader.name).fontWeight(.semibold)
                 }
-                LabeledContent("Provider", value: ProviderPreset.customHTTP.displayName)
-                CustomUploaderConsentDetails(uploader: uploader)
-                    .font(.callout)
+                if let provider = UploadProviders.find(uploader.uploadProvider) {
+                    LabeledContent("Provider", value: provider.name)
+                    if uploader.token.isEmpty {
+                        SecureField(LocalizedStringKey(provider.token?.label ?? "Token"), text: Binding(
+                            get: { uploaderTokens[uploader.id] ?? "" },
+                            set: { uploaderTokens[uploader.id] = $0 }
+                        ))
+                    }
+                    ForEach(uploader.notes, id: \.self) { note in
+                        Label(note, systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    LabeledContent("Provider", value: ProviderPreset.customHTTP.displayName)
+                    CustomUploaderConsentDetails(uploader: uploader)
+                        .font(.callout)
+                }
+                if let error = uploaderErrors[uploader.id] {
+                    Label(error, systemImage: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
             }
         }
         if !result.shorteners.isEmpty {
@@ -227,7 +276,7 @@ struct ShareXImportView: View {
                 } else if let test = row.test {
                     Label(
                         test.writable ? String(localized: "Uploads work")
-                            : row.found.kind == .sftp || row.found.kind == .webdav ? String(localized: "This account can\u{2019}t upload files")
+                            : [.sftp, .webdav, .ftp, .nextcloud, .local].contains(row.found.kind) ? String(localized: "This account can\u{2019}t upload files")
                             : String(localized: "This key can\u{2019}t upload files"),
                         systemImage: test.writable ? "checkmark.circle" : "xmark.circle.fill"
                     )
@@ -292,6 +341,25 @@ struct ShareXImportView: View {
         }
     }
 
+    /// A folder on this Mac for a row whose folder was on another computer.
+    private func chooseFolder(for row: Binding<Row>) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "Choose the folder uploads are copied into.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        if LocalFolderBackend.overlapsWatchedFolder(url.path, watched: appState.watchService.folders.map(\.path)) {
+            row.wrappedValue.error = String(localized: "Aktar would upload its own uploads again.")
+            return
+        }
+        guard let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
+        row.wrappedValue.found.endpoint = url.path
+        row.wrappedValue.found.folderBookmark = bookmark.base64EncodedString()
+        row.wrappedValue.error = nil
+    }
+
     private func importSelected() async {
         isWorking = true
         defer { isWorking = false }
@@ -299,12 +367,21 @@ struct ShareXImportView: View {
         for index in rows.indices where rows[index].include {
             rows[index].error = nil
             let found = rows[index].found
+            if found.kind == .local {
+                if found.folderBookmark == nil { rows[index].error = String(localized: "Choose the folder on this Mac.") }
+                else if !found.publicBaseURL.isEmpty, !PublicURLResolver.isValidBaseURL(found.publicBaseURL) {
+                    rows[index].error = String(localized: "Enter a web address, such as img.example.com or https://img.example.com.")
+                }
+                continue
+            }
             let secret = found.secretKey ?? rows[index].secret.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !secret.isEmpty else {
                 switch found.kind {
                 case .s3, .b2: rows[index].error = String(localized: "Enter the secret key.")
                 case .sftp: rows[index].error = found.keyFile != nil ? String(localized: "Choose the private key.") : String(localized: "Enter the password.")
-                case .webdav: rows[index].error = String(localized: "Enter the password.")
+                case .webdav, .ftp, .nextcloud: rows[index].error = String(localized: "Enter the password.")
+                case .github: rows[index].error = String(localized: "Enter the token.")
+                case .local: break
                 }
                 continue
             }
@@ -333,6 +410,14 @@ struct ShareXImportView: View {
                 rows[index].error = problem
                 continue
             }
+            if found.kind == .nextcloud, let problem = WebDAVBackend.problem(withServerURL: found.nextcloud?.server ?? found.endpoint) {
+                rows[index].error = problem
+                continue
+            }
+            if found.kind == .ftp, let problem = SFTPAddress.problem(with: found.endpoint) {
+                rows[index].error = problem
+                continue
+            }
             if rows[index].found.kind == .b2, rows[index].found.endpoint.isEmpty {
                 do {
                     rows[index].found = try await ShareXConfigImport.authorizeB2(rows[index].found)
@@ -343,16 +428,27 @@ struct ShareXImportView: View {
             }
             if rows[index].found.endpoint.isEmpty {
                 rows[index].error = String(localized: "Enter the endpoint.")
+            } else if rows[index].found.kind == .nextcloud {
+                // Links come from Nextcloud's shares.
             } else if !PublicURLResolver.isValidBaseURL(rows[index].found.publicBaseURL) {
                 rows[index].error = String(localized: "Enter a web address, such as img.example.com or https://img.example.com.")
             }
         }
-        guard !rows.contains(where: { $0.include && $0.error != nil }) else { return }
+        // An uploader from the provider list needs its token (Imgur's
+        // Client ID).
+        uploaderErrors = [:]
+        for uploader in result.uploaders where chosenUploaders.contains(uploader.id) && uploader.uploadProvider != nil && uploader.token.isEmpty {
+            if (uploaderTokens[uploader.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                uploaderErrors[uploader.id] = String(localized: "Enter the token.")
+            }
+        }
+        guard !rows.contains(where: { $0.include && $0.error != nil }), uploaderErrors.isEmpty else { return }
 
         let store = appState.destinationStore
         for uploader in result.uploaders where chosenUploaders.contains(uploader.id) {
             let config = uploader.config()
-            try? KeychainService.save(StorageCredentials(accessKeyId: "", secretAccessKey: uploader.token, sessionToken: nil), for: config.id)
+            let token = uploader.token.isEmpty ? (uploaderTokens[uploader.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : uploader.token
+            try? KeychainService.save(StorageCredentials(accessKeyId: "", secretAccessKey: token, sessionToken: nil), for: config.id)
             ExpiryRuleStore.shared.set(config.id, active: false)
             store.add(config)
             savedUploaders.append(uploader.id)
@@ -360,7 +456,11 @@ struct ShareXImportView: View {
         }
         for index in rows.indices where rows[index].include {
             let config = rows[index].found.config()
-            var credentials = StorageCredentials(accessKeyId: rows[index].found.accessKeyID, secretAccessKey: rows[index].found.secretKey ?? "", sessionToken: nil)
+            var credentials = StorageCredentials(
+                accessKeyId: rows[index].found.usesTokenOnly ? "" : rows[index].found.accessKeyID,
+                secretAccessKey: rows[index].found.kind == .local ? "" : rows[index].found.secretKey ?? "",
+                sessionToken: nil
+            )
             if rows[index].found.kind == .sftp, rows[index].found.keyFile != nil || SSHPrivateKey.looksLikeKey(rows[index].found.secretKey ?? "") {
                 credentials.keyPassphrase = rows[index].found.keyPassphrase
             }

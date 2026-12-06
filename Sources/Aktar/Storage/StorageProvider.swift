@@ -13,6 +13,29 @@ struct ConnectionResult {
     /// test file stays on the server (no deletion link).
     var uploadedLink: URL? = nil
     var testFileStays: Bool = false
+    /// More lines for the result, in order: the server's product and
+    /// version, a share link, a quota, what stays behind
+    /// (docs/more-destinations.md, each kind's "Test Connection").
+    var notes: [String] = []
+    /// Warnings, shown in orange: a private repository with public links,
+    /// missing permissions that only some features need.
+    var warnings: [String] = []
+    /// What the test found out for the form to fill in.
+    var discovered = ConnectionDiscoveries()
+}
+
+/// Settings Test Connection learns from the server.
+struct ConnectionDiscoveries: Equatable, Sendable {
+    /// Nextcloud: the user id the WebDAV path is built with.
+    var nextcloudUserId: String?
+    /// GitHub: the repository's default branch.
+    var githubDefaultBranch: String?
+    /// Immich: the External Domain shared links use.
+    var immichExternalDomain: String?
+    /// FTPS: the certificate trusted by the user that the test connected to.
+    var tlsCertFingerprint: String?
+    /// SCP: whether the server ran the test's `rm` (`scpCommands`).
+    var scpCommands: Bool?
 }
 
 /// The outcome of opening a link the way someone it's shared with would.
@@ -51,6 +74,9 @@ struct UploadResult: Sendable {
     /// file is deleted, and the server's own thumbnail.
     var deletionURL: URL? = nil
     var thumbnailURL: URL? = nil
+    /// What the service answered that deleting needs later (an asset id,
+    /// a share id); see `UploadRemote`.
+    var remote: UploadRemote? = nil
 }
 
 enum StorageError: Error, LocalizedError {
