@@ -132,6 +132,9 @@ final class TextIndexTests: XCTestCase {
         XCTAssertEqual(index.search(word: "invoice 4471"), [id], text)
         XCTAssertEqual(index.search(word: "calisma"), [id], text)
         let snippet = try XCTUnwrap(LibrarySearch.snippet(text: try XCTUnwrap(index.text(id)), words: ["calisma"]))
-        XCTAssertTrue(String(snippet.characters).lowercased().contains("çalışma"))
+        // Folded: some macOS versions' Vision reads "Calisma" without the
+        // Turkish letters (the GitHub runner's does); search still finds it.
+        let shown = String(snippet.characters)
+        XCTAssertTrue(LibraryFolding.fold(shown).contains("calisma"), shown)
     }
 }
