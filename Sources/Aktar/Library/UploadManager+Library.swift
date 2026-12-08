@@ -506,7 +506,7 @@ extension UploadManager {
         let pageExpiry = days.map { Date.now.addingTimeInterval(TimeInterval($0) * 86_400) }
         let expires = Self.pageExpiry(fileExpiries + [pageSignedUntil, pageExpiry])
         let page = SharePage(kind: .gallery, lang: Self.pageLanguage, created: .now, expires: expires, files: files)
-        try await writePage(page, key: pageKey, provider: hostProvider)
+        try await writePage(page, key: pageKey, provider: hostProvider, destination: host)
         let title = LibraryGalleryBuilder.title(members)
         let gallery = LibraryGallery(destinationID: host.id, pageKey: pageKey, memberIDs: members.map(\.id), title: title,
                                      expiresAt: expires, pageURL: pageLink.absoluteString)
@@ -538,11 +538,11 @@ extension UploadManager {
     /// Close Link / Reopen Link for a gallery (share-pages.md, "Closing a
     /// page's link"): the page moves aside to `<pageKey>.closed`.
     func setGalleryClosed(_ gallery: LibraryGallery, closed: Bool) async throws {
-        let (_, provider) = try context(for: gallery.destinationID)
+        let (destination, provider) = try context(for: gallery.destinationID)
         let closedKey = SharePages.closedKey(of: gallery.pageKey)
         if closed {
             try await provider.copy(from: gallery.pageKey, to: closedKey)
-            try await writePage(SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil), key: gallery.pageKey, provider: provider)
+            try await writePage(SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil), key: gallery.pageKey, provider: provider, destination: destination)
         } else {
             guard try await provider.objectExists(key: closedKey) else { throw PageLinkError.originalGone }
             try await provider.copy(from: closedKey, to: gallery.pageKey)

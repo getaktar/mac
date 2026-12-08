@@ -108,7 +108,7 @@ final class FileRequestTests: XCTestCase {
         let merged = try XCTUnwrap(CORSXML.merged(rules, origin: origin))
         XCTAssertTrue(merged.contains("<CORSRule><ID>site</ID><AllowedOrigin>https://example.com</AllowedOrigin><AllowedMethod>GET</AllowedMethod><MaxAgeSeconds>60</MaxAgeSeconds></CORSRule>"), "kept exactly")
         XCTAssertTrue(merged.contains("<CORSRule>" + CORSXML.ruleXML(origin: origin) + "</CORSRule>"))
-        XCTAssertEqual(CORSXML.ruleXML(origin: origin), "<ID>aktar-file-requests</ID><AllowedOrigin>https://cdn.example.com</AllowedOrigin><AllowedMethod>PUT</AllowedMethod><AllowedHeader>content-type</AllowedHeader><AllowedHeader>if-none-match</AllowedHeader><ExposeHeader>etag</ExposeHeader><MaxAgeSeconds>3600</MaxAgeSeconds>")
+        XCTAssertEqual(CORSXML.ruleXML(origin: origin), "<ID>aktar-file-requests</ID><AllowedOrigin>https://cdn.example.com</AllowedOrigin><AllowedMethod>PUT</AllowedMethod><AllowedMethod>DELETE</AllowedMethod><AllowedHeader>content-type</AllowedHeader><AllowedHeader>if-none-match</AllowedHeader><ExposeHeader>etag</ExposeHeader><MaxAgeSeconds>3600</MaxAgeSeconds>")
 
         // Once it's there, nothing is written.
         let again = try XCTUnwrap(CORSXML.configurationRules(in: merged))
@@ -200,7 +200,7 @@ final class FileRequestTests: XCTestCase {
     func testCORSRuleJSONForTheDashboard() throws {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(CORSXML.ruleJSON(origin: origin).utf8)) as? [[String: Any]])
         XCTAssertEqual(json[0]["AllowedOrigins"] as? [String], [origin])
-        XCTAssertEqual(json[0]["AllowedMethods"] as? [String], ["PUT"])
+        XCTAssertEqual(json[0]["AllowedMethods"] as? [String], ["PUT", "DELETE"])
         XCTAssertEqual(json[0]["AllowedHeaders"] as? [String], ["content-type", "if-none-match"])
         XCTAssertEqual(json[0]["MaxAgeSeconds"] as? Int, 3600)
     }

@@ -370,6 +370,8 @@ private struct GeneralSettingsView: View {
 
             TextSearchSettingsSection()
 
+            RequestsSettingsSection()
+
             SettingsSection(title: "Thumbnails") {
                 SettingsCard {
                     HStack {

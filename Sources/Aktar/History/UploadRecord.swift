@@ -62,7 +62,9 @@ final class UploadRecord: Identifiable {
     var remoteLinkID: String?
     var remoteCreated: Bool?
     /// Where an imported record came from: "sharex" for ShareX's history
-    /// (docs/sharex-import.md, "History"); nil for Aktar's own uploads.
+    /// (docs/sharex-import.md, "History"); "shareOnce" for a text shared
+    /// with Share Text Once (`ShareOnce.source`), which isn't an upload of a
+    /// file; nil for Aktar's own uploads.
     var importSource: String?
     /// Library (docs/library.md, part 1): when it was starred (nil = not
     /// starred) and its note, each with the time it last changed, which a
@@ -119,10 +121,12 @@ final class UploadRecord: Identifiable {
 
     /// "Watched: Screenshots" for an upload from a watched folder,
     /// "Request: Logs" for one sent through a file request, "ShareX" for
-    /// one imported from ShareX's history.
+    /// one imported from ShareX's history, "Share Once" for a text shared
+    /// once.
     var sourceLabel: String? {
         if requestID != nil { return FileRequests.sourceLabel(title: requestTitle ?? "") }
         if importSource == "sharex" { return "ShareX" }
+        if importSource == ShareOnce.source { return String(localized: "Share Once") }
         return watchedFolderName.map { String(localized: "Watched: \($0)") }
     }
 

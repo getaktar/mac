@@ -114,10 +114,18 @@ enum NotificationService {
 
     /// Files arrived through a file request and are in history now.
     /// `note`: the sender's message, when one file came in with one.
-    static func notifyRequestReceived(count: Int, title: String, note: String? = nil) {
+    /// `refused`: the line about files the check refused
+    /// (`ReceivedFileCheck.refusedLine`); a check that only refused files
+    /// says just that.
+    static func notifyRequestReceived(count: Int, title: String, note: String? = nil, refused: String? = nil) {
         let content = UNMutableNotificationContent()
-        content.title = count == 1 ? String(localized: "Received 1 file") : String(localized: "Received \(count) files")
+        if count > 0 {
+            content.title = count == 1 ? String(localized: "Received 1 file") : String(localized: "Received \(count) files")
+        } else {
+            content.title = refused ?? ""
+        }
         content.body = FileRequests.sourceLabel(title: title) + (note.map { "\n\u{201C}\($0)\u{201D}" } ?? "")
+            + (count > 0 ? refused.map { "\n" + $0 } ?? "" : "")
         content.userInfo = [openLibraryKey: "1"]
         post(content)
     }

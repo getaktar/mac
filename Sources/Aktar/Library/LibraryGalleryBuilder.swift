@@ -76,3 +76,61 @@ enum LibraryGalleryBuilder {
         return (files, expiries)
     }
 }
+
+/// Edit Gallery (docs/share-pages.md, part 7, "Edit a gallery"): the order
+/// of a gallery's files while it's edited, and which records it gains or
+/// loses on Save. The first file is the page's og:image and first tile,
+/// so it's the cover.
+enum GalleryEdit {
+    /// `id` moved `offset` places (-1 up, +1 down), kept inside the list.
+    static func moved(_ ids: [UUID], _ id: UUID, by offset: Int) -> [UUID] {
+        guard let index = ids.firstIndex(of: id) else { return ids }
+        let target = min(max(index + offset, 0), ids.count - 1)
+        var result = ids
+        result.remove(at: index)
+        result.insert(id, at: target)
+        return result
+    }
+
+    /// Set as Cover: `id` first, the rest in their order.
+    static func settingCover(_ ids: [UUID], _ id: UUID) -> [UUID] {
+        guard ids.contains(id) else { return ids }
+        return [id] + ids.filter { $0 != id }
+    }
+
+    /// Add Uploads: the new ones at the end, each once, up to `limit`.
+    static func adding(_ new: [UUID], to ids: [UUID], limit: Int) -> [UUID] {
+        var result = ids
+        for id in new where !result.contains(id) && result.count < limit {
+            result.append(id)
+        }
+        return result
+    }
+
+    /// What Save changes: the records that left the gallery and the ones
+    /// that joined it.
+    static func changes(from old: [UUID], to new: [UUID]) -> (removed: [UUID], added: [UUID]) {
+        (old.filter { !new.contains($0) }, new.filter { !old.contains($0) })
+    }
+
+    /// The gallery's records in the page's order: each file link of the
+    /// page (public or presigned) matched to the upload whose key it ends
+    /// with. The longest key wins, so `a/b.png` isn't taken for `b.png`.
+    /// Records the page doesn't list follow, in the order given.
+    static func ordered(_ records: [(id: UUID, key: String)], byPageFiles urls: [String], extra: [UUID] = []) -> [UUID] {
+        var result: [UUID] = []
+        // Longest key first; among equal ones (the same key uploaded again)
+        // the one given first, so callers pass the newest first.
+        let candidates = records.enumerated()
+            .map { (index: $0.offset, id: $0.element.id, path: "/" + SharePages.encodePath($0.element.key)) }
+            .sorted { $0.path.count != $1.path.count ? $0.path.count > $1.path.count : $0.index < $1.index }
+        for url in urls {
+            guard let path = URLComponents(string: url)?.percentEncodedPath else { continue }
+            if let match = candidates.first(where: { path.hasSuffix($0.path) && !result.contains($0.id) }) {
+                result.append(match.id)
+            }
+        }
+        for id in extra where !result.contains(id) { result.append(id) }
+        return result
+    }
+}

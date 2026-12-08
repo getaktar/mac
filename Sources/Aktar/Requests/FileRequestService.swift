@@ -147,7 +147,7 @@ final class FileRequestService {
         )
         let pageKey = FileRequests.pageKey(id: id)
         do {
-            try await uploadManager.writePage(page, key: pageKey, provider: provider)
+            try await uploadManager.writePage(page, key: pageKey, provider: provider, destination: destination)
         } catch {
             throw CreateError.other((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
@@ -211,7 +211,7 @@ final class FileRequestService {
         )
         let pageKey = FileRequests.pageKey(id: request.id)
         do {
-            try await uploadManager.writePage(page, key: pageKey, provider: provider)
+            try await uploadManager.writePage(page, key: pageKey, provider: provider, destination: destination)
         } catch {
             throw CreateError.other((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
@@ -257,6 +257,7 @@ final class FileRequestService {
         guard let objects = try? await listAll(prefix: FileRequests.prefix(id: request.id), provider: provider) else { return 0 }
 
         var collected = 0
+        var refused: [ReceivedFileCheck.Refusal] = []
         var notified: [RequestWebhook.File] = []
         for ready in FileRequests.readySlots(in: objects, id: request.id, slotCount: request.slotCount) {
             let fileKey = ready.file.key
@@ -290,6 +291,14 @@ final class FileRequestService {
                 try? FileManager.default.removeItem(at: folder)
                 continue
             }
+            // After the download, before the upload: a file whose bytes
+            // aren't its type, or that VirusTotal flags, goes unread.
+            if let refusal = await ReceivedFileScanner.refusal(for: fileURL, filename: filename, accept: request.accept, requestID: request.id) {
+                try? FileManager.default.removeItem(at: folder)
+                try? await provider.delete(objectKeys: [fileKey, metaKey])
+                refused.append(refusal)
+                continue
+            }
             var input = UploadInput(fileURL: fileURL, originalFilename: filename, source: .filePicker)
             input.request = RequestUploadContext(id: request.id, title: request.title, note: senderNote)
             guard case .succeeded(let record, _, _)? = await uploadManager.uploadAndWait(input, to: destination) else {
@@ -311,8 +320,13 @@ final class FileRequestService {
                 store.update(current)
             }
         }
+        if collected > 0 || !refused.isEmpty {
+            NotificationService.notifyRequestReceived(
+                count: collected, title: request.title, note: notified.count == 1 ? notified[0].note : nil,
+                refused: ReceivedFileCheck.refusedLine(refused)
+            )
+        }
         if collected > 0 {
-            NotificationService.notifyRequestReceived(count: collected, title: request.title, note: notified.count == 1 ? notified[0].note : nil)
             if let webhook = request.webhook {
                 let current = store.request(id: request.id) ?? request
                 Task { await RequestWebhook.send(url: webhook, request: current, files: notified) }

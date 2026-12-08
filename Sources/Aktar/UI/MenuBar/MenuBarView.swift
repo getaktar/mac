@@ -94,6 +94,9 @@ struct MenuBarView: View {
                     Button("Request Files\u{2026}") { RequestFilesWindowController.shared.show(appState: appState) }
                 }
                 Button("Requests") { openAppWindow("library") }
+                if !appState.uploadManager.shareOnceDestinations().isEmpty {
+                    Button("Share Text Once\u{2026}") { ShareOnceWindowController.shared.show(appState: appState) }
+                }
                 Divider()
                 Button("Copy Text from Screen\u{2026}") {
                     NotificationCenter.default.post(name: .aktarClosePanel, object: nil)

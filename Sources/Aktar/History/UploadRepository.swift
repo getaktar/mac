@@ -232,6 +232,16 @@ final class UploadRepository {
         return (try? modelContext.fetch(descriptor)) ?? []
     }
 
+    /// A destination's uploads that are still there: not in the trash and
+    /// not deleted.
+    func records(destinationID: UUID) -> [UploadRecord] {
+        let descriptor = FetchDescriptor<UploadRecord>(
+            predicate: #Predicate { $0.destinationID == destinationID && $0.trashedAt == nil && $0.remoteDeletedAt == nil },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        return (try? modelContext.fetch(descriptor)) ?? []
+    }
+
     /// History entries in a destination's trash (docs/trash.md).
     func trashedRecords(destinationID: UUID) -> [UploadRecord] {
         let descriptor = FetchDescriptor<UploadRecord>(

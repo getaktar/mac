@@ -58,6 +58,7 @@ struct DestinationFormView: View {
     /// A custom uploader's request and answer (docs/custom-uploaders.md).
     @State private var httpUploader: HTTPUploader
     @State private var encryption: ShareEncryption.Mode?
+    @State private var pageLook: PageLookFormState
     @State private var shortLinks: ShortLinkFormState
     /// The provider of the short link token saved for this destination.
     private let savedShortLinkProvider: String?
@@ -172,6 +173,7 @@ struct DestinationFormView: View {
             return uploader
         }())
         _encryption = State(initialValue: seed?.encryption)
+        _pageLook = State(initialValue: PageLookFormState(seed?.pageTheme))
         _shortLinks = State(initialValue: ShortLinkFormState(seed?.shortLinks))
         let hasShortLinkToken = existing.flatMap { try? KeychainService.load(for: $0.id).shortLinkToken }.map { !$0.isEmpty } ?? false
         savedShortLinkProvider = hasShortLinkToken ? seed?.shortLinks?.providerId : nil
@@ -325,6 +327,11 @@ struct DestinationFormView: View {
 
                 if capabilities.sharePages {
                     sharingSection
+                }
+
+                // Share pages, encrypted links and request pages all use it.
+                if capabilities.sharePages || capabilities.fileRequests {
+                    PageLookFormSection(state: $pageLook)
                 }
 
                 if capabilities.keys, capabilities.list, capabilities.keyLinks, capabilities.copy || capabilities.rename {
@@ -1363,6 +1370,7 @@ struct DestinationFormView: View {
             && (!needsBase || !base.isEmpty) && (base.isEmpty || PublicURLResolver.isValidBaseURL(base))
             && thumbnailPrefixProblem == nil && useForProblem == nil && !HookListEditor.hasUnusableWebhook(hooks)
             && shortLinks.problem(hasSavedToken: savedShortLinkProvider != nil && savedShortLinkProvider == shortLinks.providerId) == nil
+            && !pageLook.hasProblem
             && credentialsOK
     }
 
@@ -1426,6 +1434,9 @@ struct DestinationFormView: View {
             ? existing.flatMap { try? KeychainService.load(for: $0.id).accessKeyId } ?? ""
             : accessKeyId
         more.apply(to: &config, login: login)
+        // From the config built here: `capabilities` itself calls currentConfig().
+        let built = StorageCapabilities(config: config)
+        config.pageTheme = built.sharePages || built.fileRequests ? pageLook.theme : existing?.pageTheme
         return config
     }
 

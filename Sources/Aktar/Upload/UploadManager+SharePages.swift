@@ -155,11 +155,14 @@ extension UploadManager {
         dates.compactMap { $0 }.min()
     }
 
-    func writePage(_ page: SharePage, key: String, provider: any StorageBackend) async throws {
+    /// Every page goes through here, so each one written for a destination
+    /// (file, gallery, text, encrypted, request, closed, Share Once) gets its
+    /// look (`DestinationConfig.pageTheme`).
+    func writePage(_ page: SharePage, key: String, provider: any StorageBackend, destination: DestinationConfig, cacheControl: String = SharePages.cacheControl) async throws {
         guard let template = Self.pageTemplate else {
             throw StorageError.unknown(String(localized: "The share page template is missing from Aktar."))
         }
-        try await SharePagePublisher.write(page, key: key, provider: provider, template: template)
+        try await SharePagePublisher.write(page.styled(with: destination.pageTheme), key: key, provider: provider, template: template, cacheControl: cacheControl)
     }
 
     /// The page of one file (kind `file` or `text`), or of an encrypted one.
@@ -228,7 +231,7 @@ extension UploadManager {
                 kind: single ? .file : .gallery, lang: Self.pageLanguage, created: .now,
                 expires: Self.pageExpiry(expiries), files: files
             )
-            try await writePage(page, key: pageKey, provider: provider)
+            try await writePage(page, key: pageKey, provider: provider, destination: destination)
             for entry in entries where entry.isNew {
                 if let id = entry.recordID, let record = repository.record(id: id) { record.sharePageKey = pageKey }
             }
@@ -297,7 +300,7 @@ extension UploadManager {
         let (destination, credentials, provider) = try pageContext(record)
         try await provider.copy(from: pageKey, to: SharePages.closedKey(of: pageKey))
         let page = SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil)
-        try await writePage(page, key: pageKey, provider: provider)
+        try await writePage(page, key: pageKey, provider: provider, destination: destination)
         setPageClosed(pageKey: pageKey, destinationID: destination.id, closed: true)
         await purgePage(pageKey, destination: destination, credentials: credentials, filename: record.localFilename)
     }
@@ -333,7 +336,7 @@ extension UploadManager {
         repository.save()
     }
 
-    private func purgePage(_ pageKey: String, destination: DestinationConfig, credentials: StorageCredentials, filename: String) async {
+    func purgePage(_ pageKey: String, destination: DestinationConfig, credentials: StorageCredentials, filename: String) async {
         guard CloudflarePurge.isSetUp(destination, credentials: credentials),
               let zone = destination.cloudflareZoneId, let token = credentials.cloudflareToken,
               let url = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: pageKey) else { return }

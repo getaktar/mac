@@ -1,0 +1,175 @@
+// Checks the page's views in a real browser (docs/share-pages.md, "Page
+// features"): sample pages from reference.mjs served by a local server that
+// also answers DELETE, driven with puppeteer.
+//
+//   node docs/share-page/browser-test.mjs   (from a folder where `puppeteer`
+//   resolves, or with NODE_PATH set to one; needs ffmpeg for the test video)
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { buildPage, encrypt, base64url } from './reference.mjs';
+
+const puppeteer = createRequire(join(process.cwd(), 'package.json'))('puppeteer');
+const dir = mkdtempSync(join(tmpdir(), 'aktar-share-page-'));
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=160x120:rate=10', '-pix_fmt', 'yuv420p', join(dir, 'clip.mp4')]);
+const files = new Map(); // path -> [type, bytes]
+const deleted = [];
+const put = (path, type, body) => files.set(path, [type, Buffer.from(body)]);
+const server = createServer((req, res) => {
+  const path = req.url.split('?')[0];
+  if (req.method === 'DELETE') { deleted.push(path); files.delete(path); res.writeHead(204); res.end(); return; }
+  const f = files.get(path);
+  if (!f) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': f[0] }); res.end(f[1]);
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+// A WAV: 1 s of a 440 Hz tone.
+function wav() {
+  const rate = 8000, n = rate, b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(i * 2 * Math.PI * 440 / rate) * 12000 * (i / n)), 44 + i * 2);
+  return b;
+}
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR42u3PMQ0AAAgDoL9/aSFGXAvIgEIyj5SlpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKTk4QLdAQAB/9S9BAAAAABJRU5ErkJggg==', 'base64');
+put('/shot.png', 'image/png', png);
+put('/shot2.png', 'image/png', png);
+put('/tone.wav', 'audio/wav', wav());
+put('/chapters.vtt', 'text/vtt', 'WEBVTT\n\n00:00.000 --> 00:00.500\nIntro\n\n00:00.500 --> 00:01.000\nMain part\n');
+put('/subs.vtt', 'text/vtt', 'WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n');
+put('/data.csv', 'text/csv', 'name,size\n"a, b.png",12\nc.txt,3\n');
+put('/clip.mp4', 'video/mp4', readFileSync(join(dir, 'clip.mp4')));
+const created = new Date().toISOString();
+const md = '# Title\n\nSome **bold** and `code` and [a link](https://example.com) and [bad](javascript:alert(1)).\n\n| a | b |\n|---|---|\n| 1 | x\\|y |\n\n- one\n- [x] two\n\n```js\nlet x = 1;\n```\n\n<script>alert(1)</script>\n';
+const pages = {
+  'file-audio.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'tone.wav', url: `${base}/tone.wav`, size: 16044, type: 'audio/wav' }] }),
+  'file-video.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'clip.mp4', url: `${base}/clip.mp4`, size: 9000, type: 'video/mp4', thumb: `${base}/shot.png`, captions: [{ url: `${base}/subs.vtt`, lang: 'en', label: 'English' }], chapters: `${base}/chapters.vtt` }] }),
+  'file-csv.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'data.csv', url: `${base}/data.csv`, size: 40, type: 'text/csv' }] }),
+  'text-md.html': buildPage({ kind: 'text', lang: 'en', created, files: [{ name: 'notes.md', url: `${base}/notes.md`, size: md.length, type: 'text/markdown' }], text: md, syntax: 'markdown' }),
+  'gallery.html': buildPage({ kind: 'gallery', lang: 'en', created, files: [
+    { name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png' },
+    { name: 'shot2.png', url: `${base}/shot2.png`, size: png.length, type: 'image/png' },
+    { name: 'data.csv', url: `${base}/data.csv`, size: 40, type: 'text/csv' }] }),
+  'themed.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png' }], theme: { preset: 'paper', accent: '#123456', name: 'ACME', logo: `${base}/shot.png`, footer: 'ACME Inc.', favicon: `${base}/shot.png` } }),
+  'burn.html': buildPage({ kind: 'text', lang: 'en', created, files: [{ name: 'secret.txt', url: `${base}/secret.txt`, size: 6, type: 'text/plain' }], text: 'secret', syntax: null, burn: { delete: [`${base}/secret.txt`, `${base}/burn.html`] } }),
+};
+put('/secret.txt', 'text/plain', 'secret');
+// Encrypted burn page: text in an AKE1 file, key in the fragment.
+const rawKey = new Uint8Array(32).fill(7);
+const sealed = await encrypt(new TextEncoder().encode('top secret'), { name: 'note.txt', type: 'text/plain; charset=utf-8', size: 10 }, { rawKey, noncePrefix: new Uint8Array(8) });
+put('/note.aktar', 'application/octet-stream', sealed);
+pages['burn-enc.html'] = buildPage({ kind: 'encrypted', lang: 'en', created, encrypted: { url: `${base}/note.aktar`, size: sealed.length, password: false }, burn: { delete: [`${base}/note.aktar`, `${base}/burn-enc.html`] } });
+for (const [name, html] of Object.entries(pages)) put('/' + name, 'text/html; charset=utf-8', html);
+
+const browser = await puppeteer.launch({ headless: true, args: ['--no-first-run', '--lang=en-US', '-AppleLanguages', '(en-US)', '--autoplay-policy=no-user-gesture-required'] });
+const errors = [];
+const page = await browser.newPage();
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load resource|MEDIA_ERR|NotSupported/.test(m.text())) errors.push(m.text()); });
+const ok = (name) => console.log('ok - ' + name);
+const go = async (p) => { await page.goto(`${base}/${p}`, { waitUntil: 'networkidle0' }); };
+
+await go('file-audio.html');
+await page.waitForSelector('canvas.wave', { timeout: 5000 });
+ok('audio shows a waveform');
+
+await go('file-video.html');
+assert.equal(await page.$eval('video', (v) => v.getAttribute('poster')), `${base}/shot.png`);
+assert.equal(await page.$eval('video track', (t) => t.getAttribute('label')), 'English');
+await page.waitForFunction(() => document.querySelectorAll('.chapters li').length === 2, { timeout: 5000 });
+assert.deepEqual(await page.$$eval('.chapters li', (l) => l.map((x) => x.textContent)), ['0:00Intro', '0:00Main part']);
+assert.ok(await page.$('select[aria-label="Speed"]'));
+ok('video: poster, captions track, chapters, speed');
+
+await go('file-csv.html');
+await page.waitForSelector('table.data');
+assert.deepEqual(await page.$$eval('table.data td', (l) => l.map((x) => x.textContent)), ['a, b.png', '12', 'c.txt', '3']);
+ok('CSV file renders as a table');
+
+await go('text-md.html');
+assert.equal(await page.$eval('.md h1', (h) => h.textContent), 'Title');
+assert.equal(await page.$eval('.md strong', (h) => h.textContent), 'bold');
+assert.deepEqual(await page.$$eval('.md a', (l) => l.map((a) => a.getAttribute('href'))), ['https://example.com/']);
+assert.equal(await page.$eval('.md td:last-child', (h) => h.textContent), 'x|y');
+assert.equal(await page.$('.md script'), null);
+assert.ok(await page.$eval('.md', (m) => m.textContent.includes('<script>alert(1)</script>')));
+assert.equal(await page.$eval('.md input[type=checkbox]', (c) => c.checked), true);
+await page.click('xpath/.//button[text()="Source"]');
+assert.ok(await page.$('pre'));
+ok('Markdown renders safely and toggles to source');
+
+await go('gallery.html');
+await page.click('a.tile');
+await page.waitForSelector('.lb img');
+assert.match(await page.$eval('.lbbar span', (s) => s.textContent), /shot\.png\s+1 \/ 2/);
+await page.keyboard.press('ArrowRight');
+assert.match(await page.$eval('.lbbar span', (s) => s.textContent), /shot2\.png\s+2 \/ 2/);
+await page.keyboard.press('Escape');
+assert.equal(await page.$('.lb'), null);
+ok('gallery lightbox: open, next, Esc');
+
+await go('gallery.html?embed=1');
+assert.ok(await page.$eval('html', (h) => h.classList.contains('embed')));
+assert.equal(await page.$eval('.row', (r) => getComputedStyle(r).display), 'none');
+assert.equal(await page.$eval('footer a', (a) => a.href), `${base}/gallery.html`);
+ok('embed view hides chrome and links to the page');
+
+await go('file-csv.html');
+const context = browser.defaultBrowserContext();
+await context.overridePermissions(base, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write']);
+await page.click('xpath/.//button[text()="Copy embed code"]');
+const code = await page.evaluate(() => navigator.clipboard.readText());
+assert.equal(code, `<iframe src="${base}/file-csv.html?embed=1" title="data.csv" width="640" height="600" style="border:0;max-width:100%" loading="lazy" allowfullscreen></iframe>`);
+ok('embed code');
+
+await go('themed.html');
+assert.equal(await page.$eval('.brand span', (s) => s.textContent), 'ACME');
+assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#123456');
+assert.equal(await page.$eval('link[rel=icon]', (l) => l.href), `${base}/shot.png`);
+assert.match(await page.$eval('footer', (f) => f.textContent), /ACME Inc\.Shared with Aktar/);
+ok('theme: preset, accent, logo, footer, favicon');
+
+await go('burn.html');
+assert.equal(await page.$('pre'), null);
+await page.click('xpath/.//button[text()="Read the message"]');
+await page.waitForSelector('pre');
+await page.waitForFunction(() => document.body.innerText.includes('read and deleted'));
+assert.deepEqual(deleted.sort(), ['/burn.html', '/secret.txt']);
+ok('burn after reading: shown once, then deleted');
+
+deleted.length = 0;
+await page.goto(`${base}/burn-enc.html#k=${base64url(rawKey)}`, { waitUntil: 'networkidle0' });
+await page.click('xpath/.//button[text()="Read the message"]');
+await page.waitForFunction(() => document.body.innerText.includes('top secret'));
+assert.ok(await page.$('pre'), 'the message is shown as text');
+await page.waitForFunction(() => document.body.innerText.includes('read and deleted'));
+assert.deepEqual(deleted.sort(), ['/burn-enc.html', '/note.aktar']);
+ok('encrypted burn page decrypts, then deletes');
+
+// A key that doesn't open it: the error is shown and nothing is deleted.
+deleted.length = 0;
+put('/note.aktar', 'application/octet-stream', sealed);
+put('/burn-enc.html', 'text/html; charset=utf-8', pages['burn-enc.html']);
+await page.goto('about:blank');
+await page.goto(`${base}/burn-enc.html#k=${base64url(new Uint8Array(32).fill(9))}`, { waitUntil: 'networkidle0' });
+await page.click('xpath/.//button[text()="Read the message"]');
+await page.waitForSelector('.card .error');
+assert.ok(!(await page.evaluate(() => document.body.innerText.includes('couldn’t be deleted'))));
+assert.deepEqual(deleted, []);
+// No key at all: the message isn't offered.
+await page.goto(`${base}/burn-enc.html`, { waitUntil: 'networkidle0' });
+assert.equal(await page.$('xpath/.//button[text()="Read the message"]'), null);
+assert.match(await page.evaluate(() => document.body.innerText), /missing its key/);
+assert.deepEqual(deleted, []);
+ok('encrypted burn page keeps the message when it can\'t be opened');
+
+assert.deepEqual(errors.filter((e) => !/OperationError|damaged/.test(e)), []);
+await browser.close();
+server.close();
+rmSync(dir, { recursive: true, force: true });

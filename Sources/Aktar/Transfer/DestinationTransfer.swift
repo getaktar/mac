@@ -321,6 +321,12 @@ enum DestinationTransfer {
         }
         if config.sharePage == true { destination["sharePage"] = true }
         if let encryption = config.encryption { destination["encryption"] = encryption.rawValue }
+        // The page look (docs/share-pages.md, part 7); older apps ignore it.
+        if let theme = config.pageTheme?.normalized,
+           let data = try? JSONEncoder().encode(theme),
+           let object = try? JSONSerialization.jsonObject(with: data) {
+            destination["pageTheme"] = object
+        }
         // On unless it's false (docs/trash.md).
         if config.trash == false { destination["trash"] = false }
         // An SFTP server's key travels with it (docs/storage-backends.md).
@@ -477,7 +483,8 @@ enum DestinationTransfer {
             scpCommands: preset == .scp ? bool(object["scpCommands"]) : nil,
             nextcloud: nextcloud,
             githubBranch: preset == .github ? string(object["githubBranch"]) : nil,
-            immichLinks: preset == .immich ? string(object["immichLinks"]).flatMap(ImmichLinks.init(rawValue:)) : nil
+            immichLinks: preset == .immich ? string(object["immichLinks"]).flatMap(ImmichLinks.init(rawValue:)) : nil,
+            pageTheme: pageTheme(object["pageTheme"])
         )
         let credentials = StorageCredentials(
             accessKeyId: accessKeyId,
@@ -494,6 +501,15 @@ enum DestinationTransfer {
             expiresAt: int(root["expiresAt"]),
             sync: syncKey(root["sync"])
         )
+    }
+
+    /// Lenient: a field of the wrong type, an unknown preset, or a colour or
+    /// address the page would refuse is dropped; nil when nothing is left.
+    private static func pageTheme(_ value: Any?) -> PageTheme? {
+        guard let value, JSONSerialization.isValidJSONObject(value as Any),
+              let data = try? JSONSerialization.data(withJSONObject: value),
+              let theme = try? JSONDecoder().decode(PageTheme.self, from: data) else { return nil }
+        return theme.normalized
     }
 
     /// Lenient: anything missing or of the wrong type drops the field.

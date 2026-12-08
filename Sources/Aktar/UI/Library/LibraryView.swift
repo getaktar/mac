@@ -640,6 +640,7 @@ struct LibraryView: View {
                     Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
                 }
                 PageLinkMenuItem(record: record)
+                EditGalleryMenuItem(record: record)
             }
             Divider()
             Menu("Library") {
@@ -1982,6 +1983,7 @@ private struct UploadDetailView: View {
                         Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
                     }
                     PageLinkMenuItem(record: record)
+                    EditGalleryMenuItem(record: record)
                 }
                 Divider()
                 if isDeleting {

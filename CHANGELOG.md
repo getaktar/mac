@@ -13,6 +13,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (every piece of text with its place in the picture): Settings > General,
   Copy text as. Plain text stays the default. Spec:
   docs/text-from-screen.md, shared vectors docs/text-from-screen-vectors.json.
+- Page Look per destination (destination settings, Page Look): a theme
+  (Light, Dark, Paper, Mono, Night, Ocean), an accent color, a name and
+  logo at the top, a footer line, a tab icon, and Hide "Shared with Aktar".
+  Every page written for the destination gets it: share pages, galleries,
+  text and encrypted pages, request pages and closed links. It travels in
+  QR transfers. Spec: docs/share-pages.md, part 7.
+- Share Text Once (the panel's More menu): a text, encrypted on this Mac,
+  behind a link that can be read once. The page shows it, then deletes the
+  text and itself from the bucket. Expires after 1 hour, 1 day or 7 days.
+  S3 destinations only; the bucket's CORS rule for file requests now also
+  allows DELETE. Shows as "Share Once" in history.
+- Edit Gallery... in the Library (an upload's menu, and Library >
+  Galleries): reorder its files, remove some, add other uploads of the
+  same destination and pick the cover. Save writes the page again at the
+  same link.
+- File requests check what they receive: when a request names file types,
+  a file whose first bytes aren't that format is deleted unread; and with
+  Check Received Files with VirusTotal (Settings > General > File
+  Requests, API key in the Keychain), a file VirusTotal engines flag is
+  deleted. Only the file's SHA-256 is looked up. The notification says how
+  many files were refused.
 
 ## [0.28.0] - 2026-12-07
 

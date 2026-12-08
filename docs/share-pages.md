@@ -556,7 +556,185 @@ Cargo.toml; mobile `expo-crypto`'s AES-GCM (as the transfer codec) and
 `@noble/hashes` `pbkdf2Async` (600 000 iterations take a few seconds on a
 phone: show progress in the password prompt).
 
+## 6. Page features (December 2026)
+
+All of these are in `template.html`, so every app has them as soon as it
+ships the new template. Some need data an app writes; an app that doesn't
+write it yet gets the page without that part. Checked in a browser by the
+script in "Testing".
+
+### Embed (Ofis AKT-88)
+
+- `?embed` (any value) shows only the preview: no title, buttons, brand bar
+  or footer, a transparent background, and a small "Open ↗" link to the page
+  in the corner. Encrypted and request pages don't have it.
+- **Copy embed code** on file, text and gallery pages copies
+  `<iframe src="<page>?embed=1" title="<name>" width="640" height="<h>"
+  style="border:0;max-width:100%" loading="lazy" allowfullscreen></iframe>`,
+  h = 180 audio, 600 PDF and text files, 400 text pages, 480 galleries, 360
+  otherwise. The page URL never includes `?` or `#`.
+- **Copy link** copies the page URL without `?embed` (and without `#k=`
+  only on pages that have no key: encrypted pages keep copying `location.href`).
+- No oEmbed endpoint: it would be one more file per page for every app to
+  write, delete and purge. Notion, WordPress (Custom HTML), Ghost and blogs
+  take the iframe; Slack, Discord, X and iMessage read the Open Graph tags
+  the page already has.
+
+### Video (AKT-68)
+
+- `poster` is the file's `thumb` when there is one.
+- Speed: 0.5×, 0.75×, 1×, 1.25×, 1.5×, 2× next to the buttons.
+- `files[].captions`: `[{ "url", "lang", "label" }]`, WebVTT files; each is a
+  `<track kind="subtitles">`. When a caption is on another origin than the
+  page, the video gets `crossorigin="anonymous"` (then it needs CORS).
+- `files[].chapters`: the URL of a WebVTT file whose cues are chapters; the
+  page lists them under the video and seeks on click.
+- Apps don't write captions or chapters yet; Local transcripts (AKT-69) will.
+
+### Text and media previews (AKT-86)
+
+- Audio: a waveform drawn from the file (Web Audio, files up to 50 MB),
+  played part highlighted, click to seek; the normal player stays.
+- Text pages with `syntax` `markdown`, `csv`, `tsv` or `json`, and file
+  pages for text files up to 2 MB (by type or extension: .md, .csv, .tsv,
+  .json, text/*), show a formatted view with **Source** to switch:
+  Markdown (headings, lists, task lists, quotes, code blocks, tables, links
+  and images only http/https, everything made with `textContent`), CSV/TSV
+  as a table (first 1000 rows), JSON pretty-printed.
+- Not done: 3D models and Office documents (they'd need a renderer or a
+  first-page image made by the app).
+
+### Gallery lightbox (AKT-85)
+
+Clicking an image or video tile opens it full screen: ←/→, swipe, Esc,
+Open ↗. Other files still open in a new tab. Editing a gallery after it's
+made is app work (Library), not in the page.
+
+### Themes (AKT-84)
+
+`theme` (optional): `{ "preset", "accent", "name", "logo", "footer",
+"favicon" }`.
+
+- `preset`: `light`, `dark` (fixed, whatever the visitor's setting),
+  `paper`, `mono`, `night`, `ocean`; absent or unknown is the default (light
+  or dark by the visitor's setting).
+- `accent`: `#rrggbb` only.
+- `name` (80 characters) and `logo` (http/https image) at the top; a logo
+  that fails to load is removed.
+- `footer`: a line of text (200 characters) above "Shared with Aktar".
+- `favicon`: an http/https image for the tab.
+
+### Burn after reading (AKT-92)
+
+`burn`: `{ "delete": [presigned DELETE URLs] }` on a text page or an
+encrypted page (at most 4 URLs: the file and the page). The page first says
+the message can be read once; **Read the message** shows it (decrypting it
+for an encrypted page) and then sends the DELETEs. 404 counts as deleted; a
+failure says so. A password-protected encrypted page asks for the password
+instead and doesn't burn.
+
+- Link previews (Slack, iMessage) don't run scripts, so they can't burn it.
+- Presigned URLs last at most 7 days, so a burn page expires within 7 days.
+- The browser sends the DELETE to the storage endpoint, so the bucket's CORS
+  rule must allow `DELETE` from the page's origin (as Request Files does for
+  `PUT`).
+
+## 7. App side of part 6 (December 2026)
+
+What the apps write so the page features above show up. Same rules on Mac,
+Windows/Linux, iOS and Android; the Mac app is the reference. Strings in the
+apps' 17 languages like every other string.
+
+### Page look per destination (AKT-84)
+
+- Destination key `pageTheme` (absent is off): `{ "preset", "accent",
+  "name", "logo", "footer", "favicon", "hideBrand" }`, every field optional.
+  It travels in the destination transfer payload (optional key; older apps
+  ignore it).
+- Form, in the Share Page part (shown when Share Page, Encryption or file
+  requests can be used): **Page Look**: Theme (Default, Light, Dark, Paper,
+  Mono, Night, Ocean), Accent Colour (optional, `#rrggbb`), Name, Logo URL,
+  Footer Text, Icon URL, **Hide "Shared with Aktar"**. URLs must be http or
+  https; a bad one or a bad colour stops the save with a message under the
+  field. Name 80, footer 200 characters.
+- Every page written for the destination (file, gallery, text, encrypted,
+  request, closed, share-once) gets `theme` in its data (empty fields and
+  `hideBrand` left out), and `brand: false` when `hideBrand` is true.
+- Pages already written keep their old look until they're written again.
+
+### Share Once (AKT-92)
+
+A new action, **Share Text Once…** (Mac: the panel's More menu; Windows and
+Linux: the panel's text button menu and the tray; mobile: the Upload
+Clipboard screen's options): a sheet with the text (the clipboard's text
+filled in), **Expires** (1 hour, 1 day (default), 7 days) and the
+destination (only S3-kind destinations, which can presign; the others are
+left out of the list). **Create Link**:
+
+The text is at most 1,000,000 bytes of UTF-8: the page shows decrypted text
+inline only up to that size (the Mac refuses more; the desktop app has a
+256 KB cap and the mobile app none yet, to be aligned).
+
+1. The text is encrypted like an encrypted link (part 5, random key,
+   `meta` = `{ name: "message.txt", type: "text/plain; charset=utf-8",
+   size }`) and uploaded under the destination's key rules with the
+   destination's Delete after replaced by the chosen time (rounded up to 1
+   day for the lifecycle prefix, the page's `expires` stays exact). The page
+   goes next to it at `<file key>.html`.
+2. Page data: kind `encrypted`, `encrypted.url` the file's URL (public or
+   presigned like other encrypted pages), `expires`, and `burn.delete` =
+   presigned DELETE URLs of the file and of the page, valid until `expires`.
+3. The bucket's CORS rule must allow `DELETE` (and `GET`) from the page's
+   origin: the request CORS rule (part 4, "CORS") gets `DELETE` added to its
+   methods; the same fallbacks apply.
+4. The link copied is the page URL with `#k=<key>`; never shortened (a
+   shortener would see the key only if it were in the URL it's given, but
+   keep it simple: no short link).
+5. History: a record with source "Share Once", the page key as
+   `sharePageKey`; delete and Undo remove both objects. A record whose
+   objects are gone (read) shows the link as unavailable when checked, as
+   any deleted file.
+
+### Edit a gallery (AKT-85)
+
+The Library's gallery (records that share one `.gallery.html` page key) gets
+**Edit Gallery…**: its files in order, with Move Up/Down (and drag where the
+platform has it), Remove (takes the file off the page; the upload stays, its
+record loses the `sharePageKey`), **Add Uploads…** (other uploads of the
+same destination from the Library), and **Set as Cover** (moves that file
+first: the first image is the page's og:image and first tile). **Save**
+writes the page again at the same key (same link), with the same `created`
+and `expires`, and purges it like Replace File does. A gallery left with no
+files is closed (kind `closed`) instead.
+
+### Checking received files (AKT-91)
+
+When collecting a file request (part 4, "Collecting"), after the download
+and before the upload:
+
+1. **Type check:** when the request has file types, the first bytes must
+   agree with the extension for the formats that have a signature: png, jpg
+   / jpeg, gif, webp, pdf, zip (also docx, xlsx, pptx), heic, mp4 / mov,
+   mp3, wav. Another format, or no signature to check, passes. A mismatch is
+   deleted unread with its `.json`, counted as refused.
+2. **VirusTotal (optional, off):** Settings, Requests part: **Check Received
+   Files with VirusTotal** and an API key (kept with the other secrets).
+   The file's SHA-256 is looked up (`GET
+   https://www.virustotal.com/api/v3/files/<sha256>`, header `x-apikey`);
+   the file itself is never sent. `last_analysis_stats.malicious` of 1 or
+   more refuses it (deleted, counted). 404 (unknown), a rate limit (429) or
+   a network error lets it through and is logged.
+3. The check's notification adds "1 file was refused" / "{n} files were
+   refused" (with the reason when it's one file: "not a PNG file" /
+   "VirusTotal: flagged by {n} engines").
+4. The size limit (`maxBytes`) stays as it is.
+
 ## Testing
+
+`node docs/share-page/browser-test.mjs` (run where `puppeteer` resolves,
+for example the browser extension's folder) checks the views of part 6 in
+Chrome: waveform, video extras, CSV and Markdown, lightbox, embed, themes and
+both burn pages.
 
 - `node docs/share-page/test.mjs` (template, reference, vectors).
 - Each app: unit tests for filling the template (escaping, head tags, data

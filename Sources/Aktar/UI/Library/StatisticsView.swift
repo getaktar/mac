@@ -86,7 +86,7 @@ struct StatisticsView: View {
     // MARK: - Data
 
     private func item(_ record: UploadRecord) -> LibraryStatistics.Item {
-        let source: LibraryStatistics.Source = record.importSource != nil ? .imported
+        let source: LibraryStatistics.Source = record.importSource != nil && record.importSource != ShareOnce.source ? .imported
             : record.requestID != nil ? .fileRequests
             : record.watchedFolderID != nil ? .watchedFolders : .byHand
         return LibraryStatistics.Item(

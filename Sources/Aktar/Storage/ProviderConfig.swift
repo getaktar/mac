@@ -194,6 +194,10 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     /// A folder on this Mac: its security-scoped bookmark, base64. Never
     /// transferred.
     var folderBookmark: String?
+    /// How the pages written here look (docs/share-pages.md, part 7): a
+    /// preset, accent, name, logo, footer, icon, and whether "Shared with
+    /// Aktar" shows; nil is the default look. Travels in QR transfers.
+    var pageTheme: PageTheme?
 
     /// The path template of a new destination. Saved ones keep theirs.
     static let defaultObjectPathTemplate = "{year}/{month}/{short}.{ext}"
@@ -261,6 +265,7 @@ extension DestinationConfig {
         githubBranch = container.lenient(String.self, .githubBranch)
         immichLinks = container.lenient(ImmichLinks.self, .immichLinks)
         folderBookmark = container.lenient(String.self, .folderBookmark)
+        pageTheme = container.lenient(PageTheme.self, .pageTheme)
     }
 }
 

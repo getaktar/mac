@@ -341,6 +341,14 @@ final class LibraryStore {
         changed(.gallery(gallery.id))
     }
 
+    /// Edit Gallery: its files in their new order, and its title.
+    func updateGallery(_ gallery: LibraryGallery, memberIDs: [UUID], title: String, now: Date = .now) {
+        gallery.memberIDs = LibraryGallery.encode(memberIDs)
+        gallery.title = title
+        gallery.updatedAt = now
+        changed(.gallery(gallery.id))
+    }
+
     func setGalleryClosed(_ gallery: LibraryGallery, closed: Bool, now: Date = .now) {
         gallery.closed = closed ? true : nil
         gallery.updatedAt = now

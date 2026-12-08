@@ -1069,7 +1069,7 @@ final class UploadManager {
                             encrypted: encryptionKeys.map { (fileLink, bodySize, $0.salt != nil) }
                         )
                         // While its link is closed the page is rebuilt aside.
-                        try await self.writePage(page, key: self.pageWriteKey(pageKey, destinationID: destination.id), provider: provider)
+                        try await self.writePage(page, key: self.pageWriteKey(pageKey, destinationID: destination.id), provider: provider, destination: destination)
                         share = ShareOutcome(pageKey: pageKey, fileLink: fileLink, fragment: encryptionKeys?.fragment, keys: encryptionKeys)
                     } catch let error as CancellationError {
                         throw error

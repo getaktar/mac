@@ -308,11 +308,14 @@ enum CORSXML {
         }
     }
 
-    /// Aktar's rule for `origin`: PUT with the two headers the page sends.
+    /// Aktar's rule for `origin`: PUT with the two headers a request page
+    /// sends, and DELETE for a Share Once page burning its message
+    /// (docs/share-pages.md, part 7).
     static func ruleXML(origin: String) -> String {
         "<ID>\(FileRequests.corsRuleID)</ID>"
             + "<AllowedOrigin>\(escape(origin))</AllowedOrigin>"
             + "<AllowedMethod>PUT</AllowedMethod>"
+            + "<AllowedMethod>DELETE</AllowedMethod>"
             + "<AllowedHeader>content-type</AllowedHeader>"
             + "<AllowedHeader>if-none-match</AllowedHeader>"
             + "<ExposeHeader>etag</ExposeHeader>"
@@ -341,7 +344,7 @@ enum CORSXML {
         [
           {
             "AllowedOrigins": ["\(origin)"],
-            "AllowedMethods": ["PUT"],
+            "AllowedMethods": ["PUT", "DELETE"],
             "AllowedHeaders": ["content-type", "if-none-match"],
             "ExposeHeaders": ["etag"],
             "MaxAgeSeconds": 3600
@@ -394,11 +397,12 @@ enum CORSPreflight {
         conditional ? ["content-type", "if-none-match"] : ["content-type"]
     }
 
-    /// Whether a preflight reply lets a page on `origin` PUT with
-    /// `headers`: a 2xx answer whose Allow-Origin is the origin (or `*`),
-    /// whose Allow-Methods has PUT (or `*`) and whose Allow-Headers has
-    /// every header (or `*`). Header names are matched case-insensitively.
-    static func allows(status: Int, headers: [String: String], origin: String, requestHeaders: [String]) -> Bool {
+    /// Whether a preflight reply lets a page on `origin` send `method`
+    /// (PUT unless said) with `headers`: a 2xx answer whose Allow-Origin is
+    /// the origin (or `*`), whose Allow-Methods has the method (or `*`) and
+    /// whose Allow-Headers has every header (or `*`). Header names are
+    /// matched case-insensitively.
+    static func allows(status: Int, headers: [String: String], origin: String, method: String = "PUT", requestHeaders: [String]) -> Bool {
         guard (200..<300).contains(status) else { return false }
         func value(_ name: String) -> String? {
             headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
@@ -409,8 +413,8 @@ enum CORSPreflight {
         let allowedOrigin = value("Access-Control-Allow-Origin")?.trimmingCharacters(in: .whitespaces)
         guard allowedOrigin == "*" || allowedOrigin == origin else { return false }
         let methods = list("Access-Control-Allow-Methods")
-        guard methods.contains("*") || methods.contains("put") else { return false }
+        guard methods.contains("*") || methods.contains(method.lowercased()) else { return false }
         let allowedHeaders = list("Access-Control-Allow-Headers")
-        return allowedHeaders.contains("*") || requestHeaders.allSatisfy { allowedHeaders.contains($0.lowercased()) }
+        return requestHeaders.isEmpty || allowedHeaders.contains("*") || requestHeaders.allSatisfy { allowedHeaders.contains($0.lowercased()) }
     }
 }

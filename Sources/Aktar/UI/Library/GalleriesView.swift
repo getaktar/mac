@@ -97,6 +97,9 @@ struct GalleriesView: View {
                 do { try await appState.uploadManager.setGalleryClosed(gallery, closed: gallery.closed != true) } catch { self.error = BulkReport.shortReason(error) }
             }
         }
+        Button("Edit Gallery\u{2026}") {
+            EditGalleryWindowController.shared.show(appState.uploadManager.galleryEditTarget(for: gallery), appState: appState)
+        }
         Button("Select Uploads") { selectUploads(gallery.members) }
         Divider()
         Button("Delete Page\u{2026}", role: .destructive) { deleting = gallery }

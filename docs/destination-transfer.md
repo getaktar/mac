@@ -69,7 +69,9 @@ link   = "aktar://import#" + base64url(bytes)   (RFC 4648 URL alphabet, no paddi
   `shortLinks` (the short link settings object; see docs/short-links.md),
   `sshHostKey` (an SFTP server's public key, `ssh-ed25519 AAAA...`; see
   docs/storage-backends.md), `trash` (`false` only, when the trash is off;
-  see docs/trash.md).
+  see docs/trash.md), `pageTheme` (the page look, `{preset, accent, name,
+  logo, footer, favicon, hideBrand}`, every field optional; see
+  docs/share-pages.md, part 7).
   Optional fields are omitted when unset. `isDefault` is never sent.
 - `keyPassphrase` (SFTP: the private key's passphrase) is omitted when
   unset. A destination that isn't S3 travels as format 2
@@ -122,6 +124,10 @@ link   = "aktar://import#" + base64url(bytes)   (RFC 4648 URL alphabet, no paddi
   (or `custom` with a readable `custom` definition); `shortLinkToken` is
   only kept along with it. `trash`: only `false` counts (anything else is
   on, the default); older apps ignore it, so the trash is on there.
+  `pageTheme`: a field of the wrong type, an unknown `preset`, an `accent`
+  that isn't `#rrggbb` or a `logo`/`favicon` that isn't http or https is
+  dropped (`name` cut to 80 characters, `footer` to 200); unset when nothing
+  is left. Older apps ignore it, so their pages keep the default look.
 - The `minimal` test vector exercises these rules.
 
 ## On the Mac

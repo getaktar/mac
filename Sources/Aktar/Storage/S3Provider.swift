@@ -280,6 +280,13 @@ final class S3Provider: StorageBackend, Sendable {
         return try await s3.signURL(url: try endpointURL(for: objectKey), httpMethod: .PUT, headers: headers, expires: .seconds(seconds))
     }
 
+    /// A presigned DELETE, for a Share Once page that deletes its file and
+    /// itself once it's read (docs/share-pages.md, "Burn after reading").
+    /// Nothing but `host` is signed, so the browser's plain DELETE matches.
+    func presignedDELETE(for objectKey: String, expiresIn seconds: Int64) async throws -> URL {
+        try await s3.signURL(url: try endpointURL(for: objectKey), httpMethod: .DELETE, expires: .seconds(seconds))
+    }
+
     // MARK: - CORS
 
     /// Makes sure the bucket lets pages on `origin` PUT into it, for file
@@ -311,21 +318,31 @@ final class S3Provider: StorageBackend, Sendable {
     /// `CORSPreflight`). Unsigned, like the browser's. False when there's
     /// no answer.
     func allowsBrowserPUT(from origin: String, objectKey: String, conditional: Bool) async -> Bool {
+        await allowsBrowser(method: "PUT", from: origin, objectKey: objectKey, headers: CORSPreflight.requestHeaders(conditional: conditional))
+    }
+
+    /// The same for the DELETEs a Share Once page sends (no headers).
+    func allowsBrowserDELETE(from origin: String, objectKey: String) async -> Bool {
+        await allowsBrowser(method: "DELETE", from: origin, objectKey: objectKey, headers: [])
+    }
+
+    private func allowsBrowser(method: String, from origin: String, objectKey: String, headers: [String]) async -> Bool {
         guard let url = try? endpointURL(for: objectKey) else { return false }
-        let headers = CORSPreflight.requestHeaders(conditional: conditional)
         var request = URLRequest(url: url)
         request.httpMethod = "OPTIONS"
         request.timeoutInterval = 20
         request.setValue(origin, forHTTPHeaderField: "Origin")
-        request.setValue("PUT", forHTTPHeaderField: "Access-Control-Request-Method")
-        request.setValue(headers.joined(separator: ","), forHTTPHeaderField: "Access-Control-Request-Headers")
+        request.setValue(method, forHTTPHeaderField: "Access-Control-Request-Method")
+        if !headers.isEmpty {
+            request.setValue(headers.joined(separator: ","), forHTTPHeaderField: "Access-Control-Request-Headers")
+        }
         guard let (_, response) = try? await Self.controlSession.data(for: request),
               let http = response as? HTTPURLResponse else { return false }
         var fields: [String: String] = [:]
         for (name, value) in http.allHeaderFields {
             if let name = name as? String, let value = value as? String { fields[name] = value }
         }
-        return CORSPreflight.allows(status: http.statusCode, headers: fields, origin: origin, requestHeaders: headers)
+        return CORSPreflight.allows(status: http.statusCode, headers: fields, origin: origin, method: method, requestHeaders: headers)
     }
 
     /// Makes sure the bucket has one lifecycle rule per expiry duration (see

@@ -55,8 +55,14 @@ struct SharePage: Equatable {
     var encrypted: Encrypted?
     var request: Request?
     /// Nil leaves it out of the data, which shows the "Shared with Aktar"
-    /// footer; v1 never sets it.
+    /// footer; false when the destination's look hides it (see `styled`).
     var brand: Bool?
+    /// The destination's look (`PageTheme`), set by `styled(with:)`.
+    var theme: PageTheme? = nil
+    /// Burn after reading: presigned DELETEs of the file and the page,
+    /// sent by the page once the message is shown (docs/share-pages.md,
+    /// part 6). At most 4.
+    var burn: [String]? = nil
 
     init(kind: Kind, lang: String, created: Date, expires: Date? = nil, files: [File]? = nil, text: String? = nil,
          syntax: String? = nil, encrypted: Encrypted? = nil, request: Request? = nil, brand: Bool? = nil) {
@@ -191,7 +197,32 @@ enum SharePages {
             fields.append(("request", .object(requestFields)))
         }
         if page.brand == false { fields.append(("brand", .bool(false))) }
+        if let theme = page.theme?.dataValue { fields.append(("theme", theme)) }
+        if let burn = page.burn, !burn.isEmpty {
+            fields.append(("burn", .object([("delete", .array(burn.prefix(4).map { .string($0) }))])))
+        }
         return JSJSON.object(fields).serialized
+    }
+
+    /// What a page written earlier says about itself, read back from its
+    /// data (Edit Gallery writes the page again with the same `created`
+    /// and `expires`). Nil when the HTML isn't a page Aktar wrote.
+    static func pageData(fromHTML html: String) -> (created: Date, expires: Date?, fileURLs: [String])? {
+        guard let start = html.range(of: #"<script id="aktar-data" type="application/json">"#),
+              let end = html.range(of: "</script>", range: start.upperBound..<html.endIndex),
+              let object = (try? JSONSerialization.jsonObject(with: Data(html[start.upperBound..<end.lowerBound].utf8))) as? [String: Any],
+              let created = (object["created"] as? String).flatMap(parseISODate) else { return nil }
+        let expires = (object["expires"] as? String).flatMap(parseISODate)
+        let files = (object["files"] as? [[String: Any]] ?? []).compactMap { $0["url"] as? String }
+        return (created, expires, files)
+    }
+
+    private static func parseISODate(_ string: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        if let date = formatter.date(from: string) { return date }
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: string)
     }
 
     /// "2026-11-09T12:00:00Z".
@@ -479,9 +510,11 @@ enum SharePages {
 enum SharePagePublisher {
     /// A plain PUT (the file's key was free, so this one is too), served
     /// inline as HTML with a short cache time.
-    static func write(_ page: SharePage, key: String, provider: any StorageBackend, template: String) async throws {
+    /// `cacheControl`: a page read once (Share Once) is sent with
+    /// `no-store`, so no cache keeps it after it's burned.
+    static func write(_ page: SharePage, key: String, provider: any StorageBackend, template: String, cacheControl: String = SharePages.cacheControl) async throws {
         let html = SharePages.build(page, template: template)
-        try await provider.putObject(data: Data(html.utf8), objectKey: key, contentType: SharePages.contentType, cacheControl: SharePages.cacheControl)
+        try await provider.putObject(data: Data(html.utf8), objectKey: key, contentType: SharePages.contentType, cacheControl: cacheControl)
     }
 
     /// After a file is deleted: its page, unless another upload still
