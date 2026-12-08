@@ -142,6 +142,7 @@ private struct GeneralSettingsView: View {
     @AppStorage(UploadManager.reuseDuplicatesKey) private var reuseDuplicates = true
     @AppStorage(UploadManager.instantLinksKey) private var instantLinks = true
     @AppStorage(CopiedLink.shiftDefaultsKey) private var shiftCopiedLink = CopiedLink.file.rawValue
+    @AppStorage(TextRecognition.Format.settingKey) private var textFormat = TextRecognition.Format.plain.rawValue
     @State private var language = AppLanguage.override
     /// Refreshed when Aktar comes back to the front (after System Settings).
     @State private var canRecordScreen = ScreenCapture.hasPermission
@@ -260,6 +261,25 @@ private struct GeneralSettingsView: View {
                         title: "Copy text from screen",
                         subtitle: "Select an area and its text is copied, read on this Mac. Nothing is uploaded."
                     )
+                    SettingsCardDivider()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Copy text as")
+                            Text("Markdown keeps tables as tables. JSON has every piece of text with its place in the picture.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Picker("Copy text as", selection: $textFormat) {
+                            Text("Plain Text").tag(TextRecognition.Format.plain.rawValue)
+                            Text("Markdown").tag(TextRecognition.Format.markdown.rawValue)
+                            Text("JSON").tag(TextRecognition.Format.json.rawValue)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    .padding(12)
                     SettingsCardDivider()
                     ShortcutRow(
                         name: .readQRCode,

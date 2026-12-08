@@ -320,6 +320,8 @@ targets:
         buildPhase: resources
       - path: docs/library-fold-vectors.json
         buildPhase: resources
+      - path: docs/text-from-screen-vectors.json
+        buildPhase: resources
     dependencies:
       - package: Soto
         product: SotoS3

@@ -31,9 +31,59 @@ screen to select from.
    clipboard goes back to what it held before the snipping bar.
 5. The screenshot file is deleted right away.
 
+## Formats (Settings, next to the shortcut)
+
+What goes on the clipboard: **Plain text** (the default, as above),
+**Markdown** or **JSON**. Every platform turns what its engine read into
+the same rows of cells first, then writes the format the same way;
+`docs/text-from-screen-vectors.json` holds cases the Mac and the desktop
+app both test against (the desktop app keeps a copy, checked equal).
+
+### Pieces and rows
+
+A piece is a run of text with its box, in fractions of the image (0 to 1,
+origin top left): Vision's observations on the Mac; on Windows each OCR
+line's words, and on Linux Tesseract's `tsv` words of one line, split into
+pieces where the gap between two words is wider than the line's tallest
+word (a table's columns).
+
+1. Pieces sorted by the middle of their box, top first (ties: left first,
+   then by text).
+2. A piece joins the current row when its middle is less than half the
+   row's first piece's height away from that piece's middle; otherwise it
+   starts a row.
+3. A row's cells are its pieces left to right (ties: by text), each
+   trimmed. Empty pieces are dropped before anything else.
+
+### Plain text
+
+Cells joined by a tab, rows by a newline. Nothing else changes.
+
+### Markdown
+
+- A table is two or more rows in a row that each have two or more cells.
+  Its first row is the header, then `| --- |` for each column. A row with
+  fewer cells than the widest row is padded with empty cells at the end.
+  In cells, `\` becomes `\\`, `|` becomes `\|`.
+- Other rows are lines of text, cells joined by one space, written as they
+  are (no escaping: it's text to paste).
+- A blank line between a table and the text around it; nothing else.
+
+### JSON
+
+```json
+{"format": "aktar-text", "version": 1, "text": "<the plain text>",
+ "rows": [{"cells": [{"text": "Name", "box": [0.1, 0.05, 0.2, 0.04]}]}]}
+```
+
+`box` is `[x, y, width, height]` (top left, fractions) rounded to 4
+places. Key order and spacing aren't part of the format.
+
 ## Where
 
 - Mac: `Capture/TextRecognition.swift` (tested), `Capture/ScreenTextReader.swift`,
-  `KeyboardShortcuts.Name.copyTextFromScreen`.
-- Windows/Linux: `src-tauri/src/text_reader.rs`, `AppShortcut::CopyText`,
-  tray item `copy-text`, command `copy_text_from_screen`.
+  `KeyboardShortcuts.Name.copyTextFromScreen`, setting `textFromScreenFormat`.
+- Windows/Linux: `src-tauri/src/text_reader.rs`, `src-tauri/src/text_format.rs`
+  (tested, with the vectors in `src-tauri/tests/fixtures/text-from-screen-vectors.json`),
+  `AppShortcut::CopyText`, tray item `copy-text`, command `copy_text_from_screen`,
+  setting `text_format`.

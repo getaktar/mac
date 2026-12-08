@@ -39,4 +39,36 @@ final class TextRecognitionTests: XCTestCase {
         ]
         XCTAssertEqual(TextRecognition.lines(from: pieces), "left\tright\nbelow")
     }
+
+    // MARK: Formats (docs/text-from-screen.md, shared vectors)
+
+    private struct Vectors: Decodable {
+        struct Case: Decodable {
+            struct Piece: Decodable { let text: String; let box: [Double] }
+            let name: String
+            let pieces: [Piece]
+            let plain: String
+            let markdown: String
+        }
+        let cases: [Case]
+    }
+
+    func testSharedVectors() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "text-from-screen-vectors", withExtension: "json"))
+        let data = try Data(contentsOf: url)
+        let vectors = try JSONDecoder().decode(Vectors.self, from: data)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let expectedJSON = try XCTUnwrap(raw["cases"] as? [[String: Any]]).map { $0["json"] as? NSDictionary }
+        XCTAssertFalse(vectors.cases.isEmpty)
+        for (index, vector) in vectors.cases.enumerated() {
+            let rows = TextRecognition.rows(from: vector.pieces.map {
+                TextRecognition.Piece(text: $0.text, box: CGRect(x: $0.box[0], y: $0.box[1], width: $0.box[2], height: $0.box[3]))
+            })
+            XCTAssertEqual(TextRecognition.format(rows, as: .plain), vector.plain, vector.name)
+            XCTAssertEqual(TextRecognition.format(rows, as: .markdown), vector.markdown, vector.name)
+            let json = TextRecognition.format(rows, as: .json)
+            let parsed = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? NSDictionary, vector.name)
+            XCTAssertEqual(parsed, expectedJSON[index], vector.name)
+        }
+    }
 }

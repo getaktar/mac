@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Copy Text from Screen can copy Markdown (tables stay tables) or JSON
+  (every piece of text with its place in the picture): Settings > General,
+  Copy text as. Plain text stays the default. Spec:
+  docs/text-from-screen.md, shared vectors docs/text-from-screen-vectors.json.
+
 ## [0.28.0] - 2026-12-07
 
 ### Added
