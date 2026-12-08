@@ -1,0 +1,294 @@
+import AppKit
+import ScreenCaptureKit
+
+/// Aktar's own capture (docs/capture-editor.md, "Capture overlay"): a still
+/// of every display first (ScreenCaptureKit), then the overlay over the
+/// stills, so menus and hover states stay as they were. The capture goes
+/// into the captures folder and on to the action picked in the toolbar
+/// (or "After a capture").
+@MainActor
+enum AktarCapture {
+    private static var isRunning = false
+
+    /// What the overlay hands back.
+    enum Action: Equatable {
+        case upload, edit, copy, save, pin
+        /// Enter / double-click: what "After a capture" says (or Add to
+        /// Steps while a step session runs).
+        case defaultAction
+        /// S or the toolbar's Scroll: a scrolling capture of the area.
+        case scroll
+        /// Steps: starts a step session with it, or adds it to the one
+        /// running.
+        case steps
+    }
+
+    struct Outcome {
+        let image: CGImage
+        let action: Action
+        /// Where it was on screen (Cocoa coordinates), for Pin.
+        let screenFrame: CGRect
+        let scale: Double
+        /// The display it's on, for a scrolling capture.
+        var displayID: CGDirectDisplayID? = nil
+    }
+
+    /// What the overlay is opened for: from the More menu's Scrolling
+    /// Capture, taking an area starts scrolling.
+    enum Intent {
+        case capture, scrolling
+    }
+
+    private(set) static var intent: Intent = .capture
+
+    /// One display's still and what the overlay needs about it.
+    struct DisplayStill {
+        let screen: NSScreen
+        let displayID: CGDirectDisplayID
+        /// For R: the display's UUID where macOS has one.
+        let identity: String
+        /// sRGB, the display's pixels.
+        let image: CGImage
+        let scale: CGFloat
+        /// Windows on it, front to back, in its pixels.
+        let windows: [OverlayWindow]
+    }
+
+    /// `paste`: Capture, upload and paste; used when the action uploads.
+    static func start(paste: PasteRequest?, appState: AppState, intent: Intent = .capture) {
+        guard !isRunning else { return }
+        self.intent = intent
+        // From the panel: Aktar is in front only because the panel opened,
+        // so give the screen back to the app that was there (else the
+        // Library window would be in the stills).
+        let restore = MenuBarPanelController.panelIsKey ? MenuBarPanelController.appBeforePanel : nil
+        NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
+        guard CGPreflightScreenCaptureAccess() else {
+            askForPermission(paste: paste, appState: appState)
+            return
+        }
+        isRunning = true
+        Task {
+            defer { isRunning = false }
+            if let restore, !restore.isTerminated, restore.activate() {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            let delay = CaptureSettings.delay
+            if delay > 0 {
+                await Countdown.run(seconds: delay)
+            }
+            guard let stills = await takeStills(), !stills.isEmpty else {
+                showFailure()
+                return
+            }
+            guard var outcome = await CaptureOverlaySession.run(stills: stills) else { return }
+            if self.intent == .scrolling, outcome.action == .defaultAction { outcome = Outcome(image: outcome.image, action: .scroll, screenFrame: outcome.screenFrame, scale: outcome.scale, displayID: outcome.displayID) }
+            self.intent = .capture
+            deliver(outcome, paste: paste)
+        }
+    }
+
+    /// A finished capture (from the overlay or a scrolling capture) into
+    /// the captures folder and on to its action.
+    static func deliver(_ outcome: Outcome, paste: PasteRequest?) {
+        if outcome.action == .scroll {
+            guard let displayID = outcome.displayID else {
+                NSSound.beep()
+                return
+            }
+            ScrollingCaptureSession.start(displayID: displayID, screenFrame: outcome.screenFrame, scale: CGFloat(outcome.scale), paste: paste)
+            return
+        }
+        let center = CaptureCenter.shared
+        guard let capture = center.add(outcome.image, scale: outcome.scale) else {
+            NSSound.beep()
+            return
+        }
+        let id = capture.id
+        let request = paste.map { PasteRequest(processID: $0.processID, deadline: Date.now.addingTimeInterval(30)) }
+        var action = outcome.action
+        let steps = StepSession.shared
+        if action == .steps || (action == .defaultAction && steps.isActive) {
+            steps.add(id)
+            return
+        }
+        if action == .defaultAction {
+            switch CaptureSettings.afterCapture {
+            case .upload: action = .upload
+            case .editor: action = .edit
+            case .quickAccess:
+                QuickAccessController.shared.show(captureID: id)
+                return
+            }
+        }
+        switch action {
+        case .upload:
+            center.upload(id, paste: request)
+            if CaptureSettings.afterCapture == .quickAccess {
+                QuickAccessController.shared.show(captureID: id)
+            }
+        case .edit:
+            center.edit(id)
+        case .copy:
+            CaptureCenter.copy(outcome.image)
+        case .save:
+            CaptureCenter.saveAs(outcome.image, suggestedName: CaptureImageFiles.filename(for: capture.createdAt))
+        case .pin:
+            PinWindowController.show(image: outcome.image, captureID: id, scale: outcome.scale, at: outcome.screenFrame)
+        case .defaultAction, .scroll, .steps:
+            break
+        }
+    }
+
+    // MARK: - Stills
+
+    /// A still of every display, with the windows on it for clicking one.
+    static func takeStills() async -> [DisplayStill]? {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else { return nil }
+        let windowList = visibleWindows()
+        var stills: [DisplayStill] = []
+        for screen in NSScreen.screens {
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
+            let displayID = CGDirectDisplayID(number.uint32Value)
+            guard let display = content.displays.first(where: { $0.displayID == displayID }) else { continue }
+            let scale = screen.backingScaleFactor
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let configuration = SCStreamConfiguration()
+            configuration.width = Int(CGFloat(display.width) * scale)
+            configuration.height = Int(CGFloat(display.height) * scale)
+            configuration.showsCursor = false
+            configuration.captureResolution = .best
+            guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration),
+                  let normalized = CaptureImageIO.normalized(image) else { continue }
+            let bounds = CGDisplayBounds(displayID)
+            let windows = windowList.compactMap { window -> OverlayWindow? in
+                guard bounds.intersects(window.frame) else { return nil }
+                let pixels = WindowPick.pixels(of: window.frame.intersection(bounds), display: bounds, scale: scale)
+                return OverlayWindow(id: window.id, frame: pixels)
+            }
+            stills.append(DisplayStill(screen: screen, displayID: displayID, identity: identity(of: displayID), image: normalized, scale: scale, windows: windows))
+        }
+        return stills
+    }
+
+    static func identity(of displayID: CGDirectDisplayID) -> String {
+        if let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue(),
+           let string = CFUUIDCreateString(nil, uuid) as String? {
+            return string
+        }
+        return String(displayID)
+    }
+
+    /// Normal windows on screen, front to back, in global points (top left
+    /// origin), without Aktar's own.
+    private static func visibleWindows() -> [OverlayWindow] {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        return list.compactMap { info in
+            guard (info[kCGWindowLayer as String] as? Int) == 0,
+                  (info[kCGWindowOwnerPID as String] as? Int32) != ownPID,
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let number = info[kCGWindowNumber as String] as? UInt32,
+                  let boundsDictionary = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: boundsDictionary as CFDictionary),
+                  frame.width >= 40, frame.height >= 40 else { return nil }
+            return OverlayWindow(id: CGWindowID(number), frame: frame)
+        }
+    }
+
+    /// A window clicked in the overlay, on its own: what's behind or over
+    /// it isn't in the image, and its shadow is when "Include window
+    /// shadow" is on. Nil when ScreenCaptureKit can't (the overlay then
+    /// takes its rectangle from the still).
+    static func captureWindow(_ id: CGWindowID) async -> (image: CGImage, scale: Double)? {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+              let window = content.windows.first(where: { $0.windowID == id }) else { return nil }
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let configuration = SCStreamConfiguration()
+        let scale = CGFloat(filter.pointPixelScale)
+        configuration.width = Int(filter.contentRect.width * scale)
+        configuration.height = Int(filter.contentRect.height * scale)
+        configuration.showsCursor = false
+        configuration.ignoreShadowsSingleWindow = !CaptureSettings.includeWindowShadow
+        configuration.captureResolution = .best
+        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration),
+              let normalized = CaptureImageIO.normalized(image) else { return nil }
+        return (normalized, Double(scale))
+    }
+
+    // MARK: - Permission
+
+    /// Without Screen Recording: say so, with Open System Settings, and
+    /// offer macOS's own tool for this capture.
+    private static func askForPermission(paste: PasteRequest?, appState: AppState) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Allow Aktar to record the screen")
+        alert.informativeText = String(localized: "Aktar\u{2019}s capture needs Screen Recording permission. Turn on Aktar in System Settings > Privacy & Security > Screen & System Audio Recording. For now, this capture can use macOS\u{2019}s screenshot tool.")
+        alert.addButton(withTitle: String(localized: "Open System Settings"))
+        alert.addButton(withTitle: String(localized: "Use macOS Screenshot"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            if !CGRequestScreenCaptureAccess() { SystemSettingsLink.open(.screenRecording) }
+        case .alertSecondButtonReturn:
+            Task {
+                guard let input = await ScreenCapture.captureWithSystemTool(checkingPermission: false) else { return }
+                let canPaste = paste != nil && PasteService.ensurePermission()
+                appState.uploadManager.upload([input], paste: canPaste ? paste : nil)
+            }
+        default:
+            break
+        }
+    }
+
+    private static func showFailure() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Capture couldn\u{2019}t start")
+        alert.informativeText = String(localized: "macOS didn\u{2019}t hand over a picture of the screen. Check Screen Recording for Aktar in System Settings, then try again.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.runModal()
+    }
+}
+
+// MARK: - Capture delay
+
+/// The capture delay's countdown, near the cursor.
+@MainActor
+enum Countdown {
+    static func run(seconds: Int) async {
+        let size = CGSize(width: 64, height: 64)
+        let mouse = NSEvent.mouseLocation
+        let panel = NSPanel(contentRect: CGRect(x: mouse.x + 16, y: mouse.y - 16 - size.height, width: size.width, height: size.height),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.level = .screenSaver
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.ignoresMouseEvents = true
+        panel.hasShadow = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let label = NSTextField(labelWithString: "")
+        label.font = .monospacedDigitSystemFont(ofSize: 30, weight: .semibold)
+        label.textColor = .white
+        label.alignment = .center
+        let background = NSVisualEffectView(frame: CGRect(origin: .zero, size: size))
+        background.material = .hudWindow
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = size.width / 2
+        background.layer?.masksToBounds = true
+        label.frame = CGRect(x: 0, y: (size.height - 38) / 2, width: size.width, height: 38)
+        background.addSubview(label)
+        panel.contentView = background
+        panel.orderFrontRegardless()
+        for remaining in stride(from: seconds, through: 1, by: -1) {
+            label.stringValue = "\(remaining)"
+            try? await Task.sleep(for: .seconds(1))
+        }
+        panel.orderOut(nil)
+        // Let the window server drop it before the stills.
+        try? await Task.sleep(for: .milliseconds(80))
+    }
+}

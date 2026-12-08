@@ -2,8 +2,12 @@ import AppKit
 import Observation
 
 /// The screenshot tool Capture runs, so what goes up can be an annotated
-/// image (docs/capture-tools.md). macOS's own tool is the default.
+/// image (docs/capture-tools.md). Aktar's own overlay and editor
+/// (docs/capture-editor.md) is the default for new installs; installs from
+/// before it keep macOS's own tool unless they picked another.
 enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
+    /// Aktar's own overlay (docs/capture-editor.md).
+    case aktar
     case system
     case cleanShot
     case shottr
@@ -14,15 +18,31 @@ enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
 
     static let settingKey = "captureTool"
 
-    /// The tool picked in Settings > General > Capture.
+    /// The tool picked in Settings > General > Capture. An unknown value
+    /// (a tool of a newer version) reads as macOS's own tool; so does no
+    /// value at all, which `settleDefault` replaces at launch.
     static var current: CaptureTool {
         get { UserDefaults.standard.string(forKey: settingKey).flatMap(CaptureTool.init(rawValue:)) ?? .system }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: settingKey) }
     }
 
+    /// Run at launch, before anything is stored: a new install gets Aktar's
+    /// own capture, an install from before it (one that has its history
+    /// store already, see `AppState`) keeps macOS's own tool, which it had
+    /// by default. A choice already made is never changed. Returns the
+    /// value written, if any.
+    @discardableResult
+    static func settleDefault(isExistingInstall: Bool, defaults: UserDefaults = .standard) -> CaptureTool? {
+        guard defaults.string(forKey: settingKey) == nil else { return nil }
+        let tool: CaptureTool = isExistingInstall ? .system : .aktar
+        defaults.set(tool.rawValue, forKey: settingKey)
+        return tool
+    }
+
     /// Tool names are never translated.
     var name: String {
         switch self {
+        case .aktar: "Aktar"
         case .system: String(localized: "macOS Screenshot")
         case .cleanShot: "CleanShot X"
         case .shottr: "Shottr"
@@ -33,7 +53,7 @@ enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
 
     var website: URL? {
         switch self {
-        case .system: nil
+        case .aktar, .system: nil
         case .cleanShot: URL(string: "https://cleanshot.com")
         case .shottr: URL(string: "https://shottr.cc")
         case .macshot: URL(string: "https://github.com/sw33tlie/macshot")
@@ -43,6 +63,8 @@ enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
 
     /// How the image comes back.
     enum Kind: Equatable {
+        /// Aktar's own overlay takes the still itself.
+        case builtIn
         /// `screencapture` writes the file Aktar names.
         case systemTool
         /// Aktar runs it and reads the clipboard when it quits.
@@ -54,6 +76,7 @@ enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
 
     var kind: Kind {
         switch self {
+        case .aktar: .builtIn
         case .system: .systemTool
         case .flameshot: .process
         // Area capture straight into the tool's editor.
@@ -73,7 +96,7 @@ enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
     /// own tool, which always is).
     var appURL: URL? {
         switch kind {
-        case .systemTool:
+        case .builtIn, .systemTool:
             return nil
         case .urlScheme(let url):
             return NSWorkspace.shared.urlForApplication(toOpen: url)
@@ -87,12 +110,12 @@ enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var isInstalled: Bool { self == .system || appURL != nil }
+    var isInstalled: Bool { self == .system || self == .aktar || appURL != nil }
 
     /// What the user sets up in the tool, and how to finish a capture there.
     var setupSteps: [String] {
         switch self {
-        case .system:
+        case .aktar, .system:
             return []
         case .cleanShot:
             return [
@@ -118,11 +141,11 @@ enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The tools that work on this Mac, macOS's own first, then the
-    /// installed ones, then the rest.
+    /// The tools that work on this Mac, Aktar's own and macOS's first,
+    /// then the installed ones, then the rest.
     static var ordered: [CaptureTool] {
-        let others = allCases.filter { $0 != .system }
-        return [.system] + others.filter(\.isInstalled) + others.filter { !$0.isInstalled }
+        let others = allCases.filter { $0 != .system && $0 != .aktar }
+        return [.aktar, .system] + others.filter(\.isInstalled) + others.filter { !$0.isInstalled }
     }
 
     // MARK: - Save folder

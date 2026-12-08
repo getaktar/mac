@@ -19,6 +19,10 @@ enum LibraryGalleryBuilder {
         /// A custom uploader's own thumbnail.
         var thumbnailURL: String?
         var expiresAt: Date?
+        /// Its captions (docs/local-transcripts.md): the .vtt's key and
+        /// language, nil when it has none.
+        var transcriptKey: String? = nil
+        var transcriptLang: String? = nil
     }
 
     /// `galleries/<22-char code>.gallery.html` at the host's root, or under
@@ -50,18 +54,24 @@ enum LibraryGalleryBuilder {
     static func files(
         _ members: [Member],
         keyLink: @MainActor (Member) async throws -> (URL, Date?),
-        bucketThumbnail: @MainActor (Member) async -> URL?
+        bucketThumbnail: @MainActor (Member) async -> URL?,
+        captionLink: @MainActor (Member) async -> URL? = { _ in nil }
     ) async throws -> (files: [SharePage.File], expiries: [Date?]) {
         var files: [SharePage.File] = []
         var expiries: [Date?] = []
         for member in members {
             let url: String
             let thumb: String?
+            var captions: [SharePage.Caption]?
             if usesKeyLink(member) {
                 let (link, signedUntil) = try await keyLink(member)
                 url = link.absoluteString
                 thumb = await bucketThumbnail(member)?.absoluteString
                 expiries.append(signedUntil)
+                if member.transcriptKey != nil, let vtt = await captionLink(member) {
+                    captions = [SharePage.Caption(url: vtt.absoluteString, lang: member.transcriptLang,
+                                                  label: member.transcriptLang.map(TranscriptLanguage.label))]
+                }
             } else {
                 url = member.publicURL
                 thumb = member.thumbnailURL
@@ -69,7 +79,8 @@ enum LibraryGalleryBuilder {
             let type = SharePages.bareType(member.mimeType)
             files.append(SharePage.File(
                 name: member.name, url: url, size: member.size, type: type, thumb: thumb,
-                ogImage: SharePages.ogImage(type: type, size: member.size, url: url, thumb: thumb)
+                ogImage: SharePages.ogImage(type: type, size: member.size, url: url, thumb: thumb),
+                captions: captions
             ))
             expiries.append(member.expiresAt)
         }

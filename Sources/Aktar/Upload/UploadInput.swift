@@ -25,6 +25,9 @@ struct UploadInput: Sendable {
     /// A file from a folder uploaded with its structure: its key, under the
     /// folder's own prefix. Unlike `objectKey`, "Delete after" still applies.
     var folderKey: String? = nil
+    /// A file of a folder kept with its structure: its path in the folder,
+    /// so a mirror can keep the structure under its own prefix.
+    var folderPath: String? = nil
     /// The folder upload this file belongs to, so the links are copied
     /// together once the last one is done.
     var group: UploadGroup? = nil
@@ -57,6 +60,33 @@ struct UploadInput: Sendable {
     /// a password destination encrypts with the key in the link instead,
     /// and no share page is written.
     var isUnattended = false
+    /// A capture from Aktar's own overlay or editor: its folder in the
+    /// captures folder, kept on the record for Edit Again
+    /// (docs/capture-editor.md).
+    var captureID: UUID? = nil
+    /// Already checked for sensitive info, or reviewed in the editor after
+    /// the check (docs/capture-editor.md, "Sensitive info"): not asked again.
+    var skipsSensitiveCheck = false
+
+    /// The same upload with another file (a blurred or masked copy).
+    func withFile(_ url: URL, filename: String) -> UploadInput {
+        var copy = UploadInput(fileURL: url, originalFilename: filename, source: source)
+        copy.objectKey = objectKey
+        copy.folderKey = folderKey
+        copy.folderPath = folderPath
+        copy.group = group
+        copy.watch = watch
+        copy.asZip = asZip
+        copy.replacing = replacing
+        copy.shortLink = shortLink
+        copy.copiedLink = copiedLink
+        copy.remote = remote
+        copy.request = request
+        copy.isUnattended = isUnattended
+        copy.captureID = captureID
+        copy.skipsSensitiveCheck = skipsSensitiveCheck
+        return copy
+    }
 }
 
 struct RequestUploadContext: Sendable, Hashable {
@@ -122,4 +152,7 @@ struct UploadGroup: Sendable, Hashable {
     /// The files get one gallery page and one link instead of a link each
     /// (docs/share-pages.md, part 2).
     var isGallery = false
+    /// A step capture's guide (docs/capture-editor.md, "Step capture"):
+    /// the gallery gets its title, numbers and captions.
+    var steps: StepsGuide? = nil
 }

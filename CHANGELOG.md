@@ -9,6 +9,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Captions for videos and audio, made on this Mac (docs/local-transcripts.md):
+  Settings > General > Transcribe videos on this device (off by default)
+  and a Language (Automatic or one of the languages macOS transcribes on
+  the device). Turning it on gets Apple's speech model ready, with
+  progress and Cancel. After a video or audio upload (not encrypted ones,
+  file requests' received files or Share Once, at most 2 hours) Aktar
+  transcribes it in the background, uploads `<file>.vtt` next to it and
+  adds the captions to its share page (galleries: that file's entry);
+  nothing is sent to a speech service. The Library shows
+  "Transcribing...", finds videos by what was said, and has Show
+  Transcript (times, Copy, Save As .vtt or .txt), Transcribe (older
+  uploads, or again after a failure) and Remove Captions. The captions
+  follow their file on delete, trash, restore and moves; Replace File
+  transcribes the new file again. History Sync carries `transcriptKey`
+  and `transcriptLang`.
+- Aktar's own capture: "Capture with" > Aktar, the default for new
+  installs (existing installs keep their tool). The screen is frozen
+  first, then you drag an area (Space moves it, Shift keeps it square,
+  the arrows nudge it), click a window (with its shadow, a setting) or
+  press F for the whole screen; R takes the last area again, C copies the
+  color under the cursor, M measures in pixels, and a magnifier shows the
+  pixel position and color. A toolbar under the area has Upload, Edit,
+  Copy, Save... and Pin. Settings: After a capture (upload, quick access
+  overlay or editor), Capture delay (3, 5, 10 s), Keep captures for (7,
+  30, 90 days or forever) and Include window shadow. Without Screen
+  Recording permission, Capture says so and can use macOS's tool once.
+- Annotation editor: select, arrow, line, rectangle, ellipse, pen, text,
+  highlighter, numbered steps, blur, pixelate, crop and stamps, eight
+  colors and a custom one, three widths, unlimited undo, zoom and pan.
+  Upload, Copy, Save As (PNG or JPEG), Pin. Blur and pixelate never leave
+  the original pixels in the image. A backdrop panel adds a solid color,
+  a gradient or the image's blurred edges around it, with padding, corner
+  radius, shadow and an aspect ratio.
+- Edit Again in the Library on an upload made from a capture: the editor
+  opens with its layers, and Save and Replace writes the new image to the
+  same key, so the link stays. The layers stay on this Mac
+  (`document.json`, shared format with shared vectors in
+  docs/capture-editor-vectors.json); History Sync carries the record's
+  `captureId`.
+- Pin: a capture in an always-on-top window; drag, scroll to scale,
+  Option-scroll for opacity, double-click to edit, right-click for Copy,
+  Upload, Edit, Save As and Close.
+- Quick access card in the bottom-left corner after a capture (when
+  After a capture says so): Upload, then Copy Link, Copy, Edit, Pin, Save,
+  and the thumbnail drags out as the PNG. Recent Captures (the last 20) in
+  the panel's More menu. Spec: docs/capture-editor.md.
+- Check for sensitive info before uploading (Settings > Capture tool, on
+  by default): screenshots and images (up to 50 MP, through the text
+  recognition) and clipboard text and text files (up to 1 MB) are checked
+  on this Mac for API keys and tokens (AWS, GitHub, Slack, Stripe, Google,
+  OpenAI and Anthropic style keys, JWTs), private keys, email addresses,
+  card numbers (Luhn), IBANs (mod-97) and phone numbers. When something
+  is found, the upload waits: Blur and Upload (pixelates what was found,
+  and the layers stay editable), Review in Editor, Upload As Is or
+  Cancel; for text, Mask and Upload keeps the first 4 characters of each.
+  Watched folders, the local API and Shortcuts don't wait: a notification
+  says what was found. Shared vectors: docs/sensitive-info-vectors.json.
+- Scrolling capture: S on an area (or Scroll in the toolbar, or More >
+  Scrolling Capture...) captures the area while you scroll and stitches
+  it into one tall (or wide) image, up to 30,000 pixels, with sticky
+  headers kept once, a live preview, Auto-scroll and Done (Enter) / Esc.
+  Shared vectors: docs/scrolling-capture-vectors.json.
+- Steps: Start Steps (More menu, a shortcut, or Steps in the capture
+  toolbar) turns every capture into a numbered step in a floating list
+  (captions, reorder, delete, Edit). Finish asks for a title and uploads
+  one gallery page with the steps numbered and their captions under each
+  image (also in the lightbox); Copy as Markdown copies a Markdown
+  version. Share page template: `files[].note`, `title` and `"steps":
+  true` (docs/share-pages.md, part 8); older pages look as before.
+
 - Copy Text from Screen can copy Markdown (tables stay tables) or JSON
   (every piece of text with its place in the picture): Settings > General,
   Copy text as. Plain text stays the default. Spec:

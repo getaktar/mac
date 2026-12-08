@@ -1,0 +1,522 @@
+import AppKit
+import Observation
+import SwiftData
+import SwiftUI
+
+/// Clean Up for the bucket being browsed (docs/bucket-cleanup.md): lists
+/// the whole bucket once, then shows duplicates, files no history knows,
+/// history records whose files are gone, and the largest files. Deletes go
+/// through the bucket browser's own delete, so Trash and history follow.
+@MainActor
+@Observable
+final class BucketCleanupModel {
+    enum Phase: Equatable {
+        case idle
+        case scanning(Int)
+        case done
+        case failed(String)
+    }
+
+    enum Section: Hashable, CaseIterable {
+        case duplicates
+        case orphans
+        case missing
+        case largest
+    }
+
+    let browser: BucketBrowserModel
+    private let appState: AppState
+    var destination: DestinationConfig { browser.destination }
+
+    private(set) var phase = Phase.idle
+    var section = Section.duplicates
+    private(set) var files: [BucketObject] = []
+    private(set) var groups: [BucketCleanup.DuplicateGroup] = []
+    private(set) var orphans: [BucketObject] = []
+    private(set) var missing: [BucketCleanup.RecordInfo] = []
+    private(set) var largest: [BucketObject] = []
+    /// Keys history uses, with the file name it shows.
+    private(set) var usedKeys: [String: String] = [:]
+    private(set) var checking: Set<String> = []
+    private(set) var isDeleting = false
+    private(set) var deleteErrors: [(key: String, message: String)] = []
+    var selectedKeys: Set<String> = []
+    var selectedMissing: Set<UUID> = []
+
+    @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var knownHashes: [String: String] = [:]
+
+    init(browser: BucketBrowserModel, appState: AppState) {
+        self.browser = browser
+        self.appState = appState
+    }
+
+    var totalSize: Int64 { BucketCleanup.totalSize(files) }
+
+    /// Files and the lone share pages under Orphans, by key, for the
+    /// selected total.
+    @ObservationIgnored private var sizes: [String: Int64] = [:]
+
+    var selectedSize: Int64 {
+        selectedKeys.reduce(0) { $0 + (sizes[$1] ?? 0) }
+    }
+
+    // MARK: - Scan
+
+    func scan() {
+        scanTask?.cancel()
+        reset()
+        phase = .scanning(0)
+        scanTask = Task { [weak self] in
+            await self?.runScan()
+        }
+    }
+
+    func cancelScan() {
+        scanTask?.cancel()
+        scanTask = nil
+        if case .scanning = phase { phase = .idle }
+    }
+
+    private func reset() {
+        files = []
+        groups = []
+        orphans = []
+        missing = []
+        largest = []
+        selectedKeys = []
+        selectedMissing = []
+        deleteErrors = []
+    }
+
+    private func runScan() async {
+        var listed: [BucketObject] = []
+        do {
+            let backend = try browser.backend()
+            var token: String?
+            repeat {
+                let page = try await backend.listRecursively(prefix: "", continuationToken: token)
+                guard !Task.isCancelled else { return }
+                listed += page.objects
+                phase = .scanning(listed.count)
+                token = page.nextContinuationToken
+            } while token != nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            phase = .failed(BucketBrowserModel.errorMessage(error))
+            return
+        }
+        let records = recordInfos()
+        let known = BucketCleanup.knownKeys(records, mirrorKeys: mirrorKeys())
+        let prefixes = browser.thumbnailPrefixes() + [SyncLayout.rootPrefix]
+        let split = BucketCleanup.split(listed, thumbnailPrefixes: prefixes, known: known)
+        files = split.files
+        sizes = Dictionary((split.files + split.pages).map { ($0.key, $0.size) }, uniquingKeysWith: { first, _ in first })
+        usedKeys = BucketCleanup.usedKeys(records)
+        knownHashes = BucketCleanup.knownHashes(records)
+        groups = BucketCleanup.duplicateGroups(split.files)
+        orphans = BucketCleanup.orphans(files: split.files, pages: split.pages, known: known)
+        missing = BucketCleanup.missing(records, listed: Set(listed.map(\.key)))
+        largest = BucketCleanup.largest(split.files)
+        phase = .done
+    }
+
+    /// Every record of this destination on this Mac, synced ones too.
+    private func recordInfos() -> [BucketCleanup.RecordInfo] {
+        let id = destination.id
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.destinationID == id })
+        let records = (try? appState.repository.modelContext.fetch(descriptor)) ?? []
+        return records.map {
+            BucketCleanup.RecordInfo(
+                id: $0.id, objectKey: $0.objectKey, filename: $0.localFilename, sharePageKey: $0.sharePageKey,
+                contentHash: $0.contentHash, trashKey: $0.trashKey, isGone: $0.trashedAt != nil || $0.remoteDeletedAt != nil
+            )
+        }
+    }
+
+    /// Copies on this destination of uploads that went elsewhere
+    /// (docs/mirror-destinations.md).
+    private func mirrorKeys() -> Set<String> {
+        let id = destination.id.uuidString
+        var keys = Set<String>()
+        for record in appState.repository.recordsWithMirrorCopies() {
+            for copy in record.mirrorCopies where copy.destinationId.caseInsensitiveCompare(id) == .orderedSame {
+                if let key = copy.objectKey { keys.insert(key) }
+            }
+        }
+        return keys
+    }
+
+    // MARK: - Duplicates
+
+    /// Compares a "same size" group's files by SHA-256: from history where
+    /// a record kept it, else downloaded (each at most 200 MB).
+    func check(_ group: BucketCleanup.DuplicateGroup) {
+        guard group.match == .sameSize, !checking.contains(group.id) else { return }
+        checking.insert(group.id)
+        let known = knownHashes
+        Task {
+            var hashes: [String: String] = [:]
+            if let backend = try? browser.backend() {
+                for object in group.objects {
+                    if let hash = known[object.key] {
+                        hashes[object.key] = hash
+                        continue
+                    }
+                    guard object.size <= BucketCleanup.hashCheckLimit else { continue }
+                    hashes[object.key] = await Self.downloadHash(object.key, backend: backend)
+                }
+            }
+            checking.remove(group.id)
+            guard let index = groups.firstIndex(where: { $0.id == group.id }) else { return }
+            groups.replaceSubrange(index...index, with: BucketCleanup.resolve(group, hashes: hashes))
+        }
+    }
+
+    private static func downloadHash(_ key: String, backend: any StorageBackend) async -> String? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AktarCleanup-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("file")
+        guard (try? await backend.download(key: key, to: file, maxBytes: BucketCleanup.hashCheckLimit)) == true else { return nil }
+        return await Task.detached(priority: .utility) {
+            try? ContentHasher.hashes(of: file, md5: false, sha256: true).sha256
+        }.value
+    }
+
+    func selectAllButNewest(_ group: BucketCleanup.DuplicateGroup) {
+        selectedKeys.formUnion(BucketCleanup.allButNewest(group, usedKeys: Set(usedKeys.keys)))
+    }
+
+    func selectAllButNewestEverywhere() {
+        for group in groups { selectAllButNewest(group) }
+    }
+
+    // MARK: - Delete
+
+    /// Deletes the selected files one by one; one that fails is listed with
+    /// why and the rest go on.
+    func deleteSelected() async {
+        let keys = Array(selectedKeys).sorted()
+        guard !keys.isEmpty else { return }
+        isDeleting = true
+        defer { isDeleting = false }
+        deleteErrors = []
+        var deleted = Set<String>()
+        for key in keys {
+            do {
+                try await browser.deleteObject(key, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks)
+                deleted.insert(key)
+            } catch {
+                deleteErrors.append((key, BucketBrowserModel.errorMessage(error)))
+            }
+        }
+        selectedKeys.subtract(deleted)
+        files.removeAll { deleted.contains($0.key) }
+        orphans.removeAll { deleted.contains($0.key) }
+        largest.removeAll { deleted.contains($0.key) }
+        groups = groups.compactMap { group in
+            var group = group
+            group.objects.removeAll { deleted.contains($0.key) }
+            return group.objects.count > 1 ? group : nil
+        }
+        // Records of a deleted key are gone (or in the trash) now.
+        for key in deleted { usedKeys[key] = nil }
+    }
+
+    /// Remove from History for records whose file is gone: no bucket call.
+    func removeSelectedFromHistory() {
+        let manager = appState.uploadManager
+        for id in selectedMissing {
+            if let record = appState.repository.record(id: id) { manager.removeFromHistory(record) }
+        }
+        missing.removeAll { selectedMissing.contains($0.id) }
+        selectedMissing = []
+    }
+}
+
+struct BucketCleanupView: View {
+    @Bindable var model: BucketCleanupModel
+    @State private var isConfirmingDelete = false
+    @State private var isConfirmingRemove = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            switch model.phase {
+            case .idle:
+                Spacer()
+                Text("Scan lists every file in the bucket and looks for duplicates, files no history knows, records whose files are gone, and the largest files.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+                Spacer()
+            case .scanning(let count):
+                Spacer()
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Listed \(count) files\u{2026}")
+                }
+                .frame(maxWidth: .infinity)
+                Spacer()
+            case .failed(let message):
+                Spacer()
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity)
+                Spacer()
+            case .done:
+                Picker("Section", selection: $model.section) {
+                    Text("Duplicates (\(model.groups.count))").tag(BucketCleanupModel.Section.duplicates)
+                    Text("Not in History (\(model.orphans.count))").tag(BucketCleanupModel.Section.orphans)
+                    Text("Missing Files (\(model.missing.count))").tag(BucketCleanupModel.Section.missing)
+                    Text("Largest Files").tag(BucketCleanupModel.Section.largest)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                sectionContent
+                footer
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 640, minHeight: 480)
+        .confirmationDialog(
+            Text("Delete \(model.selectedKeys.count) files (\(ByteCountFormatter.string(fromByteCount: model.selectedSize, countStyle: .file)))?"),
+            isPresented: $isConfirmingDelete
+        ) {
+            Button("Delete", role: .destructive) {
+                Task { await model.deleteSelected() }
+            }
+        } message: {
+            Text(DeleteCopy.message(count: max(2, model.selectedKeys.count), trash: model.destination.usesTrash))
+        }
+        .confirmationDialog(Text("Remove \(model.selectedMissing.count) records from history?"), isPresented: $isConfirmingRemove) {
+            Button("Remove from History", role: .destructive) { model.removeSelectedFromHistory() }
+        } message: {
+            Text("The files are already gone from the bucket. Nothing else changes.")
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: model.destination.name).font(.headline)
+                if model.phase == .done {
+                    Text("\(model.files.count) files, \(ByteCountFormatter.string(fromByteCount: model.totalSize, countStyle: .file))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            switch model.phase {
+            case .scanning:
+                Button("Cancel") { model.cancelScan() }
+            case .idle:
+                Button("Scan") { model.scan() }
+                    .keyboardShortcut(.defaultAction)
+            case .done, .failed:
+                Button("Rescan") { model.scan() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sectionContent: some View {
+        switch model.section {
+        case .duplicates: duplicates
+        case .orphans: orphans
+        case .missing: missing
+        case .largest: largest
+        }
+    }
+
+    // MARK: - Sections
+
+    private var duplicates: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !model.groups.isEmpty {
+                HStack {
+                    Spacer()
+                    Button("Select All but Newest") { model.selectAllButNewestEverywhere() }
+                }
+            }
+            List {
+                ForEach(model.groups) { group in
+                    Section {
+                        ForEach(group.objects) { object in
+                            objectRow(object)
+                        }
+                    } header: {
+                        HStack {
+                            Text(group.match == .identical ? "Identical" : "Same size, not checked")
+                            Text(verbatim: ByteCountFormatter.string(fromByteCount: group.size, countStyle: .file))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if group.match == .sameSize {
+                                if model.checking.contains(group.id) {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Button("Check") { model.check(group) }
+                                        .controlSize(.small)
+                                }
+                            }
+                            Button("Select All but Newest") { model.selectAllButNewest(group) }
+                                .controlSize(.small)
+                        }
+                    }
+                }
+            }
+            .overlay { if model.groups.isEmpty { emptyText("No duplicates found.") } }
+        }
+    }
+
+    private var orphans: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Files uploaded by other apps, by other devices without History Sync, or before you installed Aktar show here too. Check before deleting.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            List(model.orphans) { object in
+                objectRow(object)
+            }
+            .overlay { if model.orphans.isEmpty { emptyText("Every file is in your history.") } }
+        }
+    }
+
+    private var missing: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            List(model.missing, id: \.id) { record in
+                Toggle(isOn: Binding(
+                    get: { model.selectedMissing.contains(record.id) },
+                    set: { isOn in
+                        if isOn { model.selectedMissing.insert(record.id) } else { model.selectedMissing.remove(record.id) }
+                    }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: record.filename)
+                        Text(verbatim: record.objectKey)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.checkbox)
+            }
+            .overlay { if model.missing.isEmpty { emptyText("Every record\u{2019}s file is in the bucket.") } }
+        }
+    }
+
+    private var largest: some View {
+        List(model.largest) { object in
+            objectRow(object)
+        }
+        .overlay { if model.largest.isEmpty { emptyText("The bucket is empty.") } }
+    }
+
+    private func objectRow(_ object: BucketObject) -> some View {
+        Toggle(isOn: Binding(
+            get: { model.selectedKeys.contains(object.key) },
+            set: { isOn in
+                if isOn { model.selectedKeys.insert(object.key) } else { model.selectedKeys.remove(object.key) }
+            }
+        )) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: object.key)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    HStack(spacing: 6) {
+                        Text(verbatim: ByteCountFormatter.string(fromByteCount: object.size, countStyle: .file))
+                        if let date = object.lastModified {
+                            Text(date.formatted(date: .abbreviated, time: .shortened))
+                        }
+                        if let name = model.usedKeys[object.key] {
+                            Label {
+                                Text("In history as \(name)")
+                            } icon: {
+                                Image(systemName: "clock.arrow.circlepath")
+                            }
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+        }
+        .toggleStyle(.checkbox)
+    }
+
+    private func emptyText(_ text: LocalizedStringKey) -> some View {
+        Text(text).foregroundStyle(.secondary)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !model.deleteErrors.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(model.deleteErrors, id: \.key) { failure in
+                            Text(verbatim: "\(failure.key): \(failure.message)")
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                }
+                .frame(maxHeight: 60)
+            }
+            HStack {
+                if model.section == .missing {
+                    Spacer()
+                    Button("Remove from History\u{2026}") { isConfirmingRemove = true }
+                        .disabled(model.selectedMissing.isEmpty)
+                } else {
+                    if !model.selectedKeys.isEmpty {
+                        Button("Deselect All") { model.selectedKeys = [] }
+                    }
+                    Spacer()
+                    if model.isDeleting {
+                        ProgressView().controlSize(.small)
+                    }
+                    Button("Delete Selected\u{2026}", role: .destructive) { isConfirmingDelete = true }
+                        .disabled(model.selectedKeys.isEmpty || model.isDeleting)
+                }
+            }
+        }
+    }
+}
+
+/// The Clean Up window, one at a time; its results stay until it closes.
+@MainActor
+final class BucketCleanupWindowController: NSObject, NSWindowDelegate {
+    static let shared = BucketCleanupWindowController()
+    private var window: NSWindow?
+
+    /// Clean Up needs a full listing and keys; Nextcloud shares and pCloud
+    /// links are made per file by the service, so they're left out too.
+    static func isAvailable(for destination: DestinationConfig) -> Bool {
+        let capabilities = destination.capabilities
+        return capabilities.keys && capabilities.list && destination.preset != .nextcloud && destination.preset != .pcloud
+    }
+
+    func show(browser: BucketBrowserModel, appState: AppState) {
+        window?.close()
+        let model = BucketCleanupModel(browser: browser, appState: appState)
+        let view = BucketCleanupView(model: model).environment(appState)
+        let hosting = NSHostingController(rootView: view)
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = [.titled, .closable, .resizable, .miniaturizable]
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.title = String(localized: "Clean Up \(browser.destination.name)")
+        window.setContentSize(NSSize(width: 720, height: 560))
+        self.window = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        window?.contentViewController = nil
+        window = nil
+    }
+}

@@ -20,6 +20,28 @@ struct SharePage: Equatable {
         var thumb: String?
         /// For og:image only (see `SharePages.ogImage`); not in the data.
         var ogImage: String?
+        /// A gallery file's caption (docs/share-pages.md, part 8), at most
+        /// 500 characters; left out of the data when nil or empty.
+        var note: String? = nil
+        /// A video's WebVTT subtitles (part 6, `files[].captions`; written
+        /// by local transcripts, docs/local-transcripts.md). Left out of the
+        /// data when nil or empty.
+        var captions: [Caption]? = nil
+    }
+
+    /// One `files[].captions` entry.
+    struct Caption: Equatable, Sendable {
+        var url: String
+        var lang: String?
+        var label: String?
+
+        var dataValue: JSJSON {
+            .object([
+                ("url", .string(url)),
+                ("lang", lang.map(JSJSON.string) ?? .null),
+                ("label", label.map(JSJSON.string) ?? .null),
+            ])
+        }
     }
 
     struct Encrypted: Equatable {
@@ -63,6 +85,10 @@ struct SharePage: Equatable {
     /// sent by the page once the message is shown (docs/share-pages.md,
     /// part 6). At most 4.
     var burn: [String]? = nil
+    /// A gallery's own title (part 8): its heading and `<title>`.
+    var title: String? = nil
+    /// The gallery is a step-by-step guide: its files are numbered.
+    var steps = false
 
     init(kind: Kind, lang: String, created: Date, expires: Date? = nil, files: [File]? = nil, text: String? = nil,
          syntax: String? = nil, encrypted: Encrypted? = nil, request: Request? = nil, brand: Bool? = nil) {
@@ -85,6 +111,8 @@ enum SharePages {
     static let contentType = "text/html; charset=utf-8"
     /// The bundled copy of docs/share-page/template.html, byte for byte.
     static let templateResource = "template"
+    /// The longest `files[].note`, in code points (part 8).
+    static let noteLimit = 500
 
     private final class BundleToken {}
 
@@ -163,13 +191,20 @@ enum SharePages {
         ]
         if let files = page.files {
             fields.append(("files", .array(files.map { file in
-                .object([
+                var entry: [(String, JSJSON)] = [
                     ("name", .string(file.name)),
                     ("url", .string(file.url)),
                     ("size", .int(file.size)),
                     ("type", .string(file.type)),
                     ("thumb", file.thumb.map(JSJSON.string) ?? .null),
-                ])
+                ]
+                if let captions = file.captions, !captions.isEmpty {
+                    entry.append(("captions", .array(captions.map(\.dataValue))))
+                }
+                if let note = file.note, !note.isEmpty {
+                    entry.append(("note", .string(String(note.unicodeScalars.prefix(SharePages.noteLimit)))))
+                }
+                return .object(entry)
             })))
         }
         if page.kind == .text {
@@ -201,6 +236,8 @@ enum SharePages {
         if let burn = page.burn, !burn.isEmpty {
             fields.append(("burn", .object([("delete", .array(burn.prefix(4).map { .string($0) }))])))
         }
+        if let title = page.title, !title.isEmpty { fields.append(("title", .string(title))) }
+        if page.steps { fields.append(("steps", .bool(true))) }
         return JSJSON.object(fields).serialized
     }
 
@@ -255,7 +292,7 @@ enum SharePages {
             title = request?.title.isEmpty == false ? request!.title : "Send files"
             description = request?.note.isEmpty == false ? excerpt(request!.note) : "Upload files straight to the requester\u{2019}s storage."
         case .gallery:
-            title = "\(files.first?.name ?? "") +\(max(0, files.count - 1))"
+            title = page.title.flatMap { $0.isEmpty ? nil : $0 } ?? "\(files.first?.name ?? "") +\(max(0, files.count - 1))"
             let total = files.reduce(Int64(0)) { $0 + $1.size }
             description = "\(files.count) files \u{00B7} \(formatSize(total))"
             image = files.first { $0.ogImage != nil }?.ogImage

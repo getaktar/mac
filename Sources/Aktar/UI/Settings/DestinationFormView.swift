@@ -120,6 +120,9 @@ struct DestinationFormView: View {
     @State private var hostKeyChange: SFTPHostKeyChanged?
     /// The settings of docs/more-destinations.md's presets.
     @State private var more: MoreDestinationsFormState
+    /// docs/mirror-destinations.md: "Also Copy To" and "If an Upload Fails, Use".
+    @State private var mirrors: [UUID]
+    @State private var fallback: UUID?
     /// FTPS: Test Connection met a certificate to trust (or a changed one).
     @State private var certificateQuestion: FTPCertificateQuestion?
 
@@ -185,6 +188,9 @@ struct DestinationFormView: View {
         if existing == nil, !prefillToken.isEmpty { _secretAccessKey = State(initialValue: prefillToken) }
         _cleanURLSuggestionDismissed = State(initialValue: UserDefaults.standard.bool(forKey: Self.cleanURLSuggestionKey(id)))
         _more = State(initialValue: MoreDestinationsFormState(seed))
+        // Local ids: an import's prefill never brings any.
+        _mirrors = State(initialValue: existing?.mirrors ?? [])
+        _fallback = State(initialValue: existing?.fallback)
         initialExpiryDurations = existing.map { ExpiryRuleStore.shared.durations($0.id) } ?? []
         _expiryDurations = State(initialValue: initialExpiryDurations)
         let savedSecret = existing.map { $0.kind == .sftp || $0.kind == .scp } == true ? existing.flatMap { try? KeychainService.load(for: $0.id).secretAccessKey } : nil
@@ -339,6 +345,8 @@ struct DestinationFormView: View {
                 }
 
                 useForSection
+
+                copiesSection
 
                 shortcutSection
 
@@ -865,6 +873,74 @@ struct DestinationFormView: View {
             Text("Use For")
         } footer: {
             Text("When an upload doesn\u{2019}t name a destination (the clipboard shortcut, the menu bar, Finder, Shortcuts, the local API), files of these types come here instead of the default destination. An extension listed here wins over a type.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Copies on other destinations and the fallback. Only destinations
+    /// that can hold this one's files are offered; an encrypting one says
+    /// why the others are missing.
+    private var copiesSection: some View {
+        let others = appState.destinationStore.destinations.filter { $0.id != destinationID }
+        let probe: DestinationConfig = {
+            var probe = DestinationConfig(
+                name: name, preset: preset, accountID: nil, endpoint: "", region: "", bucket: "",
+                publicBaseURL: "", objectPathTemplate: "", forcePathStyle: false, isDefault: false
+            )
+            probe.id = destinationID
+            probe.encryption = capabilities.sharePages ? encryption : nil
+            return probe
+        }()
+        let mirrorChoices = MirrorRules.mirrorCandidates(for: probe, among: others)
+        let fallbackChoices = MirrorRules.fallbackCandidates(for: probe, among: others).filter { !mirrors.contains($0.id) }
+        return Section {
+            if others.isEmpty {
+                Text("Add another destination to keep copies there or to use it when an upload fails.")
+                    .foregroundStyle(.secondary)
+            } else {
+                LabeledContent("Also Copy To") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(mirrorChoices) { other in
+                            Toggle(isOn: Binding(
+                                get: { mirrors.contains(other.id) },
+                                set: { isOn in
+                                    if isOn {
+                                        if !mirrors.contains(other.id) { mirrors.append(other.id) }
+                                        if fallback == other.id { fallback = nil }
+                                    } else {
+                                        mirrors.removeAll { $0 == other.id }
+                                    }
+                                }
+                            )) {
+                                Text(verbatim: other.name)
+                            }
+                            .toggleStyle(.checkbox)
+                            .disabled(!mirrors.contains(other.id) && mirrors.count >= MirrorRules.maxMirrors)
+                        }
+                        if mirrorChoices.isEmpty {
+                            Text("None of your other destinations can hold copies.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Picker("If an Upload Fails, Use", selection: $fallback) {
+                    Text("None").tag(UUID?.none)
+                    ForEach(fallbackChoices) { other in
+                        Text(verbatim: other.name).tag(Optional(other.id))
+                    }
+                }
+                if probe.encryption != nil, mirrorChoices.count < others.count {
+                    Text("Only destinations that encrypt too can hold copies of encrypted files.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } header: {
+            Text("Copies and Fallback")
+        } footer: {
+            Text("Copies keep the same file in more places. The link you get is always the first destination\u{2019}s. If an upload fails, the fallback destination takes it and you get its link instead.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -1434,6 +1510,9 @@ struct DestinationFormView: View {
             ? existing.flatMap { try? KeychainService.load(for: $0.id).accessKeyId } ?? ""
             : accessKeyId
         more.apply(to: &config, login: login)
+        config.mirrors = mirrors.isEmpty ? nil : mirrors
+        config.fallback = fallback
+        config = MirrorRules.sanitized(config, among: appState.destinationStore.destinations)
         // From the config built here: `capabilities` itself calls currentConfig().
         let built = StorageCapabilities(config: config)
         config.pageTheme = built.sharePages || built.fileRequests ? pageLook.theme : existing?.pageTheme

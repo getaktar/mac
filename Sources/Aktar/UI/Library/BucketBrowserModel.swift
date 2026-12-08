@@ -438,27 +438,45 @@ final class BucketBrowserModel {
             busyKeys.insert(key)
             defer { busyKeys.remove(key) }
             do {
-                let storage = try storage()
-                if destination.usesTrash, let manager = AppState.current?.uploadManager {
-                    // To the trash, its history entries with it (docs/trash.md).
-                    try await manager.trashObject(key: key, destination: destination, provider: storage)
-                } else {
-                    try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(), provider: storage)
-                    try await storage.delete(objectKey: key)
-                    RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
-                    for record in repository.records(key: key, destinationID: destination.id) {
-                        shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
-                    }
-                    repository.objectDeleted(key: key, destinationID: destination.id)
-                }
-                objects.removeAll { $0.key == key }
-                removeFromSearchIndex(key: key)
-                selection.remove(key)
+                try await deleteObject(key, repository: repository, shortLinks: shortLinks)
             } catch {
                 actionError = Self.message(for: error)
                 return
             }
         }
+    }
+
+    /// Deletes one object the way the browser does: to the trash when the
+    /// destination keeps one, else for good, with what history knows of
+    /// it. Clean Up deletes through here too (docs/bucket-cleanup.md).
+    func deleteObject(_ key: String, repository: UploadRepository, shortLinks: ShortLinkService) async throws {
+        let storage = try storage()
+        if destination.usesTrash, let manager = AppState.current?.uploadManager {
+            // To the trash, its history entries with it (docs/trash.md).
+            try await manager.trashObject(key: key, destination: destination, provider: storage)
+        } else {
+            try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(), provider: storage)
+            try await storage.delete(objectKey: key)
+            RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
+            for record in repository.records(key: key, destinationID: destination.id) {
+                shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
+                // Its captions (docs/local-transcripts.md).
+                if let vtt = record.transcriptKey { try? await storage.delete(objectKey: vtt) }
+            }
+            repository.objectDeleted(key: key, destinationID: destination.id)
+        }
+        objects.removeAll { $0.key == key }
+        removeFromSearchIndex(key: key)
+        selection.remove(key)
+    }
+
+    /// The destination's storage, for Clean Up's listing and downloads.
+    func backend() throws -> any StorageBackend {
+        try storage()
+    }
+
+    static func errorMessage(_ error: Error) -> String {
+        message(for: error)
     }
 
     /// What moving `object` means for the short links of its uploads; the

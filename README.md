@@ -16,8 +16,22 @@ get a public link back on your clipboard.
 - Drag & drop, clipboard paste, or file picker to upload; text on the
   clipboard uploads as a file, and a copied link's file is downloaded and
   re-hosted in your bucket
-- Capture: one shortcut to select an area or a window with macOS's own
-  screenshot tool, uploaded with its link copied
+- Capture: one shortcut to select an area, a window or the whole screen
+  with Aktar's own overlay (magnifier with pixel position and color, color
+  copy, ruler, repeat the last area, capture delay), uploaded with its link
+  copied; macOS's own tool and other screenshot tools stay available
+- Annotation editor: arrows, lines, shapes, pen, text, highlighter,
+  numbered steps, blur, pixelate, crop and stamps, with undo, a backdrop
+  (solid, gradient or blurred edges) and Edit Again on an upload, which
+  replaces the file at the same link
+- Pin a capture on screen, a quick access card after each capture, and
+  Recent Captures in the menu bar panel
+- Scrolling capture (stitched while you scroll, or with Auto-scroll) and
+  step-by-step guides: numbered captures with captions, uploaded as one
+  page or copied as Markdown
+- A check for API keys, tokens, private keys, emails, card numbers, IBANs
+  and phone numbers before an upload, on your Mac, with Blur and Upload
+  or Mask and Upload
 - The link is copied right away, before a large upload finishes; offline,
   uploads wait and go on when you're back, even after a restart
 - Upload and paste: one shortcut uploads the clipboard (or a capture) and
@@ -29,6 +43,9 @@ get a public link back on your clipboard.
 - Multiple destinations, switchable per upload
 - Upload history with search, thumbnails, and previews (images, PDFs, text,
   Markdown)
+- Captions for videos and audio, made on your Mac with Apple's on-device
+  speech (off by default): uploaded as WebVTT next to the file, shown on its
+  share page, and searchable in the Library
 - Copy the link as a plain URL, Markdown, HTML, or a custom template
 - Delete the remote file straight from the history view
 - Watched Folders: files that land in a folder you pick (your screenshots
@@ -65,8 +82,10 @@ which downloads `appcast.xml` from this repository's latest GitHub release and
 sends no information about you or your Mac; you can turn it off in Settings.
 When you upload a link you copied, Aktar downloads that file (no cookies, no
 cache) to upload it to your storage.
-Capture needs the Screen Recording permission (macOS's screenshot tool runs on
-Aktar's behalf), and pasting links for you needs Accessibility (Device Control
+Capture needs the Screen Recording permission (Aktar's overlay takes a still
+of each display, and macOS's screenshot tool runs on Aktar's behalf); captures
+are kept in Aktar's container (`Application Support/Aktar/Captures`, 30 days
+by default) and never leave the Mac unless you upload them, and pasting links for you needs Accessibility (Device Control
 and Data Access on macOS 27; Aktar presses ⌘V); both are asked for only when
 you use those features. An upload whose
 link was copied before it finished is kept in Aktar's container until it's
@@ -82,6 +101,11 @@ proof is the lowercase hex HMAC-SHA256 of `aktar-hello-v1:<nonce>` keyed with
 the token (an invalid or missing nonce gets 400). When an app other
 than Finder asks Aktar to upload files (through the Services menu or the
 Share menu), Aktar asks you first.
+If you turn on Settings > General > Transcribe videos on this device (off by
+default), videos and audio you upload are transcribed on the Mac with Apple's
+on-device speech recognition (it asks for the Speech Recognition permission);
+the captions go to your own storage next to the file, and nothing is sent to a
+speech service.
 A watched folder's webhooks, if you add any, send each upload's link and
 file name to the address you give.
 See [SECURITY.md](SECURITY.md) for the disclosure policy.

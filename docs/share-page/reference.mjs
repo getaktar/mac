@@ -67,7 +67,7 @@ export function headFor(page) {
     description = page.request.note ? excerpt(page.request.note) : 'Upload files straight to the requester\u2019s storage.';
   } else if (page.kind === 'gallery') {
     const [first] = page.files;
-    title = `${first.name} +${page.files.length - 1}`;
+    title = page.title || `${first.name} +${page.files.length - 1}`;
     const total = page.files.reduce((n, f) => n + f.size, 0);
     description = `${page.files.length} files \u00b7 ${formatSize(total)}`;
     const shown = page.files.find((f) => f.ogImage);
@@ -103,10 +103,11 @@ export function headFor(page) {
 // --- The page
 
 // page: { kind, lang, created, expires, files: [{ name, url, size, type,
-// thumb, ogImage, captions, chapters }], text, syntax, encrypted, request,
-// brand, theme, burn }. ogImage is only for the head (see "og:image" in the
-// spec); it isn't in the data. captions, chapters, theme and burn are left
-// out when absent, so pages without them are unchanged.
+// thumb, ogImage, captions, chapters, note }], text, syntax, encrypted,
+// request, brand, theme, burn, title, steps }. ogImage is only for the head
+// (see "og:image" in the spec); it isn't in the data. captions, chapters,
+// note, theme, burn, title and steps are left out when absent, so pages
+// without them are unchanged. A gallery's title (part 8) is its <title>.
 export function buildPage(page) {
   const { title, meta } = headFor(page);
   const data = { v: 1, kind: page.kind, lang: page.lang || 'en', created: page.created, expires: page.expires ?? null };
@@ -114,6 +115,7 @@ export function buildPage(page) {
     const file = { name: f.name, url: f.url, size: f.size, type: f.type, thumb: f.thumb ?? null };
     if (f.captions?.length) file.captions = f.captions.map((c) => ({ url: c.url, lang: c.lang ?? null, label: c.label ?? null }));
     if (f.chapters) file.chapters = f.chapters;
+    if (f.note) file.note = Array.from(f.note).slice(0, 500).join('');
     return file;
   });
   if (page.kind === 'text') { data.text = page.text; data.syntax = page.syntax ?? null; }
@@ -122,6 +124,8 @@ export function buildPage(page) {
   if (page.brand === false) data.brand = false;
   if (page.theme) data.theme = page.theme;
   if (page.burn) data.burn = page.burn;
+  if (page.title) data.title = page.title;
+  if (page.steps) data.steps = true;
   // In this order, each once: what goes in can't contain a placeholder
   // ({ and } are escaped in the first three, and DATA comes last). Every
   // value is passed as a function, so `$&` or `$'` in a name is inserted as

@@ -318,16 +318,19 @@ final class LibraryActions {
         confirm(split, total: ids.count, verb: .deleted, question: { String(localized: "Delete \($0) files?") },
                 extra: DeleteCopy.message(count: max(2, split.eligible.count), trash: trash),
                 confirmTitle: String(localized: "Delete Remote Files"), destructive: true, alwaysAsk: true) { [weak self] eligible in
-            self?.runDeleteRemote(eligible)
+            guard let self else { return }
+            let copies = MirrorCopiesPrompt.ask(for: self.records(eligible))
+            guard copies != .cancel else { return }
+            self.runDeleteRemote(eligible, deleteCopies: copies == .deleteCopies)
         }
     }
 
-    private func runDeleteRemote(_ ids: [UUID]) {
+    private func runDeleteRemote(_ ids: [UUID], deleteCopies: Bool = false) {
         let progress = BulkProgress(title: String(localized: "Deleting files\u{2026}"), total: ids.count)
         self.progress = progress
-        retry = { [weak self] failed in self?.runDeleteRemote(failed) }
+        retry = { [weak self] failed in self?.runDeleteRemote(failed, deleteCopies: deleteCopies) }
         Task {
-            let report = await manager.deleteRemote(ids, progress: progress)
+            let report = await manager.deleteRemote(ids, deleteCopies: deleteCopies, progress: progress)
             finish(report, success: String(localized: "Deleted \(report.done.count) files."))
         }
     }

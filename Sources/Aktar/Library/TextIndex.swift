@@ -131,10 +131,21 @@ final class TextIndex: @unchecked Sendable {
         withLock { run("DELETE FROM texts WHERE upload_id = ?", [.text(id.uuidString)]) }
     }
 
-    /// Clear Index.
+    /// A video's transcript (docs/local-transcripts.md) is kept in the same
+    /// table with this engine, so the Library search finds what was said.
+    /// The image text controls (counts, Clear Index, Rebuild) leave it.
+    static let speechEngine = "speech"
+
+    /// Removes a transcript's text, leaving image text alone.
+    func deleteTranscript(_ id: UUID) {
+        withLock { run("DELETE FROM texts WHERE upload_id = ? AND engine = ?", [.text(id.uuidString), .text(Self.speechEngine)]) }
+    }
+
+    /// Clear Index: the text read from images (transcripts stay; they go
+    /// with Remove Captions or their upload).
     func clear() {
         withLock {
-            exec("DELETE FROM texts")
+            exec("DELETE FROM texts WHERE engine IS NOT '\(Self.speechEngine)'")
             exec("INSERT INTO texts_fts(texts_fts) VALUES ('rebuild')")
         }
     }
@@ -157,7 +168,7 @@ final class TextIndex: @unchecked Sendable {
 
     func count(_ statuses: [Status]) -> Int {
         let list = statuses.map { "'\($0.rawValue)'" }.joined(separator: ",")
-        return withLock { scalarInt("SELECT count(*) FROM texts WHERE status IN (\(list))") ?? 0 }
+        return withLock { scalarInt("SELECT count(*) FROM texts WHERE status IN (\(list)) AND engine IS NOT '\(Self.speechEngine)'") ?? 0 }
     }
 
     /// Every id in the index, whatever its status.

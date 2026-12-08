@@ -589,7 +589,8 @@ script in "Testing".
   page, the video gets `crossorigin="anonymous"` (then it needs CORS).
 - `files[].chapters`: the URL of a WebVTT file whose cues are chapters; the
   page lists them under the video and seeks on click.
-- Apps don't write captions or chapters yet; Local transcripts (AKT-69) will.
+- The Mac writes captions from Local transcripts (AKT-69, docs/local-transcripts.md);
+  no app writes chapters yet.
 
 ### Text and media previews (AKT-86)
 
@@ -729,12 +730,51 @@ and before the upload:
    "VirusTotal: flagged by {n} engines").
 4. The size limit (`maxBytes`) stays as it is.
 
+## 8. Notes and steps in galleries (December 2026)
+
+For step capture (docs/capture-editor.md, "Step capture", Ofis AKT-61).
+Three optional fields in the page data, all left out when not used, so
+pages written before (and galleries without them) look as they did:
+
+```json
+{
+  "kind": "gallery",
+  "files": [{ "name": "Screenshot 1.png", "url": "https://...", "size": 123, "type": "image/png", "thumb": null, "note": "Open Settings" }],
+  "title": "Steps 8 Dec 2026",
+  "steps": true
+}
+```
+
+- `files[].note`: text shown under the file's image in the gallery and
+  at the bottom of the lightbox for that file. At most 500 characters
+  (code points; the page cuts a longer one, the apps write no more than
+  that), shown with `textContent` (never HTML), line breaks kept
+  (`white-space: pre-line`). An empty note is left out. Written after
+  `thumb` (and after `captions` / `chapters` when a file has them).
+- `title`: the gallery's heading instead of "{n} files", its embed code's
+  title, and its `<title>` / `og:title` / `twitter:title` (the head's
+  title for a gallery is `title` when present, else "{first} +{n}").
+  Written after `burn`.
+- `"steps": true`: the gallery is a guide. Each tile gets its number
+  ("1.", "2.", ... in file order) in a circle of the accent colour before
+  its name, the lightbox bar shows the number too, and the grid is one
+  column with the whole image (contained, up to 70% of the window's
+  height) instead of square-ish tiles. Written after `title`.
+
+`reference.mjs` (`buildPage`) carries `note`, `title` and `steps` the same
+way; `test.mjs` checks the data (absent fields, 500 characters, nothing can
+end the script element) and `browser-test.mjs` checks a steps page in
+Chrome (heading and `<title>`, numbers in the accent colour, notes as text
+with their line breaks, lightbox number and note) and that an older
+gallery has no numbers or notes. The template stays one file with the
+same bytes on every platform.
+
 ## Testing
 
 `node docs/share-page/browser-test.mjs` (run where `puppeteer` resolves,
 for example the browser extension's folder) checks the views of part 6 in
-Chrome: waveform, video extras, CSV and Markdown, lightbox, embed, themes and
-both burn pages.
+Chrome: waveform, video extras, CSV and Markdown, lightbox, embed, themes,
+both burn pages, and part 8's notes and steps.
 
 - `node docs/share-page/test.mjs` (template, reference, vectors).
 - Each app: unit tests for filling the template (escaping, head tags, data

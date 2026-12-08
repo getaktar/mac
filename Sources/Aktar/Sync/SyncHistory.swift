@@ -35,7 +35,8 @@ final class SyncHistory {
         "localFilename", "objectKey", "publicURL", "destinationID", "destinationName", "mimeType", "byteSize", "createdAt",
         "expiresAt", "remoteDeletedAt", "replacedAt", "contentHash", "sharePageKey", "sharePageClosed", "trashedAt", "trashKey",
         "encryptionKey", "encryptionSalt", "watchedFolderID", "watchedFolderName", "requestID", "requestTitle", "requestNote",
-        "importSource", "deletionURL", "thumbnailURL", "origin",
+        "importSource", "deletionURL", "thumbnailURL", "origin", "mirrorCopies", "fallbackFrom", "captureId",
+        "transcriptKey", "transcriptLang",
     ]
 
     static func ms(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
@@ -73,6 +74,14 @@ final class SyncHistory {
         put("deletionURL", record.deletionURL)
         put("thumbnailURL", record.thumbnailURL)
         put("origin", record.origin)
+        // docs/mirror-destinations.md: informational, so older apps that
+        // keep the raw `v` lose nothing.
+        let copies = record.mirrorCopies
+        if !copies.isEmpty { object["mirrorCopies"] = .array(copies.map(mirrorCopyValue)) }
+        put("fallbackFrom", record.fallbackFrom)
+        put("captureId", record.captureId)
+        put("transcriptKey", record.transcriptKey)
+        put("transcriptLang", record.transcriptLang)
         return .object(object)
     }
 
@@ -123,6 +132,37 @@ final class SyncHistory {
         record.deletionURL = string("deletionURL")
         record.thumbnailURL = string("thumbnailURL")
         record.origin = string("origin")
+        record.mirrorCopies = v["mirrorCopies"]?.arrayValue?.compactMap(mirrorCopy) ?? []
+        record.fallbackFrom = string("fallbackFrom")
+        record.captureId = string("captureId")
+        record.transcriptKey = string("transcriptKey")
+        record.transcriptLang = string("transcriptLang")
+    }
+
+    static func mirrorCopyValue(_ copy: MirrorCopy) -> SyncJSON {
+        var object: [String: SyncJSON] = [
+            "destinationId": .string(copy.destinationId),
+            "destinationName": .string(copy.destinationName),
+            "status": .string(copy.status.rawValue),
+        ]
+        if let key = copy.objectKey { object["objectKey"] = .string(key) }
+        if let url = copy.url { object["url"] = .string(url) }
+        if let error = copy.error { object["error"] = .string(error) }
+        return .object(object)
+    }
+
+    /// A copy with a wrong type in a required field is left out.
+    static func mirrorCopy(_ v: SyncJSON) -> MirrorCopy? {
+        guard let id = v["destinationId"]?.stringValue,
+              let status = v["status"]?.stringValue.flatMap(MirrorCopy.Status.init(rawValue:)) else { return nil }
+        return MirrorCopy(
+            destinationId: id,
+            destinationName: v["destinationName"]?.stringValue ?? "",
+            objectKey: v["objectKey"]?.stringValue,
+            url: v["url"]?.stringValue,
+            status: status,
+            error: v["error"]?.stringValue
+        )
     }
 
     static func starValue(_ record: UploadRecord) -> SyncJSON? {

@@ -63,6 +63,23 @@ enum NotificationService {
         post(content)
     }
 
+    /// The upload failed and the destination's fallback took it
+    /// (docs/mirror-destinations.md); its link is the one copied.
+    static func notifyFallbackUsed(filename: String, fallback: String, primary: String, reason: String) {
+        let content = UNMutableNotificationContent()
+        content.title = filename
+        content.body = String(localized: "Uploaded to \(fallback) because \(primary) failed: \(reason)")
+        post(content)
+    }
+
+    /// Copies of an upload on its mirrors couldn't all be made or deleted.
+    static func notifyMirrorProblem(filename: String, message: String) {
+        let content = UNMutableNotificationContent()
+        content.title = filename
+        content.body = message
+        post(content)
+    }
+
     /// Retry dropped a copied link that wouldn't open the file at the
     /// destination as it's set up now.
     static func notifyLinkChangedWithDestination(filename: String) {
@@ -329,6 +346,26 @@ enum NotificationService {
 
     private static func deleteAskIdentifier(_ folderID: UUID) -> String {
         "aktar.watch.delete-ask.\(folderID.uuidString)"
+    }
+
+    /// An upload nobody was asked about (a watched folder, the local API,
+    /// Shortcuts) went on with sensitive info in it
+    /// (docs/capture-editor.md, "Sensitive info").
+    static func notifySensitiveInfo(filename: String, summary: String) {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Uploaded with sensitive info")
+        content.subtitle = filename
+        content.body = String(localized: "Aktar found \(summary) in it. Check the upload if that wasn\u{2019}t meant to be shared.")
+        post(content)
+    }
+
+    /// A scrolling capture ended on its own (docs/capture-editor.md,
+    /// "Scrolling capture").
+    static func notifyScrollingStopped(reason: String) {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Scrolling capture stopped")
+        content.body = reason
+        post(content)
     }
 
     private static func post(_ content: UNMutableNotificationContent, identifier: String? = nil) {

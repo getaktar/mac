@@ -12,6 +12,8 @@ struct GalleryEntry {
     let expiresAt: Date?
     /// A new upload (not a reused link), whose record gets the gallery.
     let isNew: Bool
+    /// Its place in the group (`UploadGroup.index`).
+    var position = 0
 }
 
 /// What an upload's link is besides the file: its share page, and for an
@@ -211,7 +213,10 @@ extension UploadManager {
         guard let first = entries.first else { return }
         do {
             let provider = StorageBackends.make(config: destination, credentials: try KeychainService.load(for: destination.id))
-            let single = entries.count == 1
+            // A guide stays a gallery (numbered, with its caption) even
+            // when only one step made it.
+            let guide = group.steps
+            let single = entries.count == 1 && guide == nil
             let pageKey = single ? SharePages.pageKey(forFileKey: first.objectKey) : SharePages.galleryKey(forFirstFileKey: first.objectKey)
             var files: [SharePage.File] = []
             var expiries: [Date?] = []
@@ -220,17 +225,22 @@ extension UploadManager {
                 let thumb = await thumbnailLink(key: entry.thumbnailKey, destination: destination, provider: provider)?.absoluteString
                 files.append(SharePage.File(
                     name: entry.name, url: url.absoluteString, size: entry.size, type: entry.type, thumb: thumb,
-                    ogImage: SharePages.ogImage(type: entry.type, size: entry.size, url: url.absoluteString, thumb: thumb)
+                    ogImage: SharePages.ogImage(type: entry.type, size: entry.size, url: url.absoluteString, thumb: thumb),
+                    note: guide?.note(at: entry.position)
                 ))
                 expiries.append(entry.expiresAt)
                 expiries.append(signedUntil)
             }
             let (pageLink, pageSignedUntil) = try await link(toKey: pageKey, destination: destination, provider: provider)
             expiries.append(pageSignedUntil)
-            let page = SharePage(
+            var page = SharePage(
                 kind: single ? .file : .gallery, lang: Self.pageLanguage, created: .now,
                 expires: Self.pageExpiry(expiries), files: files
             )
+            if let guide {
+                page.title = guide.title
+                page.steps = true
+            }
             try await writePage(page, key: pageKey, provider: provider, destination: destination)
             for entry in entries where entry.isNew {
                 if let id = entry.recordID, let record = repository.record(id: id) { record.sharePageKey = pageKey }
@@ -240,9 +250,11 @@ extension UploadManager {
                 try? await provider.delete(objectKey: pageKey)
                 return
             }
-            let title = single ? first.name : "\(first.name) +\(entries.count - 1)"
+            let title = guide?.title ?? (single ? first.name : "\(first.name) +\(entries.count - 1)")
             let text: String
-            if single {
+            if let guide, guide.copyMarkdown {
+                text = guide.markdown(pageLink: pageLink.absoluteString, files: entries.indices.map { (entries[$0].position, files[$0].url) })
+            } else if single {
                 text = OutputFormatter.format(publicURL: pageLink, mode: outputMode(for: destination), filename: first.name,
                                               customTemplate: customTemplate, fileURL: URL(string: files[0].url))
             } else {
@@ -251,7 +263,7 @@ extension UploadManager {
             if let action { copy(text, in: action) } else { ClipboardService.copy(text) }
             if showsSuccessNotifications {
                 let identifier = "aktar.upload.group.\(group.id.uuidString)"
-                let summary = entries.count == group.count
+                let summary = guide != nil ? title : entries.count == group.count
                     ? String(localized: "\(group.name) (\(group.count) files)")
                     : String(localized: "\(group.name) (\(entries.count) of \(group.count) files)")
                 NotificationService.notifyUploadSucceeded(filename: single ? first.name : summary, identifier: identifier, actionID: action?.id)

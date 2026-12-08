@@ -33,6 +33,10 @@ extension KeyboardShortcuts.Name {
     /// `ScreenTextReader`. Unset by default.
     static let copyTextFromScreen = Self("copyTextFromScreen")
 
+    /// Starts a step capture, or finishes the one running
+    /// (docs/capture-editor.md, "Step capture"). Unset by default.
+    static let startOrFinishSteps = Self("startOrFinishSteps")
+
     /// Takes back the latest upload while Undo is offered for it. Unset by
     /// default.
     static let undoLastUpload = Self("undoLastUpload")

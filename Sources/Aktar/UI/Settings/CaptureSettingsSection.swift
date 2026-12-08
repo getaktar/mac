@@ -11,6 +11,11 @@ struct CaptureSettingsSection: View {
     @State private var installed: Set<CaptureTool> = Set(CaptureTool.allCases.filter(\.isInstalled))
     @State private var folderPath: String?
     @State private var helperInstalled = FlameshotHelper.isInstalled
+    @AppStorage(CaptureSettings.afterCaptureKey) private var afterCapture = CaptureSettings.AfterCapture.upload.rawValue
+    @AppStorage(CaptureSettings.delayKey) private var delay = 0
+    @AppStorage(CaptureSettings.retentionKey) private var retentionDays = 30
+    @AppStorage(CaptureSettings.windowShadowKey) private var windowShadow = true
+    @AppStorage(CaptureSettings.sensitiveCheckKey) private var checksSensitive = true
 
     private var tool: CaptureTool { CaptureTool(rawValue: toolID) ?? .system }
 
@@ -20,7 +25,7 @@ struct CaptureSettingsSection: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Capture with")
-                        Text("The tool that takes the screenshot. With an editor such as CleanShot X, Shottr, macshot or Flameshot, you can annotate it before it\u{2019}s uploaded.")
+                        Text("The tool that takes the screenshot. Aktar\u{2019}s own has an editor; so do CleanShot X, Shottr, macshot and Flameshot, for annotating it before it\u{2019}s uploaded.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -40,7 +45,18 @@ struct CaptureSettingsSection: View {
                 }
                 .padding(12)
 
-                if tool != .system {
+                SettingsCardDivider()
+                SettingsToggleRow(
+                    title: "Check for sensitive info before uploading",
+                    subtitle: "Looks for API keys, tokens, private keys, email addresses, card numbers, IBANs and phone numbers in screenshots, images and text, on this Mac, and asks before they go up. Watched folders, the local API and Shortcuts don\u{2019}t wait: a notification says what was found.",
+                    isOn: $checksSensitive
+                )
+
+                if tool == .aktar {
+                    aktarSettings
+                }
+
+                if tool != .system && tool != .aktar {
                     if !installed.contains(tool) {
                         SettingsCardDivider()
                         HStack {
@@ -140,6 +156,84 @@ struct CaptureSettingsSection: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refresh()
         }
+    }
+
+    /// Aktar's own capture (docs/capture-editor.md, "Settings").
+    @ViewBuilder
+    private var aktarSettings: some View {
+        SettingsCardDivider()
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("After a capture")
+                Text("What Enter does once an area is picked. The toolbar under the area has the other actions.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Picker("After a capture", selection: $afterCapture) {
+                ForEach(CaptureSettings.AfterCapture.allCases) { option in
+                    Text(verbatim: option.title).tag(option.rawValue)
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+        .padding(12)
+        SettingsCardDivider()
+        HStack {
+            Text("Capture delay")
+            Spacer()
+            Picker("Capture delay", selection: $delay) {
+                Text("None").tag(0)
+                ForEach(CaptureSettings.delays.filter { $0 > 0 }, id: \.self) { seconds in
+                    Text("\(seconds) seconds").tag(seconds)
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+        .padding(12)
+        SettingsCardDivider()
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Keep captures for")
+                Text("Captures stay on this Mac for Edit Again and Recent Captures. Ones behind a starred upload are kept.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Picker("Keep captures for", selection: $retentionDays) {
+                ForEach(CaptureSettings.retentionChoices, id: \.self) { days in
+                    if days == 0 {
+                        Text("Forever").tag(0)
+                    } else {
+                        Text("\(days) days").tag(days)
+                    }
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .onChange(of: retentionDays) { _, _ in CaptureCenter.shared.sweep() }
+        }
+        .padding(12)
+        SettingsCardDivider()
+        SettingsToggleRow(
+            title: "Include window shadow",
+            subtitle: "A window picked with a click keeps its shadow.",
+            isOn: $windowShadow
+        )
+        SettingsCardDivider()
+        HStack {
+            Text("Drag an area or click a window. F takes the whole screen, R the last area again, C copies the color under the cursor, M measures, the arrows nudge the area, Esc cancels.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Capture Now") { appState.capture(paste: false) }
+        }
+        .padding(12)
     }
 
     private func refresh() {

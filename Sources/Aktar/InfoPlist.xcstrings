@@ -134,6 +134,114 @@
         }
       },
       "shouldTranslate" : false
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "comment" : "Shown when macOS asks for speech recognition, which Aktar uses on the device to make captions for uploaded videos and audio.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar erstellt Untertitel für die Videos und Audiodateien, die du hochlädst. Die Sprache wird nur auf diesem Mac erkannt: Aktar sendet den Ton weder an Apple noch an andere."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar makes captions for the videos and audio you upload. Speech is recognized on this Mac only: Aktar doesn't send the audio to Apple or anyone else."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar crea subtítulos para los vídeos y el audio que subes. La voz se reconoce solo en este Mac: Aktar no envía el audio a Apple ni a nadie más."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar crée des sous-titres pour les vidéos et l’audio que vous envoyez. La parole est reconnue uniquement sur ce Mac : Aktar n’envoie le son ni à Apple ni à personne d’autre."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar membuat teks untuk video dan audio yang Anda unggah. Ucapan dikenali hanya di Mac ini: Aktar tidak mengirim audionya ke Apple atau pihak lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar crea i sottotitoli per i video e l’audio che carichi. Il parlato viene riconosciuto solo su questo Mac: Aktar non invia l’audio ad Apple né ad altri."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar は、アップロードしたビデオとオーディオの字幕を作成します。音声の認識はこの Mac 上だけで行われ、Aktar が音声を Apple やほかの誰かに送ることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar는 업로드한 동영상과 오디오의 자막을 만듭니다. 음성은 이 Mac에서만 인식되며, Aktar는 오디오를 Apple이나 다른 누구에게도 보내지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar maakt ondertitels voor de video's en audio die je uploadt. Spraak wordt alleen op deze Mac herkend: Aktar stuurt het geluid niet naar Apple of iemand anders."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar tworzy napisy do przesyłanych filmów i nagrań audio. Mowa jest rozpoznawana tylko na tym Macu: Aktar nie wysyła dźwięku do Apple ani nikomu innemu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Aktar cria legendas para os vídeos e áudios que você envia. A fala é reconhecida só neste Mac: o Aktar não envia o áudio para a Apple nem para mais ninguém."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar создаёт субтитры для видео и аудио, которые вы загружаете. Речь распознаётся только на этом Mac: Aktar не отправляет звук ни Apple, ни кому-либо ещё."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar, yüklediğiniz videolar ve sesler için altyazı oluşturur. Konuşma yalnızca bu Mac'te tanınır: Aktar sesi Apple'a ya da başka birine göndermez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar створює субтитри для відео й аудіо, які ви завантажуєте. Мовлення розпізнається лише на цьому Mac: Aktar не надсилає звук ні Apple, ні комусь іншому."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar tạo phụ đề cho video và âm thanh bạn tải lên. Giọng nói chỉ được nhận dạng trên máy Mac này: Aktar không gửi âm thanh cho Apple hay bất kỳ ai khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar 会为你上传的视频和音频制作字幕。语音只在此 Mac 上识别：Aktar 不会把音频发送给 Apple 或其他任何人。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar 會為你上傳的影片和音訊製作字幕。語音只會在此 Mac 上辨識：Aktar 不會把音訊傳送給 Apple 或其他任何人。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

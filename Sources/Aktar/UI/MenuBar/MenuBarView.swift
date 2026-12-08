@@ -106,6 +106,25 @@ struct MenuBarView: View {
                     NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
                     Task { await QRCodeReader.readFromScreen() }
                 }
+                Divider()
+                if CaptureTool.current == .aktar {
+                    Button("Scrolling Capture\u{2026}") {
+                        AktarCapture.start(paste: nil, appState: appState, intent: .scrolling)
+                    }
+                }
+                if StepSession.shared.isActive {
+                    Button("Finish Steps\u{2026}") {
+                        NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
+                        StepSession.shared.finish()
+                    }
+                } else {
+                    Button("Start Steps") {
+                        NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
+                        StepSession.shared.start()
+                    }
+                }
+                Divider()
+                RecentCapturesMenu()
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -313,6 +332,25 @@ struct MenuBarView: View {
 
     private var dropzone: some View {
         VStack(spacing: 10) {
+            // A step capture is running.
+            if StepSession.shared.isActive {
+                HStack(spacing: 6) {
+                    Image(systemName: "list.number")
+                        .foregroundStyle(Color.accentColor)
+                    Text("Steps: \(StepSession.shared.steps.count)")
+                        .font(.caption)
+                    Spacer()
+                    Button("Show") { StepSession.shared.showList() }
+                        .controlSize(.small)
+                    Button("Finish\u{2026}") {
+                        NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
+                        StepSession.shared.finish()
+                    }
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+            }
+
             // A capture with another tool waits for its image.
             if let tool = CaptureWaiting.shared.tool {
                 HStack(spacing: 6) {
@@ -651,7 +689,9 @@ private struct RecentRowView: View {
                 Button("Show in Library") { openLibrary() }
                 Divider()
                 Button("Delete", role: .destructive) {
-                    Task { try? await appState.uploadManager.deleteRemote(record) }
+                    let copies = MirrorCopiesPrompt.ask(for: [record])
+                    guard copies != .cancel else { return }
+                    Task { try? await appState.uploadManager.deleteRemote(record, deleteCopies: copies == .deleteCopies) }
                 }
             } label: {
                 Image(systemName: "ellipsis")

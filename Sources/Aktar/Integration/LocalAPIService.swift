@@ -5,7 +5,8 @@ import Security
 /// Owns the local API that companion tools (the Raycast extension) talk to.
 /// It's off until the user turns it on in Settings > Integrations or
 /// approves a connection request, listens on 127.0.0.1 only, and every
-/// request needs the token, which lives in the Keychain.
+/// request needs a token, which lives in the Keychain: the Default token
+/// that pairing hands out, or a named one per client (docs/api-tokens.md).
 @MainActor
 @Observable
 final class LocalAPIService {
@@ -20,7 +21,26 @@ final class LocalAPIService {
     }
 
     private(set) var status: Status = .off
+    /// The Default token, the one `aktar://connect` hands out.
     private(set) var token: String = ""
+    /// Default first, then the named tokens; refreshed when one is used.
+    private(set) var tokenList: [APITokenInfo] = []
+
+    /// Shared with the running server, which checks every request
+    /// against it, so changes here apply to the next request.
+    @ObservationIgnored let tokens = APITokenRegistry(defaultToken: "")
+    @ObservationIgnored let accessLog = AccessLog(
+        fileURL: AccessLog.defaultURL(),
+        isEnabled: UserDefaults.standard.object(forKey: Keys.accessLog) as? Bool ?? true
+    )
+
+    var keepsAccessLog = UserDefaults.standard.object(forKey: Keys.accessLog) as? Bool ?? true {
+        didSet {
+            guard keepsAccessLog != oldValue else { return }
+            UserDefaults.standard.set(keepsAccessLog, forKey: Keys.accessLog)
+            accessLog.setEnabled(keepsAccessLog)
+        }
+    }
 
     var isEnabled = UserDefaults.standard.bool(forKey: Keys.enabled) {
         didSet {
@@ -49,21 +69,73 @@ final class LocalAPIService {
     private enum Keys {
         static let enabled = "localAPIEnabled"
         static let port = "localAPIPort"
+        static let accessLog = "localAPIAccessLog"
+        /// The Default token's last use. Not a secret, and the Default
+        /// token's Keychain item stays the bare token older versions read.
+        static let defaultLastUsed = "localAPIDefaultTokenLastUsed"
     }
 
     private init() {}
 
     func configure(appState: AppState) {
-        router = LocalAPIRouter(appState: appState)
-        token = TokenStore.load() ?? ""
+        router = LocalAPIRouter(appState: appState, tokens: tokens)
+        token = APITokenKeychain.loadDefault() ?? ""
+        tokens.setDefault(token)
+        tokens.setNamed(APITokenKeychain.loadNamed())
+        if let lastUsed = UserDefaults.standard.object(forKey: Keys.defaultLastUsed) as? Date {
+            tokens.restoreDefaultLastUsed(lastUsed)
+        }
+        tokens.onUsed = { [weak self] in
+            Task { @MainActor in self?.saveUsage() }
+        }
+        Task.detached(priority: .utility) { [accessLog] in accessLog.trim() }
+        refreshTokenList()
         restart()
     }
 
-    /// Replaces the token; anything already connected has to reconnect.
+    /// Replaces the Default token; anything connected with it has to
+    /// reconnect. Named tokens are untouched.
     func regenerateToken() {
-        token = TokenStore.generate()
-        TokenStore.save(token)
-        restart()
+        token = APITokenKeychain.generateDefault()
+        APITokenKeychain.saveDefault(token)
+        tokens.setDefault(token)
+        UserDefaults.standard.removeObject(forKey: Keys.defaultLastUsed)
+        refreshTokenList()
+    }
+
+    /// Makes a named token and returns its secret, which is shown once and
+    /// never again.
+    func createToken(name: String, access: APIToken.Access) throws -> String {
+        let named = tokens.namedTokens
+        let checked = try APITokens.checkName(name, existing: named.map(\.name)).get()
+        let secret = APITokens.generate()
+        let token = APIToken(id: APITokens.id(for: secret), name: checked, token: secret, access: access, createdAt: Date(), lastUsedAt: nil)
+        let updated = named + [token]
+        tokens.setNamed(updated)
+        APITokenKeychain.saveNamed(updated)
+        refreshTokenList()
+        return secret
+    }
+
+    /// Deletes a named token at once: requests already running finish,
+    /// later ones get 401.
+    func revokeToken(id: String) {
+        let updated = tokens.namedTokens.filter { $0.id != id }
+        tokens.setNamed(updated)
+        APITokenKeychain.saveNamed(updated)
+        refreshTokenList()
+    }
+
+    private func saveUsage() {
+        APITokenKeychain.saveNamed(tokens.namedTokens)
+        if let lastUsed = tokens.defaultTokenLastUsedAt {
+            UserDefaults.standard.set(lastUsed, forKey: Keys.defaultLastUsed)
+        }
+        refreshTokenList()
+    }
+
+    private func refreshTokenList() {
+        tokenList = tokens.infos
     }
 
     private func restart() {
@@ -74,10 +146,12 @@ final class LocalAPIService {
             return
         }
         if token.isEmpty {
-            token = TokenStore.generate()
-            TokenStore.save(token)
+            token = APITokenKeychain.generateDefault()
+            APITokenKeychain.saveDefault(token)
+            tokens.setDefault(token)
+            refreshTokenList()
         }
-        let server = LocalHTTPServer(port: port, token: token) { request in
+        let server = LocalHTTPServer(port: port, tokens: tokens, accessLog: accessLog) { request in
             await router.handle(request)
         }
         do {
@@ -95,50 +169,5 @@ final class LocalAPIService {
         } catch {
             status = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
-    }
-}
-
-/// The API token is a secret like storage credentials, so it's kept in the
-/// Keychain under its own service rather than in UserDefaults.
-private enum TokenStore {
-    private static let service = "com.getaktar.mac.local-api"
-    private static let account = "token"
-
-    static func generate() -> String {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        if SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) != errSecSuccess {
-            // Never fall back to the zeroed buffer; the system RNG behind
-            // SystemRandomNumberGenerator is cryptographically secure too.
-            var generator = SystemRandomNumberGenerator()
-            bytes = (0..<32).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
-        }
-        return bytes.map { String(format: "%02x", $0) }.joined()
-    }
-
-    static func load() -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func save(_ token: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
-        var attributes = query
-        attributes[kSecValueData as String] = Data(token.utf8)
-        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(attributes as CFDictionary, nil)
     }
 }

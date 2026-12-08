@@ -37,7 +37,9 @@ enum ScreenCapture {
     /// was cancelled, ran out of time, or couldn't start.
     static func capture() async -> CaptureResult? {
         let tool = CaptureTool.current
-        if tool == .system {
+        // Aktar's own capture runs through `AktarCapture` (AppState.capture);
+        // anyone else asking for an image gets macOS's tool.
+        if tool == .system || tool == .aktar {
             return await captureWithSystemTool().map { CaptureResult(input: $0) }
         }
         guard let appURL = tool.appURL else {
@@ -55,9 +57,11 @@ enum ScreenCapture {
     /// Lets the user pick an area (Space switches to picking a window, Esc
     /// cancels) and returns the screenshot as an upload, or nil when it was
     /// cancelled, couldn't start, or Aktar may not record the screen yet.
-    static func captureWithSystemTool() async -> UploadInput? {
+    /// `checkingPermission` false: Aktar's own capture already explained
+    /// the missing permission and the user chose this tool anyway.
+    static func captureWithSystemTool(checkingPermission: Bool = true) async -> UploadInput? {
         guard !isRunning else { return nil }
-        guard ensurePermission() else { return nil }
+        guard !checkingPermission || ensurePermission() else { return nil }
         isRunning = true
         defer { isRunning = false }
 
@@ -135,7 +139,7 @@ enum ScreenCapture {
             let taskEnded = TaskEnded()
             ended = taskEnded
             task.execute(withArguments: [appURL.path]) { _ in taskEnded.set() }
-        case .systemTool:
+        case .systemTool, .builtIn:
             return nil
         }
 

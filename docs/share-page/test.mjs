@@ -137,6 +137,25 @@ assert.equal(Array.from(excerpt('x'.repeat(300))).length, 200);
   assert.ok(html.includes('content="2.4 MB · PNG"'));
 }
 
+// Part 8: notes and steps in the data only when given; older pages unchanged.
+{
+  const files = [{ name: 'a.png', url: 'https://cdn.example.com/a.png', size: 10, type: 'image/png' }, { name: 'b.png', url: 'https://cdn.example.com/b.png', size: 20, type: 'image/png' }];
+  const dataOf = (html) => JSON.parse(html.match(/<script id="aktar-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  const plain = dataOf(buildPage({ kind: 'gallery', lang: 'en', created: '2026-12-08T10:00:00Z', expires: null, files }));
+  assert.deepEqual(Object.keys(plain), ['v', 'kind', 'lang', 'created', 'expires', 'files']);
+  assert.deepEqual(Object.keys(plain.files[0]), ['name', 'url', 'size', 'type', 'thumb']);
+  const long = 'x'.repeat(600);
+  const html = buildPage({ kind: 'gallery', lang: 'en', created: '2026-12-08T10:00:00Z', expires: null, title: 'Steps </script>',
+    steps: true, files: [{ ...files[0], note: 'Open <b>Settings</b>\nthen Capture' }, { ...files[1], note: long }] });
+  const data = dataOf(html);
+  assert.equal(data.steps, true);
+  assert.equal(data.title, 'Steps </script>');
+  assert.equal(data.files[0].note, 'Open <b>Settings</b>\nthen Capture');
+  assert.equal(data.files[1].note.length, 500);
+  assert.ok(html.includes('<title>Steps &lt;/script&gt;</title>'));
+  assert.equal(html.split('</script>').length - 1, 2, 'a title or note cannot end the data');
+}
+
 writeFileSync(join(here, 'vectors.json'), JSON.stringify(vectors, null, 2) + '\n');
 console.log('ok: reference and page decryptor agree; vectors.json written');
 
@@ -159,6 +178,10 @@ if (at > 0) {
     { name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png', ogImage: `${base}/shot.png` },
     { name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png' },
     { name: 'notes.txt', url: `${base}/notes.txt`, size: 6, type: 'text/plain' }
+  ] }));
+  writeFileSync(join(dir, 'steps.html'), buildPage({ kind: 'gallery', lang: 'en', created, title: 'Steps 8 Dec 2026', steps: true, files: [
+    { name: 'Screenshot 1.png', url: `${base}/shot.png`, size: png.length, type: 'image/png', note: 'Open Settings' },
+    { name: 'Screenshot 2.png', url: `${base}/shot.png`, size: png.length, type: 'image/png', note: 'Pick Capture\nthen turn on the check' }
   ] }));
   const secret = new TextEncoder().encode(code);
   const sealed = await encrypt(secret, { name: 'greet.swift', type: 'text/x-swift', size: secret.length, syntax: 'swift' }, { rawKey, noncePrefix });

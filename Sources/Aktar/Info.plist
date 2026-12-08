@@ -68,6 +68,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Aktar makes captions for the videos and audio you upload. Speech is recognized on this Mac only: Aktar doesn&apos;t send the audio to Apple or anyone else.</string>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUFeedURL</key>

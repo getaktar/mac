@@ -75,6 +75,8 @@ final class UploadManager {
     @ObservationIgnored var undoTimer: Task<Void, Never>?
     /// The text in images index (docs/library.md, part 5); set by AppState.
     @ObservationIgnored var textIndex: TextIndexQueue?
+    /// Local transcripts (docs/local-transcripts.md); set by AppState.
+    @ObservationIgnored var transcripts: TranscriptQueue?
     @ObservationIgnored var offlineTimer: Task<Void, Never>?
 
     init(destinationStore: DestinationStore, repository: UploadRepository, outbox: UploadOutbox = UploadOutbox()) {
@@ -84,6 +86,7 @@ final class UploadManager {
         shortLinks = ShortLinkService(destinationStore: destinationStore, modelContext: repository.modelContext)
         network.onCameOnline = { [weak self] in self?.retryOffline(onlyDue: false) }
         restoreOutbox()
+        Task { [weak self] in self?.resumeMirrors() }
     }
 
     /// The "Delete after" choice that actually applies to `destination`:
@@ -166,7 +169,45 @@ final class UploadManager {
     /// `clipboardBefore`: for a capture that came over the clipboard, the
     /// clipboard from before the tool copied its image, which is what Undo
     /// puts back (not the image).
+    ///
+    /// With "Check for sensitive info before uploading" on, files someone
+    /// uploads by hand are checked first and may wait on the sheet; ones
+    /// nobody is there for go on, and a notification says what was found
+    /// (see `SensitiveCheck`).
     func upload(_ inputs: [UploadInput], to destination: DestinationConfig? = nil, expiryDays: Int? = nil, paste: PasteRequest? = nil, clipboardBefore: CapturedClipboard? = nil) {
+        if SensitiveCheck.isEnabled {
+            SensitiveCheck.notifyInBackground(inputs.filter(SensitiveCheck.isUnattended))
+            if inputs.contains(where: SensitiveCheck.wantsCheck) {
+                Task { @MainActor [weak self] in
+                    let checked = await SensitiveCheck.review(inputs)
+                    guard let self, !checked.isEmpty else { return }
+                    self.startUpload(checked, to: destination, expiryDays: expiryDays, paste: paste, clipboardBefore: clipboardBefore)
+                }
+                return
+            }
+        }
+        startUpload(inputs, to: destination, expiryDays: expiryDays, paste: paste, clipboardBefore: clipboardBefore)
+    }
+
+    /// Step capture's Finish (docs/capture-editor.md, "Step capture"): the
+    /// files as one group, a numbered gallery with `guide`'s title and
+    /// captions on a destination with share pages, their links (or the
+    /// Markdown) together on one without.
+    func uploadSteps(_ inputs: [UploadInput], guide: StepsGuide) {
+        guard !inputs.isEmpty, let destination = stepsDestination else { return }
+        let groupID = UUID()
+        openGroups[groupID] = [:]
+        if destination.writesSharePages { galleryEntries[groupID] = [:] }
+        let grouped = inputs.enumerated().map { index, input in
+            var input = input
+            input.group = UploadGroup(id: groupID, name: guide.title, index: index, count: inputs.count,
+                                      isGallery: destination.writesSharePages, steps: guide)
+            return input
+        }
+        upload(grouped, to: destination)
+    }
+
+    private func startUpload(_ inputs: [UploadInput], to destination: DestinationConfig?, expiryDays: Int?, paste: PasteRequest?, clipboardBefore: CapturedClipboard?) {
         let action = inputs.contains { $0.watch == nil && $0.request == nil } ? newAction(paste: paste) : nil
         if let action, let clipboardBefore {
             action.snapshot = clipboardBefore.snapshot
@@ -352,6 +393,7 @@ final class UploadManager {
                     return entries.enumerated().map { index, entry in
                         var file = UploadInput(fileURL: entry.fileURL, originalFilename: entry.fileURL.lastPathComponent, source: input.source)
                         file.folderKey = prefix + entry.relativePath
+                        file.folderPath = entry.relativePath
                         file.group = UploadGroup(id: groupID, name: name, index: index, count: entries.count, isGallery: destination.writesSharePages)
                         return file
                     }
@@ -400,7 +442,18 @@ final class UploadManager {
     /// entry is removed.
     /// With Trash on (docs/trash.md) the file goes to the bucket's trash
     /// instead; `toTrash: false` is for Undo, which withdraws the upload.
-    func deleteRemote(_ record: UploadRecord, toTrash: Bool = true) async throws {
+    ///
+    /// `deleteCopies`: the copies on the destination's mirrors go too
+    /// (docs/mirror-destinations.md, "Delete, Trash, Replace"), once the
+    /// upload itself is gone.
+    func deleteRemote(_ record: UploadRecord, toTrash: Bool = true, deleteCopies: Bool = false) async throws {
+        let copies = deleteCopies ? record.doneMirrorCopies : []
+        let filename = record.localFilename
+        try await deleteRemoteFile(record, toTrash: toTrash)
+        if !copies.isEmpty { await deleteMirrorCopies(copies, filename: filename) }
+    }
+
+    private func deleteRemoteFile(_ record: UploadRecord, toTrash: Bool) async throws {
         if isSuperseded(record) {
             repository.delete(record)
             return
@@ -439,6 +492,7 @@ final class UploadManager {
         try await BucketThumbnails.delete(for: record.objectKey, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.deleteUpload(objectKey: record.objectKey, remote: record.remote)
         await deletePageIfUnused(of: record, provider: provider)
+        await deleteTranscriptFile(of: record, provider: provider)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: record.objectKey)
         // The file is gone; its short links follow in the background.
         shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
@@ -549,6 +603,7 @@ final class UploadManager {
         try await BucketThumbnails.delete(for: record.objectKey, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.delete(objectKey: record.objectKey)
         await deletePageIfUnused(of: record, provider: provider)
+        await deleteTranscriptFile(of: record, provider: provider)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: record.objectKey)
         repository.delete(record)
     }
@@ -585,6 +640,7 @@ final class UploadManager {
             try await BucketThumbnails.delete(for: record.objectKey, prefixes: thumbnailPrefixes(for: destination), provider: provider)
             try await provider.deleteUpload(objectKey: record.objectKey, remote: record.remote)
             await deletePageIfUnused(of: record, provider: provider)
+            await deleteTranscriptFile(of: record, provider: provider)
             RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: record.objectKey)
         }
         repository.delete(record)
@@ -1156,6 +1212,11 @@ final class UploadManager {
                     galleryThumbnailKey = await self.updateBucketThumbnails(thumbnail, objectKey: result.objectKey, destination: destination, provider: provider)
                 }
                 self.finish(job: job, result: result, destination: destination, link: link, shortening: shortening, uploadedFileURL: fileURL, filename: filename, contentHash: encrypting ? nil : hashes.sha256, thumbnail: thumbnail?.data, share: share, galleryThumbnailKey: galleryThumbnailKey)
+                // Copies on the mirrors, of exactly the bytes sent, in the
+                // background (docs/mirror-destinations.md).
+                if let recordID = job.recordID {
+                    self.startMirrors(job: job, recordID: recordID, took: destination, file: bodyURL)
+                }
                 if share == nil, !encrypting, job.input.group?.isGallery != true {
                     await self.updateBucketThumbnails(thumbnail, objectKey: result.objectKey, destination: destination, provider: provider)
                 }
@@ -1323,7 +1384,7 @@ final class UploadManager {
             if group.isGallery {
                 galleryEntries[group.id]?[group.index] = GalleryEntry(
                     recordID: record.id, objectKey: record.objectKey, name: record.localFilename, size: Int64(record.byteSize),
-                    type: record.mimeType, thumbnailKey: nil, expiresAt: record.expiresAt, isNew: false
+                    type: record.mimeType, thumbnailKey: nil, expiresAt: record.expiresAt, isNew: false, position: group.index
                 )
             }
             finishGroupIfDone(group)
@@ -1357,6 +1418,10 @@ final class UploadManager {
         let staged = textIndex != nil && share?.isEncrypted != true
             && TextIndexEligibility.isImage(mimeType: ContentTypeResolver.resolve(for: uploadedFileURL), filename: filename)
             ? TextIndexQueue.stage(uploadedFileURL, in: textIndex!.stagingFolder) : nil
+        // And for a transcript (docs/local-transcripts.md).
+        let mediaStaged = transcripts != nil && share?.isEncrypted != true && job.input.request == nil
+            && TranscriptEligibility.isMedia(mimeType: ContentTypeResolver.resolve(for: uploadedFileURL), filename: filename)
+            ? TranscriptQueue.stage(uploadedFileURL, in: transcripts!.stagingFolder, replacing: job.input.replacing != nil) : nil
         TempFiles.removeIfOwned(job.input.fileURL)
         var input = job.input
         input.originalFilename = filename
@@ -1366,6 +1431,13 @@ final class UploadManager {
             repository.record(result: result, input: input, destination: destination, expiryDays: job.expiryDays, uploadedFileURL: uploadedFileURL, contentHash: contentHash, thumbnail: thumbnail)
         }
         job.recordID = record.id
+        if let captureID = job.input.captureID {
+            // The quick access card turns Upload into Copy Link.
+            NotificationCenter.default.post(name: .aktarCaptureUploaded, object: nil, userInfo: ["captureID": captureID, "recordID": record.id])
+        }
+        if let tried = job.fallbackTry {
+            record.fallbackFrom = tried.primary.name
+        }
         if let share {
             record.sharePageKey = share.pageKey
             if let keys = share.keys {
@@ -1388,11 +1460,16 @@ final class UploadManager {
         if result.remote != nil || record.remote != nil {
             record.remote = result.remote
         }
-        if share != nil || job.input.request != nil || result.deletionURL != nil || result.thumbnailURL != nil || result.remote != nil { try? repository.modelContext.save() }
+        if share != nil || job.fallbackTry != nil || job.input.request != nil || result.deletionURL != nil || result.thumbnailURL != nil || result.remote != nil { try? repository.modelContext.save() }
         if let textIndex {
             textIndex.uploaded(record, staged: staged, replaced: job.input.replacing != nil)
         } else if let staged {
             try? FileManager.default.removeItem(at: staged)
+        }
+        if let transcripts {
+            transcripts.uploaded(record, staged: mediaStaged, replaced: job.input.replacing != nil)
+        } else if let mediaStaged {
+            try? FileManager.default.removeItem(at: mediaStaged)
         }
         if job.input.replacing == nil, let action = job.actionID.flatMap({ actions[$0] }) {
             action.recordIDs.append(record.id)
@@ -1414,6 +1491,10 @@ final class UploadManager {
             object: destination.id,
             userInfo: ["objectKey": result.objectKey, "byteSize": Int64(result.byteSize)]
         )
+
+        if let tried = job.fallbackTry, job.input.request == nil {
+            NotificationService.notifyFallbackUsed(filename: filename, fallback: destination.name, primary: tried.primary.name, reason: tried.primaryError)
+        }
 
         // A watched folder's file: the folder decides what's copied and
         // announced. A file from a folder waits for the rest of it: the
@@ -1439,7 +1520,7 @@ final class UploadManager {
                 galleryEntries[group.id]?[group.index] = GalleryEntry(
                     recordID: record.id, objectKey: result.objectKey, name: filename, size: Int64(result.byteSize),
                     type: SharePages.bareType(ContentTypeResolver.resolve(for: uploadedFileURL)), thumbnailKey: galleryThumbnailKey,
-                    expiresAt: record.expiresAt, isNew: true
+                    expiresAt: record.expiresAt, isNew: true, position: group.index
                 )
             }
             finishGroupIfDone(group)
@@ -1453,13 +1534,21 @@ final class UploadManager {
                 if clipboardStillHolds(early.copiedText, for: job) { copyLink(text, for: job) }
                 if early.objectKey != result.objectKey { NotificationService.notifyLinkChanged(filename: filename) }
             } else if job.earlyLink == nil {
-                copyLink(text, for: job)
+                if let replaced = job.fallbackTry?.earlyCopiedText {
+                    // The primary's link was copied early: the fallback's
+                    // takes its place only while it's still there.
+                    if clipboardStillHolds(replaced, for: job) { copyLink(text, for: job) }
+                } else {
+                    copyLink(text, for: job)
+                }
                 if job.linkChangedWithDestination {
                     job.linkChangedWithDestination = false
                     NotificationService.notifyLinkChangedWithDestination(filename: filename)
                 }
             }
-            if showsSuccessNotifications, shortFailure == nil {
+            if job.fallbackTry != nil {
+                // Told above, with why.
+            } else if showsSuccessNotifications, shortFailure == nil {
                 if job.input.replacing != nil {
                     NotificationService.notifyReplaced(filename: filename)
                 } else {
@@ -1668,7 +1757,11 @@ final class UploadManager {
             Task { await finishGallery(group, entries: entries, destination: destination, action: action) }
             return
         }
-        let output = links.keys.sorted().compactMap { links[$0] }.joined(separator: "\n")
+        var output = links.keys.sorted().compactMap { links[$0] }.joined(separator: "\n")
+        // A guide without a share page: Markdown with the files' links.
+        if let guide = group.steps, guide.copyMarkdown {
+            output = guide.markdown(pageLink: nil, files: links.keys.sorted().compactMap { index in links[index].map { (index, $0) } })
+        }
         if let action {
             copy(output, in: action)
         } else {
@@ -1691,7 +1784,19 @@ final class UploadManager {
     /// folder's files have their own retries, and a job someone waits for
     /// reports the failure. Anything else fails and waits for Retry.
     private func fail(job: UploadJob, error: Error, destination: DestinationConfig) {
-        let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        var message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        // The destination's fallback takes it (docs/mirror-destinations.md);
+        // when the fallback was the one that failed, both reasons are told
+        // and the job goes back to its own destination for Retry.
+        if let fallback = fallbackDestination(for: job, error: error, destination: destination) {
+            activeCount -= 1
+            startFallback(job, to: fallback, primaryError: message)
+            drainQueue()
+            return
+        }
+        if job.fallbackTry != nil {
+            message = fallbackFailedMessage(job, fallbackError: message)
+        }
         if job.input.watch == nil, !job.isWaitedFor, Self.isTransient(error) || !network.isOnline {
             job.state = .offline(message)
             job.offlineRetries += 1

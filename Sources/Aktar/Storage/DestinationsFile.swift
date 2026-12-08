@@ -30,6 +30,10 @@ enum DestinationsFile {
                 contents.unreadable.append(entry)
             }
         }
+        // Copies and fallbacks naming a destination that's gone are dropped
+        // (docs/mirror-destinations.md).
+        let all = contents.destinations
+        contents.destinations = all.map { MirrorRules.sanitized($0, among: all) }
         return contents
     }
 

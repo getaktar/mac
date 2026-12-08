@@ -202,6 +202,8 @@ extension UploadManager {
         if !destination.capabilities.rename {
             try await provider.delete(objectKey: oldKey)
         }
+        // Its captions too (docs/local-transcripts.md).
+        await moveTranscripts(from: oldKey, to: newKey, destination: destination, provider: provider)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: oldKey)
         repository.objectMoved(from: oldKey, to: newKey, destination: destination, rulesActive: ExpiryRuleStore.shared.isActive(destination.id))
         return newKey
@@ -331,10 +333,10 @@ extension UploadManager {
 
     // MARK: - Delete Remote Files
 
-    func deleteRemote(_ ids: [UUID], progress: BulkProgress) async -> BulkReport {
+    func deleteRemote(_ ids: [UUID], deleteCopies: Bool = false, progress: BulkProgress) async -> BulkReport {
         await runBulk(ids, title: String(localized: "Delete Remote Files"), progress: progress) { [self] id in
             guard let record = repository.record(id: id) else { return }
-            try await deleteRemote(record)
+            try await deleteRemote(record, deleteCopies: deleteCopies)
         }
     }
 
@@ -453,7 +455,8 @@ extension UploadManager {
                 id: record.id, name: record.localFilename, size: Int64(record.byteSize), mimeType: record.mimeType,
                 destination: bulkDestination(record.destinationID), objectKey: record.objectKey,
                 publicURL: record.publicURL?.absoluteString ?? record.publicURLString,
-                thumbnailURL: record.thumbnailURL, expiresAt: record.expiresAt
+                thumbnailURL: record.thumbnailURL, expiresAt: record.expiresAt,
+                transcriptKey: record.transcriptKey, transcriptLang: record.transcriptLang
             )
         }
         return try await shareAsGallery(members: members, host: host, deleteAfterDays: deleteAfterDays)
@@ -470,7 +473,8 @@ extension UploadManager {
                 mimeType: record?.mimeType ?? UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream",
                 destination: bulkDestination(destination.id), objectKey: object.key,
                 publicURL: PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: object.key)?.absoluteString ?? "",
-                thumbnailURL: nil, expiresAt: record?.expiresAt
+                thumbnailURL: nil, expiresAt: record?.expiresAt,
+                transcriptKey: record?.transcriptKey, transcriptLang: record?.transcriptLang
             )
         }
         return try await shareAsGallery(members: Array(members), host: destination, deleteAfterDays: deleteAfterDays)
@@ -498,6 +502,10 @@ extension UploadManager {
                       let key = ThumbnailKeys.key(for: member.objectKey, prefix: prefix),
                       (try? await backend.objectExists(key: key)) == true else { return nil }
                 return await thumbnailLink(key: key, destination: destination, provider: backend)
+            },
+            captionLink: { [self] member in
+                guard let key = member.transcriptKey, let (destination, backend) = try? provider(member.destination?.id ?? UUID()) else { return nil }
+                return try? await link(toKey: key, destination: destination, provider: backend).0
             }
         )
         let days = deleteAfterDays.flatMap { $0 > 0 && ExpiryRuleStore.shared.durations(host.id).contains($0) ? $0 : nil }

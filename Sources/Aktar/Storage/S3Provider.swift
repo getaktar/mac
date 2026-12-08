@@ -177,7 +177,7 @@ final class S3Provider: StorageBackend, Sendable {
                     if delimiter == nil { folders.append(key) }
                     continue
                 }
-                objects.append(BucketObject(key: key, size: object.size ?? 0, lastModified: object.lastModified))
+                objects.append(BucketObject(key: key, size: object.size ?? 0, lastModified: object.lastModified, etag: object.eTag))
             }
             let next = output.isTruncated == true ? output.nextContinuationToken : nil
             return BucketListing(prefix: prefix, folders: folders, objects: objects, nextContinuationToken: next)

@@ -1,0 +1,534 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The editor's window (docs/capture-editor.md, "Editor"): the canvas, the
+/// tools, the style bar, the backdrop panel and the actions. One window
+/// per capture.
+@MainActor
+final class EditorWindowController: NSWindowController, NSWindowDelegate {
+    private static var openEditors: [UUID: EditorWindowController] = [:]
+
+    let captureID: UUID
+    let model: EditorModel
+    let image: CGImage
+    /// Edit Again: saving replaces this upload at its key.
+    let record: UploadRecord?
+    private weak var appState: AppState?
+    private let canvas: EditorCanvasView
+    private var keyMonitor: Any?
+
+    /// Opened from the sensitive info sheet: Upload isn't checked again.
+    private var sensitiveReviewed = false
+
+    static func open(captureID: UUID, replacing record: UploadRecord? = nil, sensitiveReviewed: Bool = false, appState: AppState) {
+        if let existing = openEditors[captureID] {
+            if sensitiveReviewed {
+                existing.sensitiveReviewed = true
+                // The pixelate items were added on disk: show them.
+                if let document = CaptureCenter.shared.folder.document(captureID) { existing.model.markSaved(document) }
+            }
+            existing.showWindow(nil)
+            existing.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let folder = CaptureCenter.shared.folder
+        guard let capture = folder.capture(captureID), let image = CaptureImageIO.load(capture.originalURL) else {
+            NSSound.beep()
+            return
+        }
+        let scale = CaptureImageIO.scale(of: capture.originalURL)
+        let document = folder.document(captureID) ?? CaptureDocument(width: image.width, height: image.height, scale: scale)
+        let controller = EditorWindowController(captureID: captureID, document: document, image: image, record: record, appState: appState)
+        controller.sensitiveReviewed = sensitiveReviewed
+        openEditors[captureID] = controller
+        controller.showWindow(nil)
+        controller.window?.center()
+        controller.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private init(captureID: UUID, document: CaptureDocument, image: CGImage, record: UploadRecord?, appState: AppState) {
+        self.captureID = captureID
+        self.image = image
+        self.record = record
+        self.appState = appState
+        model = EditorModel(document: document)
+        canvas = EditorCanvasView(model: model, image: image)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 1100, height: 760),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered, defer: false
+        )
+        window.title = String(localized: "Edit Capture")
+        window.minSize = CGSize(width: 760, height: 480)
+        window.isReleasedWhenClosed = false
+        super.init(window: window)
+        model.measureText = { CaptureRenderer.textSize($0) }
+        window.delegate = self
+        let actions = EditorActions(controller: self)
+        let root = EditorView(model: model, canvas: canvas, actions: actions, isReplacing: record != nil)
+        window.contentView = NSHostingView(rootView: root)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handleShortcut(event) == true ? nil : event
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Undo, Redo, Duplicate and zoom, wherever the focus is in the window
+    /// (except while typing a text).
+    private func handleShortcut(_ event: NSEvent) -> Bool {
+        guard event.window === window, model.editingTextID == nil else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard flags.contains(.command) else { return false }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "z":
+            if flags.contains(.shift) { model.redo() } else { model.undo() }
+        case "d":
+            model.duplicateSelected()
+        case "=", "+":
+            canvas.zoomIn()
+        case "-":
+            canvas.zoomOut()
+        case "0":
+            canvas.setZoom(nil)
+        case "c" where flags == .command && model.selectedID == nil:
+            actions.copy()
+        default:
+            return false
+        }
+        return true
+    }
+
+    private var actions: EditorActions { EditorActions(controller: self) }
+
+    // MARK: - Saving
+
+    /// Writes the document and the export to the capture's folder; the
+    /// export, or nil when it couldn't be made.
+    @discardableResult
+    func save() -> CGImage? {
+        canvas.commitText()
+        guard let rendered = CaptureRenderer.render(model.document, image: image) else {
+            NSSound.beep()
+            return nil
+        }
+        guard !model.isReadOnly else { return rendered }
+        var document = model.document
+        if model.hasChanges { document.touch() }
+        let scale = document.imageScale
+        do {
+            if let png = CaptureImageIO.data(rendered, scale: scale) {
+                try CaptureCenter.shared.folder.save(document: document, rendered: png, for: captureID)
+            }
+            model.markSaved(document)
+            CaptureCenter.shared.refresh()
+        } catch {
+            NSAlert(error: error).runModal()
+            return nil
+        }
+        return rendered
+    }
+
+    func upload() {
+        guard save() != nil else { return }
+        if let record {
+            replace(record)
+        } else {
+            CaptureCenter.shared.upload(captureID, checked: sensitiveReviewed)
+        }
+        closeWithoutAsking()
+    }
+
+    /// Save and Replace: the export goes to the record's key, in the
+    /// format its extension says (JPEG for .jpg/.jpeg, else PNG).
+    private func replace(_ record: UploadRecord) {
+        guard let manager = appState?.uploadManager,
+              let capture = CaptureCenter.shared.folder.capture(captureID),
+              let rendered = CaptureImageIO.load(capture.renderedURL) else { return }
+        let ext = (record.objectKey as NSString).pathExtension.lowercased()
+        let type: UTType = ext == "jpg" || ext == "jpeg" ? .jpeg : .png
+        let base = (record.localFilename as NSString).deletingPathExtension
+        guard let folder = try? TempFiles.newFolder(in: TempFiles.clipboard) else { return }
+        let url = folder.appendingPathComponent((base.isEmpty ? "capture" : base) + "." + (type == .jpeg ? (ext.isEmpty ? "jpg" : ext) : "png"))
+        do {
+            try CaptureImageIO.write(rendered, to: url, type: type, scale: model.document.imageScale)
+            // The record keeps its captureId; the temporary file goes after
+            // the upload.
+            try manager.replace(record, with: url)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Couldn\u{2019}t replace the file")
+            alert.informativeText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    func copy() {
+        guard let rendered = save() else { return }
+        CaptureCenter.copy(rendered)
+    }
+
+    func saveAs() {
+        guard let rendered = save(), let capture = CaptureCenter.shared.folder.capture(captureID) else { return }
+        CaptureCenter.saveAs(rendered, suggestedName: CaptureImageFiles.filename(for: capture.createdAt))
+    }
+
+    func pin() {
+        guard let rendered = save() else { return }
+        PinWindowController.show(image: rendered, captureID: captureID, scale: model.document.imageScale, at: nil)
+    }
+
+    func cancel() {
+        window?.performClose(nil)
+    }
+
+    // MARK: - Closing
+
+    private var closing = false
+
+    private func closeWithoutAsking() {
+        closing = true
+        window?.close()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        canvas.commitText()
+        guard !closing, model.hasChanges, !model.isReadOnly else { return true }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Keep your changes to this capture?")
+        alert.informativeText = String(localized: "Save keeps the changes on this Mac, so you can edit the capture again later. Nothing is uploaded.")
+        alert.addButton(withTitle: String(localized: "Save"))
+        alert.addButton(withTitle: String(localized: "Discard"))
+        alert.addButton(withTitle: String(localized: "Keep Editing"))
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            return save() != nil
+        case .alertSecondButtonReturn:
+            return true
+        default:
+            return false
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        Self.openEditors[captureID] = nil
+    }
+}
+
+/// The buttons' way to the controller, without SwiftUI holding it.
+@MainActor
+struct EditorActions {
+    weak var controller: EditorWindowController?
+
+    func upload() { controller?.upload() }
+    func copy() { controller?.copy() }
+    func saveAs() { controller?.saveAs() }
+    func pin() { controller?.pin() }
+    func cancel() { controller?.cancel() }
+}
+
+// MARK: - SwiftUI around the canvas
+
+struct EditorView: View {
+    @Bindable var model: EditorModel
+    let canvas: EditorCanvasView
+    let actions: EditorActions
+    let isReplacing: Bool
+    @State private var showsBackdrop = false
+    @State private var zoom: CGFloat = 1
+
+    var body: some View {
+        VStack(spacing: 0) {
+            toolBar
+            Divider()
+            HStack(spacing: 0) {
+                CanvasHost(canvas: canvas, zoom: $zoom)
+                if showsBackdrop {
+                    Divider()
+                    BackdropPanel(model: model)
+                        .frame(width: 260)
+                }
+            }
+            Divider()
+            bottomBar
+        }
+        .padding(.top, 28)
+        .ignoresSafeArea(edges: .top)
+    }
+
+    private var toolBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 2) {
+                ForEach(EditorTool.allCases) { tool in
+                    Button {
+                        model.tool = tool
+                        canvas.window?.makeFirstResponder(canvas)
+                    } label: {
+                        Image(systemName: tool.systemImage)
+                            .frame(width: 26, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .background(model.tool == tool ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                    .help(tool.title + " (" + String(tool.key).uppercased() + ")")
+                    .disabled(model.isReadOnly)
+                }
+            }
+            Divider().frame(height: 20)
+            StyleBar(model: model)
+            Spacer()
+            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                .help("Undo")
+                .disabled(!model.canUndo)
+            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
+                .help("Redo")
+                .disabled(!model.canRedo)
+            Toggle(isOn: $showsBackdrop) { Image(systemName: "square.on.square.dashed") }
+                .toggleStyle(.button)
+                .help("Backdrop")
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 8) {
+            Button { canvas.zoomOut() } label: { Image(systemName: "minus.magnifyingglass") }
+                .buttonStyle(.borderless)
+                .help("Zoom Out")
+            Text(verbatim: "\(Int((zoom * 100).rounded()))%")
+                .monospacedDigit()
+                .frame(width: 48)
+            Button { canvas.zoomIn() } label: { Image(systemName: "plus.magnifyingglass") }
+                .buttonStyle(.borderless)
+                .help("Zoom In")
+            Button("Fit") { canvas.setZoom(nil) }
+                .buttonStyle(.borderless)
+            if model.isReadOnly {
+                Text("Made by a newer version of Aktar: it can be copied or saved, not changed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Cancel") { actions.cancel() }
+                .keyboardShortcut(.cancelAction)
+            Button("Pin") { actions.pin() }
+            Button("Save As\u{2026}") { actions.saveAs() }
+            Button("Copy") { actions.copy() }
+            Button(isReplacing ? LocalizedStringKey("Save and Replace") : LocalizedStringKey("Upload")) { actions.upload() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.isReadOnly)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
+
+private struct CanvasHost: NSViewRepresentable {
+    let canvas: EditorCanvasView
+    @Binding var zoom: CGFloat
+
+    func makeNSView(context: Context) -> EditorCanvasView {
+        canvas.onZoomChange = { value in
+            Task { @MainActor in zoom = value }
+        }
+        return canvas
+    }
+
+    func updateNSView(_ nsView: EditorCanvasView, context: Context) {}
+}
+
+/// Colour, width, fill, font size, text box and stamp, for the tool or
+/// the selected item.
+private struct StyleBar: View {
+    @Bindable var model: EditorModel
+    @State private var custom = Color.red
+
+    private var kind: CaptureItem.Kind? { model.selectedItem?.kind ?? model.tool.itemKind }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(CaptureColor.presets, id: \.self) { hex in
+                Button {
+                    set { $0.color = hex }
+                } label: {
+                    Circle()
+                        .fill(Color(nsColor: CaptureColor.nsColor(hex) ?? .red))
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(model.style.color == hex ? 0.9 : 0.2), lineWidth: model.style.color == hex ? 2 : 1))
+                        .frame(width: 16, height: 16)
+                }
+                .buttonStyle(.plain)
+            }
+            ColorPicker("", selection: Binding(
+                get: { Color(nsColor: CaptureColor.nsColor(model.style.color) ?? .red) },
+                set: { color in set { $0.color = CaptureColor.hex(NSColor(color)) } }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .help("Custom color")
+
+            if kind != .text && kind != .stamp && kind != .blur && kind != .pixelate {
+                Picker("Width", selection: Binding(get: { model.style.width }, set: { value in set { $0.width = value } })) {
+                    ForEach(CaptureColor.widths, id: \.self) { width in
+                        Text(verbatim: "\(Int(width))").tag(width)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 90)
+                .help("Width")
+            }
+            if kind == .rect || kind == .ellipse {
+                Toggle("Fill", isOn: Binding(get: { model.style.filled }, set: { value in set { $0.filled = value } }))
+                    .toggleStyle(.checkbox)
+            }
+            if kind == .text {
+                Picker("Size", selection: Binding(get: { model.style.fontSize }, set: { value in set { $0.fontSize = value } })) {
+                    ForEach([16.0, 24, 32, 48, 64, 96], id: \.self) { size in
+                        Text(verbatim: "\(Int(size))").tag(size)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 64)
+                .help("Font size")
+                Toggle("Box", isOn: Binding(get: { model.style.textBackground }, set: { value in set { $0.textBackground = value } }))
+                    .toggleStyle(.checkbox)
+                    .help("A box behind the text")
+            }
+            if kind == .stamp {
+                Picker("Stamp", selection: Binding(get: { model.style.stamp }, set: { value in set { $0.stamp = value } })) {
+                    ForEach(CaptureItem.stampSymbols, id: \.name) { symbol in
+                        Text(verbatim: symbol.glyph).tag(symbol.name)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 64)
+            }
+        }
+    }
+
+    private func set(_ change: (inout EditorStyle) -> Void) {
+        change(&model.style)
+        model.applyStyleToSelection()
+    }
+}
+
+/// AKT-58: the backdrop, applied at export.
+private struct BackdropPanel: View {
+    @Bindable var model: EditorModel
+
+    private enum Choice: String, CaseIterable, Identifiable {
+        case off, solid, gradient, blurred
+        var id: String { rawValue }
+        var title: LocalizedStringKey {
+            switch self {
+            case .off: "Off"
+            case .solid: "Solid Color"
+            case .gradient: "Gradient"
+            case .blurred: "Blurred Edges"
+            }
+        }
+    }
+
+    private var backdrop: Backdrop { model.document.backdrop ?? Backdrop() }
+
+    private var choice: Binding<Choice> {
+        Binding(
+            get: {
+                guard let backdrop = model.document.backdrop else { return .off }
+                return Choice(rawValue: backdrop.kind.rawValue) ?? .off
+            },
+            set: { newValue in
+                guard newValue != .off, let kind = Backdrop.Kind(rawValue: newValue.rawValue) else {
+                    model.setBackdrop(nil)
+                    return
+                }
+                var next = backdrop
+                next.kind = kind
+                if kind == .solid, next.colors.isEmpty { next.colors = ["#F2F2F7"] }
+                if kind == .gradient, next.colors.count < 2 { next.colors = Backdrop.gradients[0] }
+                model.setBackdrop(next)
+            }
+        )
+    }
+
+    private func update(coalescing: Bool = true, _ change: (inout Backdrop) -> Void) {
+        var next = backdrop
+        change(&next)
+        model.setBackdrop(next, coalescing: coalescing)
+    }
+
+    private func colorBinding(_ index: Int) -> Binding<Color> {
+        Binding(
+            get: {
+                let colors = backdrop.colors
+                return Color(nsColor: CaptureColor.nsColor(colors.indices.contains(index) ? colors[index] : nil) ?? .gray)
+            },
+            set: { color in
+                update { backdrop in
+                    var colors = backdrop.colors
+                    while colors.count <= index { colors.append("#888888") }
+                    colors[index] = CaptureColor.hex(NSColor(color))
+                    backdrop.colors = colors
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        Form {
+            Picker("Backdrop", selection: choice) {
+                ForEach(Choice.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            if let current = model.document.backdrop {
+                switch current.kind {
+                case .solid:
+                    ColorPicker("Color", selection: colorBinding(0), supportsOpacity: false)
+                case .gradient:
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(30)), count: 6)) {
+                        ForEach(Backdrop.gradients, id: \.self) { colors in
+                            Button {
+                                update(coalescing: false) { $0.colors = colors }
+                            } label: {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .fill(LinearGradient(colors: colors.map { Color(nsColor: CaptureColor.nsColor($0) ?? .gray) }, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 26, height: 26)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    ColorPicker("From", selection: colorBinding(0), supportsOpacity: false)
+                    ColorPicker("To", selection: colorBinding(1), supportsOpacity: false)
+                    LabeledContent("Angle") {
+                        Slider(value: Binding(get: { current.angle }, set: { value in update { $0.angle = value.rounded() } }), in: 0...360)
+                    }
+                case .blurred:
+                    EmptyView()
+                }
+                LabeledContent("Padding") {
+                    Slider(value: Binding(get: { Double(current.padding) }, set: { value in update { $0.padding = Int(value) } }), in: 0...200)
+                }
+                LabeledContent("Corner radius") {
+                    Slider(value: Binding(get: { Double(current.cornerRadius) }, set: { value in update { $0.cornerRadius = Int(value) } }), in: 0...40)
+                }
+                Toggle("Shadow", isOn: Binding(get: { current.shadow }, set: { value in update(coalescing: false) { $0.shadow = value } }))
+                Picker("Aspect ratio", selection: Binding(get: { current.aspect }, set: { value in update(coalescing: false) { $0.aspect = value } })) {
+                    Text("Auto").tag(Backdrop.Aspect.auto)
+                    ForEach(Backdrop.Aspect.allCases.filter { $0 != .auto }, id: \.self) { aspect in
+                        Text(verbatim: aspect.rawValue).tag(aspect)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(model.isReadOnly)
+    }
+}

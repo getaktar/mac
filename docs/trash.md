@@ -28,7 +28,8 @@ one, otherwise copy + delete), so WebDAV and SFTP work the same way.
 
 What goes to the trash: the file itself and, when it has one and no other
 history record still uses it, its share page (`.html`, same rule as today's
-page delete). Bucket thumbnails are deleted as today (they're remade on
+page delete), and its captions (`<file>.vtt`, docs/local-transcripts.md),
+which come back with a restore. Bucket thumbnails are deleted as today (they're remade on
 restore). Short links aren't touched: while the file is in the trash they
 lead to a 404, after a restore they work again.
 

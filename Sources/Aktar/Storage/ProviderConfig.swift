@@ -198,6 +198,13 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     /// preset, accent, name, logo, footer, icon, and whether "Shared with
     /// Aktar" shows; nil is the default look. Travels in QR transfers.
     var pageTheme: PageTheme?
+    /// Other destinations that get a copy of every upload here, at most 3
+    /// (docs/mirror-destinations.md). Local ids: never transferred or
+    /// imported. See `MirrorRules`.
+    var mirrors: [UUID]?
+    /// The destination that takes an upload when it fails here; nil is
+    /// none.
+    var fallback: UUID?
 
     /// The path template of a new destination. Saved ones keep theirs.
     static let defaultObjectPathTemplate = "{year}/{month}/{short}.{ext}"
@@ -266,6 +273,10 @@ extension DestinationConfig {
         immichLinks = container.lenient(ImmichLinks.self, .immichLinks)
         folderBookmark = container.lenient(String.self, .folderBookmark)
         pageTheme = container.lenient(PageTheme.self, .pageTheme)
+        // Ids that aren't UUIDs are dropped one by one rather than losing
+        // the whole list.
+        mirrors = container.lenient([String].self, .mirrors).map { $0.compactMap(UUID.init(uuidString:)) }.flatMap { $0.isEmpty ? nil : $0 }
+        fallback = container.lenient(String.self, .fallback).flatMap(UUID.init(uuidString:))
     }
 }
 

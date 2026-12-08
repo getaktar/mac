@@ -19,8 +19,9 @@ final class UploadJob: Identifiable {
     /// The destination as it was set up when the job was made; Retry
     /// takes it as it is now (`UploadManager.refreshDestination`).
     var destination: DestinationConfig
-    /// Days until the upload is deleted, or nil to keep it.
-    let expiryDays: Int?
+    /// Days until the upload is deleted, or nil to keep it. A fallback try
+    /// keeps it only where the fallback has the rule for it.
+    var expiryDays: Int?
     var state: UploadJobState = .waiting
     var task: Task<Void, Never>?
     /// Continuing a multipart upload started earlier, rather than from
@@ -67,6 +68,18 @@ final class UploadJob: Identifiable {
     var password: String?
     /// An encrypted upload's key, kept for its retries.
     var encryptionKeys: ShareEncryption.KeyMaterial?
+    /// Set while the destination's fallback is trying the upload after it
+    /// failed at `primary` (docs/mirror-destinations.md).
+    var fallbackTry: FallbackTry?
+
+    struct FallbackTry {
+        /// The destination the upload was meant for, as it was then.
+        let primary: DestinationConfig
+        let primaryError: String
+        /// The link copied early for the primary: the fallback's link
+        /// takes its place only while the clipboard still holds it.
+        let earlyCopiedText: String?
+    }
 
     /// Waiting or uploading: its file is still needed.
     var isActive: Bool {

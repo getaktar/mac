@@ -68,6 +68,14 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// The app that was in front when the panel opened: opening the panel
+    /// activates Aktar, which brings its other windows forward, so a capture
+    /// started from the panel puts this app back in front first.
+    static var appBeforePanel: NSRunningApplication?
+
+    /// True while the panel is on screen and key.
+    static var panelIsKey: Bool { NSApp.keyWindow is MenuBarPanel }
+
     private func showPanel() {
         guard let button = statusItem.button, let buttonWindow = button.window else { return }
         let buttonFrameInScreen = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
@@ -79,6 +87,9 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
         let panelY = buttonFrameInScreen.minY - contentSize.height - 4
         panel.setFrameOrigin(NSPoint(x: panelX, y: panelY))
 
+        if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            Self.appBeforePanel = front
+        }
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         startMonitoringOutsideClicks()

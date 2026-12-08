@@ -4,8 +4,6 @@ import SwiftUI
 struct IntegrationsSettingsView: View {
     @State private var service = LocalAPIService.shared
     @State private var portText = ""
-    @State private var isTokenVisible = false
-    @State private var didCopyToken = false
 
     /// getaktar.com/raycast (in the app's language) rather than the Store
     /// listing directly: the site page works before the extension is in
@@ -68,10 +66,10 @@ struct IntegrationsSettingsView: View {
                             .onSubmit(applyPort)
                     }
                     .padding(12)
-                    SettingsCardDivider()
-                    tokenRow
                 }
             }
+
+            APITokensSection(service: service)
         }
         .onAppear { portText = String(service.port) }
     }
@@ -99,49 +97,6 @@ struct IntegrationsSettingsView: View {
             }
             .help(message)
         }
-    }
-
-    private var tokenRow: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Token")
-                Text("Paste it into the extension\u{2019}s preferences if you don\u{2019}t use \u{201C}Connect to Aktar\u{201D}.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Group {
-                if isTokenVisible {
-                    Text(verbatim: service.token.isEmpty ? "-" : service.token)
-                        .textSelection(.enabled)
-                } else {
-                    Text(verbatim: String(repeating: "\u{2022}", count: 12))
-                }
-            }
-            .font(.system(.caption, design: .monospaced))
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .frame(maxWidth: 180, alignment: .trailing)
-            Button {
-                isTokenVisible.toggle()
-            } label: {
-                Image(systemName: isTokenVisible ? "eye.slash" : "eye")
-            }
-            .buttonStyle(.borderless)
-            .help(isTokenVisible ? "Hide token" : "Show token")
-            Button(didCopyToken ? "Copied" : "Copy") {
-                ClipboardService.copySecret(service.token)
-                didCopyToken = true
-                Task {
-                    try? await Task.sleep(for: .seconds(1.5))
-                    didCopyToken = false
-                }
-            }
-            .disabled(service.token.isEmpty)
-            Button("Regenerate") { service.regenerateToken() }
-                .help("Create a new token. Anything already connected will have to connect again.")
-        }
-        .padding(12)
     }
 
     private func applyPort() {

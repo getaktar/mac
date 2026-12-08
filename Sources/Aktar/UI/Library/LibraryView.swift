@@ -187,7 +187,9 @@ struct LibraryView: View {
             ) {
                 let targets = recordsPendingDeletion
                 recordsPendingDeletion = []
-                Task { await deleteRemote(targets) }
+                let copies = MirrorCopiesPrompt.ask(for: targets)
+                guard copies != .cancel else { return }
+                Task { await deleteRemote(targets, deleteCopies: copies == .deleteCopies) }
             }
         } message: {
             Text(deleteAlertMessage)
@@ -638,9 +640,14 @@ struct LibraryView: View {
             } else {
                 if appState.destinationStore.canAddressByKey(record) {
                     Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                    // docs/capture-editor.md: saving replaces the file at its key.
+                    if CaptureCenter.shared.canEditAgain(record) {
+                        Button("Edit Again\u{2026}") { CaptureCenter.shared.editAgain(record) }
+                    }
                 }
                 PageLinkMenuItem(record: record)
                 EditGalleryMenuItem(record: record)
+                TranscriptMenuItems(record: record)
             }
             Divider()
             Menu("Library") {
@@ -966,7 +973,7 @@ struct LibraryView: View {
         return DeleteCopy.message(count: 1, trash: trash)
     }
 
-    private func deleteRemote(_ recordsToDelete: [UploadRecord]) async {
+    private func deleteRemote(_ recordsToDelete: [UploadRecord], deleteCopies: Bool = false) async {
         let preDeletionList = filteredRecords
         let anchorIndex = recordsToDelete.count == 1
             ? preDeletionList.firstIndex(where: { $0.id == recordsToDelete[0].id })
@@ -976,7 +983,7 @@ struct LibraryView: View {
             deletionInFlight.insert(record.id)
             deletionErrors[record.id] = nil
             do {
-                try await appState.uploadManager.deleteRemote(record)
+                try await appState.uploadManager.deleteRemote(record, deleteCopies: deleteCopies)
                 selectedIDs.remove(record.id)
             } catch {
                 deletionErrors[record.id] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -1041,6 +1048,7 @@ private struct LibraryRowView: View {
                     Text(subtitle)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    TranscriptRowStatus(recordID: record.id)
                     if let expiresAt = record.expiresAt {
                         Label(UploadExpiry.deletionLabel(for: expiresAt), systemImage: "timer")
                             .foregroundStyle(.orange)
@@ -1898,6 +1906,15 @@ private struct UploadDetailView: View {
             Text("Details").font(.subheadline.bold()).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 8) {
                 DetailRow(label: "Destination", value: record.destinationName)
+                if let primary = record.fallbackFrom {
+                    Text("Uploaded to \(record.destinationName) because \(primary) failed")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !record.mirrorCopies.isEmpty {
+                    MirrorCopiesRow(record: record)
+                }
                 if let source = record.sourceLabel {
                     DetailRow(label: "Source", value: source)
                 }
@@ -1981,9 +1998,13 @@ private struct UploadDetailView: View {
                 } else {
                     if appState.destinationStore.canAddressByKey(record) {
                         Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                        if CaptureCenter.shared.canEditAgain(record) {
+                            Button("Edit Again\u{2026}") { CaptureCenter.shared.editAgain(record) }
+                        }
                     }
                     PageLinkMenuItem(record: record)
                     EditGalleryMenuItem(record: record)
+                    TranscriptMenuItems(record: record)
                 }
                 Divider()
                 if isDeleting {

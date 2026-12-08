@@ -338,6 +338,10 @@ the device list is the newest `Last-Modified` in that device's folder.
 | `importSource` | string (`sharex`, ...) | `importSource` | (as stored) | (none) |
 | `deletionURL`, `thumbnailURL` | string | same | `deletion_url`, `thumbnail_url` | same |
 | `origin` | device id that made the upload | new | new | new |
+| `mirrorCopies` | array of copies (docs/mirror-destinations.md) | `mirrorCopiesJSON` | (as stored) | (as stored) |
+| `fallbackFrom` | string, the primary's name | `fallbackFrom` | (as stored) | (as stored) |
+| `captureId` | string (UUID), the capture in the device's captures folder (docs/capture-editor.md) | `captureId` | (as stored) | (as stored) |
+| `transcriptKey`, `transcriptLang` | string (the `.vtt` key next to the file), BCP 47 tag (docs/local-transcripts.md) | same | (as stored) | (as stored) |
 
 A field a platform has no column for is kept in the raw `v` (lenient rule)
 and shown where the platform can. `origin` is set when the record is made;

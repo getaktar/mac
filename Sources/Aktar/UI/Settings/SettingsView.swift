@@ -288,6 +288,12 @@ private struct GeneralSettingsView: View {
                     )
                     SettingsCardDivider()
                     ShortcutRow(
+                        name: .startOrFinishSteps,
+                        title: "Start or finish steps",
+                        subtitle: "Starts a step-by-step guide: every capture becomes a numbered step with a caption. Press it again to finish and upload the guide as one page."
+                    )
+                    SettingsCardDivider()
+                    ShortcutRow(
                         name: .undoLastUpload,
                         title: "Undo the last upload",
                         subtitle: "For 10 seconds after an upload: deletes the file and its short link, and puts back what was on the clipboard. The upload\u{2019}s notification has Undo too."
@@ -299,7 +305,7 @@ private struct GeneralSettingsView: View {
                 SettingsCard {
                     PermissionRow(
                         title: String(localized: "Screen Recording"),
-                        subtitle: "For Capture, which uses macOS\u{2019}s screenshot tool.",
+                        subtitle: "For Capture, with Aktar\u{2019}s own overlay or macOS\u{2019}s screenshot tool.",
                         isAllowed: canRecordScreen
                     ) {
                         if !CGRequestScreenCaptureAccess() { SystemSettingsLink.open(.screenRecording) }
@@ -369,6 +375,8 @@ private struct GeneralSettingsView: View {
             }
 
             TextSearchSettingsSection()
+
+            TranscriptSettingsSection()
 
             RequestsSettingsSection()
 

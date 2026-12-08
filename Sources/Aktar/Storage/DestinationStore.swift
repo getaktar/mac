@@ -61,6 +61,9 @@ final class DestinationStore {
 
     func remove(_ destination: DestinationConfig) {
         destinations.removeAll { $0.id == destination.id }
+        // Nothing copies to or falls back on it any more.
+        let remaining = destinations
+        destinations = remaining.map { MirrorRules.sanitized($0, among: remaining) }
         try? KeychainService.delete(for: destination.id)
         ExpiryRuleStore.shared.set(destination.id, active: false)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id)

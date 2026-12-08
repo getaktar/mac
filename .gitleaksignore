@@ -11,3 +11,9 @@ rust/sftp-core/src/tests.rs:private-key:128
 docs/sync/vectors.json:generic-api-key:10
 docs/sync/vectors.json:generic-api-key:11
 docs/sync/vectors.json:generic-api-key:24
+# Not secrets: a made-up encrypted-link key in the mirror test, and the fake
+# Stripe test key and fake JWT the sensitive info vectors check for.
+Tests/AktarTests/MirrorDestinationsTests.swift:generic-api-key:165
+Tests/AktarTests/MirrorDestinationsTests.swift:generic-api-key:166
+docs/sensitive-info-vectors.json:stripe-access-token:152
+docs/sensitive-info-vectors.json:jwt:234

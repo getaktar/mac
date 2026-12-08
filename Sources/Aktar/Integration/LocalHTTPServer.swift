@@ -14,6 +14,8 @@ struct HTTPRequest: Sendable {
     let bodyFile: URL?
     /// Every query item in order, for repeatable parameters (`tag`).
     var queryItems: [URLQueryItem] = []
+    /// The token the request came with (docs/api-tokens.md).
+    var token: APITokenMatch?
 
     func queryValues(_ name: String) -> [String] {
         queryItems.filter { $0.name == name }.compactMap(\.value)
@@ -49,7 +51,12 @@ struct HTTPResponse: Sendable {
 /// which lets a client check that this really is Aktar before it sends the
 /// token to the port: the answer is
 /// `{"app": "Aktar", "proof": hex(HMAC-SHA256(token, "aktar-hello-v1:" + nonce))}`,
-/// which only something that knows the token can make.
+/// which only something that knows the token can make. With
+/// `client=<token id>` the proof is made with that named token instead
+/// (docs/api-tokens.md).
+///
+/// Requests that pass the token check, and those refused with 401 or 403,
+/// go to the access log; `/v1/hello` doesn't.
 final class LocalHTTPServer: @unchecked Sendable {
     typealias Handler = @Sendable (HTTPRequest) async -> HTTPResponse
 
@@ -60,7 +67,8 @@ final class LocalHTTPServer: @unchecked Sendable {
     }
 
     private let port: UInt16
-    private let token: String
+    private let tokens: APITokenRegistry
+    private let accessLog: AccessLog?
     private let handler: Handler
     private let queue = DispatchQueue(label: "com.getaktar.mac.local-api")
     private var listener: NWListener?
@@ -77,10 +85,16 @@ final class LocalHTTPServer: @unchecked Sendable {
     /// What a streamed body must leave free on the disk.
     static let minimumFreeSpace: Int64 = 2 * 1024 * 1024 * 1024
 
-    init(port: UInt16, token: String, handler: @escaping Handler) {
+    init(port: UInt16, tokens: APITokenRegistry, accessLog: AccessLog? = nil, handler: @escaping Handler) {
         self.port = port
-        self.token = token
+        self.tokens = tokens
+        self.accessLog = accessLog
         self.handler = handler
+    }
+
+    /// A server that knows only a Default token.
+    convenience init(port: UInt16, token: String, handler: @escaping Handler) {
+        self.init(port: port, tokens: APITokenRegistry(defaultToken: token), handler: handler)
     }
 
     func start(onStateChange: @escaping @Sendable (State) -> Void) throws {
@@ -143,32 +157,65 @@ final class LocalHTTPServer: @unchecked Sendable {
         reservedBodyBytes -= bytes
     }
 
+    /// What the token check decided for a request.
+    fileprivate enum Verdict {
+        /// Answered without going further.
+        case answer(HTTPResponse)
+        /// Goes on to the body and the router.
+        case allowed
+    }
+
     /// Checked as soon as the headers arrive, before any body is read, so an
     /// unauthorized upload is refused without buffering it first. Also
-    /// answers `/v1/hello`, which needs no token.
-    fileprivate func rejection(for head: RequestHead) -> HTTPResponse? {
+    /// answers `/v1/hello`, which needs no token. `match` is the token the
+    /// request carried, if any, for the request and the access log.
+    fileprivate func verdict(for head: RequestHead) -> (verdict: Verdict, match: APITokenMatch?, logged: Bool) {
+        let match = head.headers["authorization"].flatMap { authorization -> APITokenMatch? in
+            guard authorization.hasPrefix("Bearer ") else { return nil }
+            return tokens.match(bearer: String(authorization.dropFirst(7)))
+        }
         if head.headers["origin"] != nil {
-            return .error(403, "Browser requests are not allowed.")
+            return (.answer(.error(403, "Browser requests are not allowed.")), match, true)
         }
         let allowedHosts = ["127.0.0.1:\(port)", "localhost:\(port)"]
         guard let host = head.headers["host"]?.lowercased(), allowedHosts.contains(host) else {
-            return .error(403, "Unexpected Host header.")
+            return (.answer(.error(403, "Unexpected Host header.")), match, true)
         }
         if head.path == "/v1/hello" {
-            return Self.hello(method: head.method, nonce: head.query["nonce"], token: token)
+            let token = tokens.helloToken(client: head.query["client"])
+            return (.answer(Self.hello(method: head.method, nonce: head.query["nonce"], token: token)), nil, false)
         }
-        guard let authorization = head.headers["authorization"],
-              authorization.hasPrefix("Bearer "),
-              Self.constantTimeEquals(String(authorization.dropFirst(7)), token) else {
-            return .error(401, "Missing or invalid API token.")
+        guard let match else {
+            return (.answer(.error(401, "Missing or invalid API token.")), nil, true)
+        }
+        tokens.touch(id: match.id)
+        if let refusal = Self.accessRefusal(method: head.method, access: match.access) {
+            return (.answer(refusal), match, true)
         }
         if head.headers["transfer-encoding"] != nil {
-            return .error(411, "Send a Content-Length instead of a chunked body.")
+            return (.answer(.error(411, "Send a Content-Length instead of a chunked body.")), match, true)
         }
         if Int64(head.contentLength) > Self.maxBodySize {
-            return .error(413, "The request body is too large.")
+            return (.answer(.error(413, "The request body is too large.")), match, true)
         }
-        return nil
+        return (.allowed, match, true)
+    }
+
+    /// A read-only token may only read: `GET` and `HEAD`.
+    static func accessRefusal(method: String, access: APIToken.Access) -> HTTPResponse? {
+        guard access == .read, !["GET", "HEAD"].contains(method) else { return nil }
+        return .error(403, "This token can only read.")
+    }
+
+    fileprivate func log(_ head: RequestHead, match: APITokenMatch?, status: Int) {
+        accessLog?.record(
+            tokenId: match?.id,
+            client: match?.name,
+            method: head.method,
+            path: head.path,
+            status: status,
+            bytes: Int64(max(head.contentLength, 0))
+        )
     }
 
     /// The answer to `/v1/hello`: proof that this server knows `token`,
@@ -198,16 +245,6 @@ final class LocalHTTPServer: @unchecked Sendable {
         return code.map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
-        let a = Array(lhs.utf8)
-        let b = Array(rhs.utf8)
-        guard a.count == b.count else { return false }
-        var difference: UInt8 = 0
-        for index in a.indices {
-            difference |= a[index] ^ b[index]
-        }
-        return difference == 0
-    }
 }
 
 enum LocalAPIError: Error, LocalizedError {
@@ -269,6 +306,9 @@ private final class HTTPConnection: @unchecked Sendable {
     private let server: LocalHTTPServer
     private var buffer = Data()
     private var head: RequestHead?
+    /// Set once the request is known to belong in the access log.
+    private var logHead: RequestHead?
+    private var tokenMatch: APITokenMatch?
     private var bodyFile: URL?
     private var bodyHandle: FileHandle?
     private var bodyReceived = 0
@@ -319,8 +359,11 @@ private final class HTTPConnection: @unchecked Sendable {
             respond(.error(400, "Malformed request."))
             return
         }
-        if let rejection = server.rejection(for: parsed) {
-            respond(rejection)
+        let (verdict, match, logged) = server.verdict(for: parsed)
+        if logged { logHead = parsed }
+        tokenMatch = match
+        if case .answer(let response) = verdict {
+            respond(response)
             return
         }
         head = parsed
@@ -380,7 +423,8 @@ private final class HTTPConnection: @unchecked Sendable {
             headers: head.headers,
             body: bodyFile == nil ? buffer : Data(),
             bodyFile: bodyFile,
-            queryItems: head.queryItems
+            queryItems: head.queryItems,
+            token: tokenMatch
         )
         buffer = Data()
         let handler = server.requestHandler
@@ -394,6 +438,7 @@ private final class HTTPConnection: @unchecked Sendable {
     private func respond(_ response: HTTPResponse) {
         guard !hasResponded, !isFinished else { return }
         hasResponded = true
+        if let logHead { server.log(logHead, match: tokenMatch, status: response.status) }
         var header = "HTTP/1.1 \(response.status) \(Self.reason(for: response.status))\r\n"
         header += "Content-Type: \(response.contentType)\r\n"
         header += "Content-Length: \(response.body.count)\r\n"

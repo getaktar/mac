@@ -18,7 +18,8 @@ final class CaptureToolTests: XCTestCase {
         defaults.set("no-such-tool", forKey: CaptureTool.settingKey)
         XCTAssertEqual(CaptureTool.current, .system)
         XCTAssertTrue(CaptureTool.system.isInstalled)
-        XCTAssertEqual(CaptureTool.ordered.first, .system)
+        XCTAssertEqual(CaptureTool.ordered.prefix(2), [.aktar, .system])
+        XCTAssertTrue(CaptureTool.aktar.isInstalled)
         XCTAssertEqual(Set(CaptureTool.ordered), Set(CaptureTool.allCases))
     }
 
@@ -28,6 +29,27 @@ final class CaptureToolTests: XCTestCase {
         XCTAssertEqual(CaptureTool.macshot.kind, .urlScheme(URL(string: "macshot://capture")!))
         XCTAssertEqual(CaptureTool.flameshot.kind, .process)
         XCTAssertEqual(CaptureTool.system.kind, .systemTool)
+        XCTAssertEqual(CaptureTool.aktar.kind, .builtIn)
+    }
+
+    /// docs/capture-editor.md, "Settings": Aktar is the default for new
+    /// installs only; an existing install keeps macOS's tool, and a choice
+    /// already made is never touched.
+    func testAktarIsTheDefaultForNewInstallsOnly() {
+        let suite = "CaptureToolTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(CaptureTool.settleDefault(isExistingInstall: false, defaults: defaults), .aktar)
+        XCTAssertEqual(defaults.string(forKey: CaptureTool.settingKey), "aktar")
+        XCTAssertNil(CaptureTool.settleDefault(isExistingInstall: true, defaults: defaults))
+        XCTAssertEqual(defaults.string(forKey: CaptureTool.settingKey), "aktar")
+
+        defaults.removeObject(forKey: CaptureTool.settingKey)
+        XCTAssertEqual(CaptureTool.settleDefault(isExistingInstall: true, defaults: defaults), .system)
+        defaults.set("shottr", forKey: CaptureTool.settingKey)
+        XCTAssertNil(CaptureTool.settleDefault(isExistingInstall: false, defaults: defaults))
+        XCTAssertEqual(defaults.string(forKey: CaptureTool.settingKey), "shottr")
     }
 
     func testOnlyURLSchemeToolsHaveASaveFolder() {
@@ -39,7 +61,7 @@ final class CaptureToolTests: XCTestCase {
     }
 
     func testEveryOtherToolHasSetupStepsAndAWebsite() {
-        for tool in CaptureTool.allCases where tool != .system {
+        for tool in CaptureTool.allCases where tool != .system && tool != .aktar {
             XCTAssertFalse(tool.setupSteps.isEmpty, tool.rawValue)
             XCTAssertNotNil(tool.website, tool.rawValue)
         }

@@ -212,7 +212,7 @@ final class HistorySyncVectorTests: XCTestCase {
 
     func testMergeVectorsInAnyOrderAndTwice() throws {
         let cases = try XCTUnwrap(try Self.vectors()["merge"]?.arrayValue)
-        XCTAssertEqual(cases.count, 7)
+        XCTAssertEqual(cases.count, 8)
         for item in cases {
             let name = try string(item, "name")
             let inputs = try XCTUnwrap(item["inputs"]?.arrayValue)

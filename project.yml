@@ -142,6 +142,9 @@ targets:
         # Scanning a destination's transfer QR code from another device;
         # see TransferScannerView. Translated in InfoPlist.xcstrings.
         NSCameraUsageDescription: Aktar uses the camera to scan the QR code of a destination shared from your other device.
+        # Local transcripts (docs/local-transcripts.md): Apple's on-device
+        # speech recognition. Translated in InfoPlist.xcstrings.
+        NSSpeechRecognitionUsageDescription: Aktar makes captions for the videos and audio you upload. Speech is recognized on this Mac only: Aktar doesn't send the audio to Apple or anyone else.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.getaktar.mac
@@ -243,7 +246,25 @@ targets:
       - path: Sources/Aktar/CustomUploader
       - path: Sources/Aktar/Storage/S3Providers.swift
       - path: Sources/Aktar/Capture/QRPayloads.swift
+      # Aktar's own capture and editor (docs/capture-editor.md): the
+      # document format, rendering, the editor's model, the overlay's
+      # geometry, the captures folder and the settings.
+      - path: Sources/Aktar/Capture/Editor/CaptureDocument.swift
+      - path: Sources/Aktar/Capture/Editor/CaptureRenderer.swift
+      - path: Sources/Aktar/Capture/Editor/EditorModel.swift
+      - path: Sources/Aktar/Capture/Overlay/OverlayMath.swift
+      - path: Sources/Aktar/Capture/Captures/CapturesFolder.swift
+      - path: Sources/Aktar/Capture/Captures/CaptureSettings.swift
       - path: Sources/Aktar/Capture/TextRecognition.swift
+      # Sensitive info, scrolling capture's stitcher and step capture's
+      # guide (docs/capture-editor.md), against the shared vectors.
+      - path: Sources/Aktar/Capture/Sensitive/SensitiveInfo.swift
+      - path: Sources/Aktar/Capture/Sensitive/SensitiveRedaction.swift
+      - path: Sources/Aktar/Capture/Scrolling/ScrollStitcher.swift
+      - path: Sources/Aktar/Capture/Steps/StepsGuide.swift
+      # Local transcripts (docs/local-transcripts.md): the WebVTT writer,
+      # eligibility and languages, against the shared vectors.
+      - path: Sources/Aktar/Transcripts/Transcript.swift
       - path: Sources/Aktar/Upload/ImagePixelLimit.swift
       - path: Sources/Aktar/Upload/DuplicateReuse.swift
       - path: Sources/Aktar/Upload/PublicURLResolver.swift
@@ -262,6 +283,8 @@ targets:
       - path: Sources/Aktar/History/UploadRecord.swift
       - path: Sources/Aktar/Upload/TempFiles.swift
       - path: Sources/Aktar/Integration/LocalHTTPServer.swift
+      - path: Sources/Aktar/Integration/APITokens.swift
+      - path: Sources/Aktar/Integration/AccessLog.swift
       - path: Sources/Aktar/Integration/RaycastApp.swift
       - path: Sources/Aktar/Storage/S3Provider.swift
       - path: Sources/Aktar/Storage/S3Transfer.swift
@@ -276,6 +299,8 @@ targets:
       - path: Sources/Aktar/Upload/RemoteDownload.swift
       - path: Sources/Aktar/Upload/UploadOutbox.swift
       - path: Sources/Aktar/Upload/RetryDestination.swift
+      - path: Sources/Aktar/Upload/MirrorDestinations.swift
+      - path: Sources/Aktar/Library/BucketCleanup.swift
       - path: Sources/Aktar/Upload/NetworkMonitor.swift
       - path: Sources/Aktar/SharePages
       - path: Sources/Aktar/Requests/RequestWebhook.swift
@@ -321,6 +346,14 @@ targets:
       - path: docs/library-fold-vectors.json
         buildPhase: resources
       - path: docs/text-from-screen-vectors.json
+        buildPhase: resources
+      - path: docs/capture-editor-vectors.json
+        buildPhase: resources
+      - path: docs/sensitive-info-vectors.json
+        buildPhase: resources
+      - path: docs/scrolling-capture-vectors.json
+        buildPhase: resources
+      - path: docs/transcript-vtt-vectors.json
         buildPhase: resources
     dependencies:
       - package: Soto

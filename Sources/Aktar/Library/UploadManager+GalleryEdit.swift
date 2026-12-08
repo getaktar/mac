@@ -139,7 +139,8 @@ extension UploadManager {
                 id: record.id, name: record.localFilename, size: Int64(record.byteSize), mimeType: record.mimeType,
                 destination: bulkDestination(record.destinationID), objectKey: record.objectKey,
                 publicURL: record.publicURL?.absoluteString ?? record.publicURLString,
-                thumbnailURL: record.thumbnailURL, expiresAt: record.expiresAt
+                thumbnailURL: record.thumbnailURL, expiresAt: record.expiresAt,
+                transcriptKey: record.transcriptKey, transcriptLang: record.transcriptLang
             )
         }
         var providers: [UUID: (DestinationConfig, any StorageBackend)] = [host.0.id: host]
@@ -161,6 +162,10 @@ extension UploadManager {
                       let key = ThumbnailKeys.key(for: member.objectKey, prefix: prefix),
                       (try? await backend.objectExists(key: key)) == true else { return nil }
                 return await thumbnailLink(key: key, destination: destination, provider: backend)
+            },
+            captionLink: { [self] member in
+                guard let key = member.transcriptKey, let (destination, backend) = try? provider(member.destination?.id ?? UUID()) else { return nil }
+                return try? await link(toKey: key, destination: destination, provider: backend).0
             }
         ).files
     }

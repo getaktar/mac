@@ -22,6 +22,10 @@ extension UploadManager {
                 try? await provider.move(from: closedKey, to: Trash.key(for: closedKey, deletedAt: now))
             }
         }
+        // Its captions go with it (docs/local-transcripts.md).
+        if let vtt = record.transcriptKey {
+            try? await provider.move(from: vtt, to: Trash.key(for: vtt, deletedAt: now))
+        }
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
         for entry in repository.records(key: key, destinationID: destination.id) {
             entry.trashedAt = now
@@ -107,6 +111,16 @@ extension UploadManager {
                 if (try? await provider.objectExists(key: trashed)) == true {
                     try? await provider.move(from: trashed, to: original)
                 }
+            }
+        }
+        // Its captions, back next to it.
+        if let vtt = records.compactMap(\.transcriptKey).first,
+           let trashed = Trash.key(for: vtt, besides: entry.trashKey) {
+            let target = TranscriptEligibility.transcriptKey(forFileKey: key)
+            if (try? await provider.move(from: trashed, to: target)) != nil {
+                for record in records where record.transcriptKey != nil { record.transcriptKey = target }
+            } else {
+                for record in records { record.transcriptKey = nil; record.transcriptLang = nil }
             }
         }
         for record in records {

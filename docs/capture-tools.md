@@ -3,10 +3,11 @@
 Status: built 2026-11-23 (Mac; Windows and Linux in the desktop repo), not
 device-tested with the tools yet. See "QA".
 
-Aktar still has no editor of its own (roadmap, "Bilinçli olarak
-yapılmayacaklar"). Instead, Capture can run the screenshot tool the user
-already likes, so what goes up is the annotated image: arrows, blur, text,
-whatever the tool does. This extends part 1 of capture-and-instant-links.md;
+Since 2026-12-08 Aktar has a capture overlay and an annotation editor of
+its own (docs/capture-editor.md; on the Mac since the version after 0.28.0).
+Capture can still run the screenshot tool the user already likes instead,
+so what goes up is the image annotated there: arrows, blur, text, whatever
+the tool does. This extends part 1 of capture-and-instant-links.md;
 everything after the image arrives (routing as an image, the destination's
 processing, the instant link, the outbox, Undo, "upload and paste") stays as
 it is.
@@ -14,10 +15,12 @@ it is.
 ## Setting
 
 Mac: General > Capture tool > "Capture with". Windows and Linux: General >
-Capture. A menu of the tools this platform supports. The default stays the
-system tool, so nothing changes for anyone who doesn't pick another. An
-unknown value (a tool from a newer version, another platform's tool) reads
-as the system tool.
+Capture. A menu of the tools this platform supports, Aktar's own first. Aktar's
+own is the default for new installs; an install from before it keeps the
+system tool unless it picked another (Mac: an install whose history store
+already exists at launch counts as existing; see docs/capture-editor.md,
+"Mac implementation"). An unknown value (a tool from a newer version,
+another platform's tool) reads as the system tool.
 
 - Installed tools are listed first; one that isn't installed says "(not
   installed)" and shows "Get ..." (its site), never an error.
@@ -106,7 +109,8 @@ confirmed in QA.
 
 | Tool | Way | Start | Notes |
 |---|---|---|---|
-| macOS (default) | A | `screencapture -i <file>` | As before. No editor. |
+| Aktar (default for new installs) | own | ScreenCaptureKit stills and Aktar's overlay | docs/capture-editor.md. Its editor, Pin, quick access. |
+| macOS (default before) | A | `screencapture -i <file>` | As before. No editor. |
 | CleanShot X | B | `cleanshot://capture-area?action=annotate` (V) | The first call asks "An external application wants to control CleanShot": Launch & Allow (V, 5.0.2 on 2026-11-25). Paid only (no free version; Setapp has a trial): without a license it opens "Activate CleanShot" instead of capturing, so the capture itself is untested. |
 | Shottr | B | `shottr://grab/area?then=edit` (V) | The first call asks "Enable URL Scheme (Deep Links)": OK, and that call doesn't capture, so the user captures again (V, 1.9.1). Copy with the toolbar's Copy button: ⌘C with a shape selected copies the shape's name as text, which Aktar ignores and keeps waiting (V). ⌘S saves to Shottr's folder (default ~/Downloads). Free version works, with a "buy" nag. |
 | macshot | B | `macshot://capture` (V, `AppDelegate.swift`) | URL scheme on by default (`urlSchemeEnabled`). Default save folder `~/Pictures`. Free, GPL. Has its own S3 upload, which Aktar users leave off. |

@@ -53,6 +53,7 @@ final class UploadRepository {
             watchedFolderID: input.watch?.folderID,
             watchedFolderName: input.watch?.folderName
         )
+        record.captureId = input.captureID?.uuidString
         modelContext.insert(record)
         try? modelContext.save()
         if let thumbnail {
@@ -252,6 +253,27 @@ final class UploadRepository {
 
     func save() {
         try? modelContext.save()
+    }
+
+    /// The captures behind starred records, which "Keep captures for"
+    /// never deletes (docs/capture-editor.md).
+    func starredCaptureIDs() -> Set<UUID> {
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.captureId != nil && $0.starredAt != nil })
+        return Set(((try? modelContext.fetch(descriptor)) ?? []).compactMap { $0.captureId.flatMap(UUID.init(uuidString:)) })
+    }
+
+    /// The records made from a capture, newest first.
+    func records(captureID: UUID) -> [UploadRecord] {
+        let id: String? = captureID.uuidString
+        var descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.captureId == id && $0.trashedAt == nil })
+        descriptor.sortBy = [SortDescriptor(\.createdAt, order: .reverse)]
+        return (try? modelContext.fetch(descriptor)) ?? []
+    }
+
+    /// Records with copies on mirror destinations (docs/mirror-destinations.md).
+    func recordsWithMirrorCopies() -> [UploadRecord] {
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.mirrorCopiesJSON != nil })
+        return (try? modelContext.fetch(descriptor)) ?? []
     }
 }
 

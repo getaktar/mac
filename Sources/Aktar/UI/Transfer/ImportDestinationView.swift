@@ -377,6 +377,9 @@ struct ImportDestinationView: View {
         try? KeychainService.save(payload.credentials, for: config.id)
         if let existing {
             config.isDefault = existing.isDefault
+            // Copies and fallback name destinations on this Mac: kept.
+            config.mirrors = existing.mirrors
+            config.fallback = existing.fallback
             // Auto-delete stays as it was while it's the same bucket; another
             // bucket hasn't been checked for the rules.
             let sameBucket = DestinationFormView.Connection(existing) == DestinationFormView.Connection(config)

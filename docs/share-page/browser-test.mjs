@@ -56,6 +56,10 @@ const pages = {
     { name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png' },
     { name: 'shot2.png', url: `${base}/shot2.png`, size: png.length, type: 'image/png' },
     { name: 'data.csv', url: `${base}/data.csv`, size: 40, type: 'text/csv' }] }),
+  'steps.html': buildPage({ kind: 'gallery', lang: 'en', created, title: 'Steps <b>8 Dec</b>', steps: true, files: [
+    { name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png', note: 'Open <i>Settings</i>\nthen Capture' },
+    { name: 'shot2.png', url: `${base}/shot2.png`, size: png.length, type: 'image/png', note: 'y'.repeat(600) },
+    { name: 'data.csv', url: `${base}/data.csv`, size: 40, type: 'text/csv' }] }),
   'themed.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png' }], theme: { preset: 'paper', accent: '#123456', name: 'ACME', logo: `${base}/shot.png`, footer: 'ACME Inc.', favicon: `${base}/shot.png` } }),
   'burn.html': buildPage({ kind: 'text', lang: 'en', created, files: [{ name: 'secret.txt', url: `${base}/secret.txt`, size: 6, type: 'text/plain' }], text: 'secret', syntax: null, burn: { delete: [`${base}/secret.txt`, `${base}/burn.html`] } }),
 };
@@ -113,6 +117,35 @@ assert.match(await page.$eval('.lbbar span', (s) => s.textContent), /shot2\.png\
 await page.keyboard.press('Escape');
 assert.equal(await page.$('.lb'), null);
 ok('gallery lightbox: open, next, Esc');
+
+// Older galleries: no numbers, no notes, the file count as the heading.
+await go('gallery.html');
+assert.equal(await page.$('.tile .num'), null);
+assert.equal(await page.$('.tile .note'), null);
+assert.equal(await page.$eval('h1', (h) => h.textContent), '3 files');
+ok('gallery without notes or steps is unchanged');
+
+await go('steps.html');
+assert.equal(await page.$eval('h1', (h) => h.textContent), 'Steps <b>8 Dec</b>');
+assert.equal(await page.title(), 'Steps <b>8 Dec</b>');
+assert.deepEqual(await page.$$eval('.tile .num', (l) => l.map((x) => x.textContent)), ['1.', '2.', '3.']);
+assert.equal(await page.$('.tile .note i'), null, 'notes are text, not HTML');
+assert.equal(await page.$eval('.tile .note', (n) => n.textContent), 'Open <i>Settings</i>\nthen Capture');
+assert.equal(await page.$eval('.tile .note', (n) => getComputedStyle(n).whiteSpace), 'pre-line');
+assert.ok((await page.$eval('.tile .note', (n) => n.getBoundingClientRect().height)) > 20, 'the line break is kept');
+assert.equal(await page.$$eval('.tile .note', (l) => l[1].textContent.length), 500);
+assert.equal(await page.$$eval('.tile .note', (l) => l.length), 2);
+const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+assert.equal(await page.$eval('.tile .num', (n) => getComputedStyle(n).backgroundColor), await page.evaluate((c) => { const d = document.createElement('div'); d.style.color = c; document.body.appendChild(d); const v = getComputedStyle(d).color; d.remove(); return v; }, accent));
+await page.click('a.tile');
+await page.waitForSelector('.lb img');
+assert.equal(await page.$eval('.lbbar .num', (n) => n.textContent), '1.');
+assert.equal(await page.$eval('.lbnote', (n) => n.textContent), 'Open <i>Settings</i>\nthen Capture');
+await page.keyboard.press('ArrowRight');
+assert.equal(await page.$eval('.lbbar .num', (n) => n.textContent), '2.');
+assert.equal(await page.$eval('.lbnote', (n) => n.textContent.length), 500);
+await page.keyboard.press('Escape');
+ok('steps: title, numbers in the accent colour, notes under the image and in the lightbox');
 
 await go('gallery.html?embed=1');
 assert.ok(await page.$eval('html', (h) => h.classList.contains('embed')));

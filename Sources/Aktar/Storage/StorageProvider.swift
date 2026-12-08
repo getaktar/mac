@@ -61,6 +61,10 @@ struct BucketObject: Sendable, Identifiable, Hashable {
     let key: String
     let size: Int64
     let lastModified: Date?
+    /// The ETag the listing gave, as it came (quotes and all); nil where
+    /// the storage has none. A plain MD5 for single-part S3 uploads, which
+    /// Clean Up uses to find duplicates (docs/bucket-cleanup.md).
+    var etag: String? = nil
 
     var id: String { key }
     var name: String { String(key.split(separator: "/", omittingEmptySubsequences: false).last ?? "") }

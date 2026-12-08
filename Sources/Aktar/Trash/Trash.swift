@@ -101,11 +101,14 @@ enum Trash {
         return folder + name + "-\(number)"
     }
 
-    /// The share pages that go with a file in the trash, so the view lists
-    /// the file alone: `<file>.html`, `<file>.gallery.html` and their
-    /// `.closed` copies.
+    /// What goes with a file in the trash, so the view lists the file
+    /// alone: its share pages (`<file>.html`, `<file>.gallery.html` and
+    /// their `.closed` copies) and its captions (`<file>.vtt`,
+    /// docs/local-transcripts.md).
+    static let companionSuffixes = [".html", ".gallery.html", ".html.closed", ".gallery.html.closed", ".vtt"]
+
     static func isCompanion(_ key: String, of fileKey: String) -> Bool {
-        [".html", ".gallery.html", ".html.closed", ".gallery.html.closed"].contains { key == fileKey + $0 }
+        companionSuffixes.contains { key == fileKey + $0 }
     }
 
     /// What the Trash view lists: everything but the pages of files that
@@ -114,7 +117,7 @@ enum Trash {
         let keys = Set(objects.map(\.key))
         return objects.compactMap { object -> (Entry, Int64)? in
             guard let entry = entry(forTrashKey: object.key) else { return nil }
-            for suffix in [".html", ".gallery.html", ".html.closed", ".gallery.html.closed"] where object.key.hasSuffix(suffix) {
+            for suffix in companionSuffixes where object.key.hasSuffix(suffix) {
                 if keys.contains(String(object.key.dropLast(suffix.count))) { return nil }
             }
             return (entry, object.size)

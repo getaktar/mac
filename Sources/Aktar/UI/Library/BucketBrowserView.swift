@@ -329,6 +329,13 @@ struct BucketListView: View {
             Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
                 .help("Refresh")
                 .disabled(model.isLoading)
+
+            if BucketCleanupWindowController.isAvailable(for: model.destination) {
+                Button("Clean Up\u{2026}", systemImage: "sparkles") {
+                    BucketCleanupWindowController.shared.show(browser: model, appState: appState)
+                }
+                .help("Clean Up\u{2026}")
+            }
         }
     }
 

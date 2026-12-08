@@ -81,6 +81,21 @@ final class UploadRecord: Identifiable {
     /// that made the upload. Nil until sync first sees the record (then this
     /// Mac's own id).
     var origin: String?
+    /// docs/mirror-destinations.md: the copies on the destination's mirrors
+    /// as a JSON array of `MirrorCopy` (one column, so the store gains it
+    /// without a migration step), and the name of the destination whose
+    /// failed upload this one took over. Nil when there are none.
+    var mirrorCopiesJSON: String?
+    var fallbackFrom: String?
+    /// docs/capture-editor.md: the capture in this Mac's captures folder
+    /// the upload was made from (Edit Again), as a UUID string. History
+    /// Sync carries it; another device without the folder hides Edit Again.
+    var captureId: String?
+    /// docs/local-transcripts.md: the key of the upload's WebVTT captions
+    /// (`<objectKey>.vtt`, next to the file) and their language (BCP 47).
+    /// Nil when it has none.
+    var transcriptKey: String?
+    var transcriptLang: String?
 
     var isStarred: Bool { starredAt != nil }
 
@@ -131,6 +146,11 @@ final class UploadRecord: Identifiable {
     }
 
     var isEncrypted: Bool { encryptionKey != nil }
+
+    var mirrorCopies: [MirrorCopy] {
+        get { MirrorCopy.decodeList(mirrorCopiesJSON) }
+        set { mirrorCopiesJSON = MirrorCopy.encodeList(newValue) }
+    }
 
     /// The service's ids for this upload, or nil when it kept none.
     var remote: UploadRemote? {

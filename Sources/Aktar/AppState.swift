@@ -1,10 +1,14 @@
 import AppKit
 import KeyboardShortcuts
 import Observation
+import SwiftData
 
 @MainActor
 @Observable
 final class AppState {
+    /// First, before the history store below exists: whether this is a new
+    /// install decides the default capture tool (docs/capture-editor.md).
+    @ObservationIgnored private let settledCaptureTool: CaptureTool? = AppState.settleCaptureTool()
     let destinationStore = DestinationStore()
     let repository = UploadRepository()
     let uploadManager: UploadManager
@@ -13,6 +17,8 @@ final class AppState {
     let fileRequests: FileRequestService
     /// The text in images index (docs/library.md, part 5).
     let textIndex: TextIndexQueue
+    /// Local transcripts and captions (docs/local-transcripts.md).
+    let transcripts: TranscriptQueue
     /// History sync (docs/history-sync.md).
     let sync: SyncService
     let updater = AppUpdater()
@@ -31,8 +37,15 @@ final class AppState {
         fileRequests = FileRequestService(uploadManager: uploadManager, destinationStore: destinationStore)
         textIndex = TextIndexQueue(repository: repository, destinationStore: destinationStore)
         uploadManager.textIndex = textIndex
+        transcripts = TranscriptQueue(repository: repository, destinationStore: destinationStore, textIndex: textIndex)
+        transcripts.uploadManager = uploadManager
+        uploadManager.transcripts = transcripts
         let textIndex = textIndex
-        repository.onRecordRemoved = { id in textIndex.recordRemoved(id) }
+        let transcripts = transcripts
+        repository.onRecordRemoved = { id in
+            textIndex.recordRemoved(id)
+            transcripts.recordRemoved(id)
+        }
         sync = SyncService(repository: repository, destinationStore: destinationStore)
         // Records whose destination is here under another id (matched by
         // fingerprint) resolve to it; see DestinationStore.destination(for:).
@@ -43,6 +56,7 @@ final class AppState {
         // Tombstones older than 180 days, unless history sync is on.
         repository.library.purgeTombstones()
         textIndex.start()
+        transcripts.start()
         NotificationService.requestAuthorizationIfNeeded()
         KeyboardShortcuts.onKeyDown(for: .uploadFromClipboard) { [weak self] in
             Task { @MainActor in self?.uploadFromClipboard() }
@@ -64,6 +78,10 @@ final class AppState {
         }
         KeyboardShortcuts.onKeyDown(for: .copyTextFromScreen) {
             Task { @MainActor in await ScreenTextReader.copyTextFromScreen() }
+        }
+        StepSession.shared.appState = self
+        KeyboardShortcuts.onKeyDown(for: .startOrFinishSteps) {
+            Task { @MainActor in StepSession.shared.toggle() }
         }
         KeyboardShortcuts.onKeyDown(for: .undoLastUpload) { [weak self] in
             Task { @MainActor in
@@ -100,6 +118,8 @@ final class AppState {
             }
         }
         registerDestinationShortcuts()
+        // The captures folder: Recent Captures and "Keep captures for".
+        CaptureCenter.shared.start(appState: self)
         Self.current = self
         let destinations = destinationStore.destinations
         Task.detached(priority: .utility) {
@@ -119,6 +139,15 @@ final class AppState {
             || old.bucketThumbnailPrefix != new.bucketThumbnailPrefix {
             RemoteThumbnailLoader.shared.forget(destinationID: new.id)
         }
+    }
+
+    /// "Capture with": Aktar for a new install, macOS's tool for one that
+    /// was there before Aktar had its own (its history store exists, made
+    /// at the first launch of every earlier version). A choice already made
+    /// stays.
+    private static func settleCaptureTool() -> CaptureTool? {
+        let store = ModelConfiguration(schema: UploadRepository.schema).url
+        return CaptureTool.settleDefault(isExistingInstall: FileManager.default.fileExists(atPath: store.path))
     }
 
     /// The one running app's state, for Shortcuts actions, which macOS runs
@@ -232,6 +261,10 @@ final class AppState {
     /// pasted into the app that was in front.
     func capture(paste: Bool) {
         let target = paste ? PasteRequest.frontmost(for: ScreenCapture.toolTimeout) : nil
+        if CaptureTool.current == .aktar {
+            AktarCapture.start(paste: target, appState: self)
+            return
+        }
         NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
         Task {
             guard let result = await ScreenCapture.capture() else { return }

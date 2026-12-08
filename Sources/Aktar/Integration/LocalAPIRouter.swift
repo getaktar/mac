@@ -7,6 +7,7 @@ import SwiftData
 /// and follows the Output settings exactly like one dropped on the menu bar.
 ///
 ///     GET    /v1/status
+///     GET    /v1/tokens                                     (full access only; no secrets, docs/api-tokens.md)
 ///     GET    /v1/destinations
 ///     GET    /v1/uploads?query=&destinationId=&limit=&tag=&collectionId=&starred=1   (query takes the search syntax; tag repeats)
 ///     PATCH  /v1/uploads/{id}                               {"starred", "note", "addTags", "removeTags", "addCollections", "removeCollections"}
@@ -53,9 +54,11 @@ final class LocalAPIRouter {
     static let apiVersion = 1
 
     private let appState: AppState
+    private let tokens: APITokenRegistry?
 
-    init(appState: AppState) {
+    init(appState: AppState, tokens: APITokenRegistry? = nil) {
         self.appState = appState
+        self.tokens = tokens
     }
 
     func handle(_ request: HTTPRequest) async -> HTTPResponse {
@@ -66,6 +69,8 @@ final class LocalAPIRouter {
         switch (request.method, route.count) {
         case ("GET", 1) where route[0] == "status":
             return status()
+        case ("GET", 1) where route[0] == "tokens":
+            return APITokenAPI.list(tokens, request: request)
         case ("GET", 1) where route[0] == "destinations":
             return .json(200, ["destinations": appState.destinationStore.destinations.map(destinationDTO)])
         case ("GET", 1) where route[0] == "uploads":
@@ -108,6 +113,8 @@ final class LocalAPIRouter {
             return .error(404, "Not found.")
         }
     }
+
+    // MARK: - Tokens
 
     // MARK: - Status & history
 
@@ -191,7 +198,7 @@ final class LocalAPIRouter {
                 : "This upload has no ids from the service, so it can't be deleted from Aktar.")
         }
         do {
-            try await appState.uploadManager.deleteRemote(record)
+            try await appState.uploadManager.deleteRemote(record, deleteCopies: true)
             return .json(200, ["deleted": id])
         } catch {
             return failure(error)
@@ -860,7 +867,11 @@ final class LocalAPIRouter {
             shortLinkError: shortLinkError,
             library: LibraryAPI.fields(record, snapshot: snapshot ?? appState.repository.library.snapshot),
             origin: appState.sync.originName(record.origin),
-            destinationAvailable: appState.destinationStore.isAvailable(record)
+            destinationAvailable: appState.destinationStore.isAvailable(record),
+            fallbackFrom: record.fallbackFrom,
+            mirrors: record.mirrorCopies.isEmpty ? nil : record.mirrorCopies.map {
+                UploadDTO.MirrorDTO(destination: $0.destinationName, destinationId: $0.destinationId, status: $0.status.rawValue)
+            }
         )
     }
 
@@ -1041,12 +1052,24 @@ private struct UploadDTO: Encodable {
     /// its destination is on this Mac.
     var origin: String?
     var destinationAvailable: Bool = true
+    /// docs/mirror-destinations.md: the destination whose failed upload
+    /// this one took, and the copies on mirrors as they are now (usually
+    /// pending right after an upload); both omitted when there are none.
+    var fallbackFrom: String?
+    var mirrors: [MirrorDTO]?
+
+    struct MirrorDTO: Encodable {
+        let destination: String
+        let destinationId: String
+        let status: String
+    }
 
     private enum CodingKeys: String, CodingKey {
         case id, filename, objectKey, url, destinationId, destinationName, mimeType, size, createdAt, expiresAt, replacedAt
         case formats, shortUrl, deletable, remote, reused, shortLinkError
         case starred, note, tags, collections, textMatch
         case origin, destinationAvailable
+        case fallbackFrom, mirrors
     }
 
     func encode(to encoder: Encoder) throws {
@@ -1075,6 +1098,8 @@ private struct UploadDTO: Encodable {
         try c.encodeIfPresent(textMatch, forKey: .textMatch)
         try c.encodeIfPresent(origin, forKey: .origin)
         try c.encode(destinationAvailable, forKey: .destinationAvailable)
+        try c.encodeIfPresent(fallbackFrom, forKey: .fallbackFrom)
+        try c.encodeIfPresent(mirrors, forKey: .mirrors)
     }
 }
 
