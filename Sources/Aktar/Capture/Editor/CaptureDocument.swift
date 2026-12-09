@@ -603,7 +603,9 @@ enum CaptureGeometry {
         let length = hypot(dx, dy)
         guard length > 0 else { return end }
         let angle = (atan2(dy, dx) / (.pi / 4)).rounded() * (.pi / 4)
-        return CGPoint(x: start.x + cos(angle) * length, y: start.y + sin(angle) * length)
+        let dxSnapped: CGFloat = cos(angle) * length
+        let dySnapped: CGFloat = sin(angle) * length
+        return CGPoint(x: start.x + dxSnapped, y: start.y + dySnapped)
     }
 
     /// The box between two points; with `square`, both sides the longer

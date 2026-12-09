@@ -235,14 +235,22 @@ enum CaptureRenderer {
         }
         let head = min(max(width * 4, 16), length)
         let angle = atan2(to.y - from.y, to.x - from.x)
-        let spread = Double.pi / 7
-        let base = CGPoint(x: to.x - cos(angle) * head * 0.8, y: to.y - sin(angle) * head * 0.8)
+        let spread: CGFloat = .pi / 7
+        // Typed steps: Xcode 26.3 finds cos/sin ambiguous in one expression.
+        let back: CGFloat = head * 0.8
+        let cosAngle: CGFloat = cos(angle)
+        let sinAngle: CGFloat = sin(angle)
+        let base = CGPoint(x: to.x - cosAngle * back, y: to.y - sinAngle * back)
         context.move(to: from)
         context.addLine(to: base)
         context.strokePath()
         context.move(to: to)
-        context.addLine(to: CGPoint(x: to.x - cos(angle - spread) * head, y: to.y - sin(angle - spread) * head))
-        context.addLine(to: CGPoint(x: to.x - cos(angle + spread) * head, y: to.y - sin(angle + spread) * head))
+        let left: CGFloat = angle - spread
+        let right: CGFloat = angle + spread
+        let leftX: CGFloat = cos(left) * head, leftY: CGFloat = sin(left) * head
+        let rightX: CGFloat = cos(right) * head, rightY: CGFloat = sin(right) * head
+        context.addLine(to: CGPoint(x: to.x - leftX, y: to.y - leftY))
+        context.addLine(to: CGPoint(x: to.x - rightX, y: to.y - rightY))
         context.closePath()
         context.fillPath()
     }
@@ -453,8 +461,10 @@ enum CaptureRenderer {
     /// space (y up).
     static func gradientLine(angle degrees: Double, size: CGSize) -> (CGPoint, CGPoint) {
         let a = degrees * .pi / 180
-        let direction = CGVector(dx: sin(a), dy: cos(a))
-        let length = abs(size.width * sin(a)) + abs(size.height * cos(a))
+        let sinA: CGFloat = sin(a)
+        let cosA: CGFloat = cos(a)
+        let direction = CGVector(dx: sinA, dy: cosA)
+        let length: CGFloat = abs(size.width * sinA) + abs(size.height * cosA)
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         return (
             CGPoint(x: center.x - direction.dx * length / 2, y: center.y - direction.dy * length / 2),
