@@ -263,21 +263,28 @@ struct EditorView: View {
         .ignoresSafeArea(edges: .top)
     }
 
+    // Its own function: inline in toolBar, Xcode 26.3's type checker gave up.
+    private func toolButton(_ tool: EditorTool) -> some View {
+        let selected: Color = model.tool == tool ? Color.accentColor.opacity(0.25) : Color.clear
+        let help: String = "\(tool.title) (\(String(tool.key).uppercased()))"
+        return Button {
+            model.tool = tool
+            canvas.window?.makeFirstResponder(canvas)
+        } label: {
+            Image(systemName: tool.systemImage)
+                .frame(width: 26, height: 22)
+        }
+        .buttonStyle(.borderless)
+        .background(selected, in: RoundedRectangle(cornerRadius: 5))
+        .help(help)
+        .disabled(model.isReadOnly)
+    }
+
     private var toolBar: some View {
         HStack(spacing: 10) {
             HStack(spacing: 2) {
                 ForEach(EditorTool.allCases) { tool in
-                    Button {
-                        model.tool = tool
-                        canvas.window?.makeFirstResponder(canvas)
-                    } label: {
-                        Image(systemName: tool.systemImage)
-                            .frame(width: 26, height: 22)
-                    }
-                    .buttonStyle(.borderless)
-                    .background(model.tool == tool ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
-                    .help(tool.title + " (" + String(tool.key).uppercased() + ")")
-                    .disabled(model.isReadOnly)
+                    toolButton(tool)
                 }
             }
             Divider().frame(height: 20)

@@ -296,7 +296,11 @@ final class EditorCanvasView: NSView, NSTextViewDelegate {
         let padding = CaptureRenderer.textPadding(item) * z
         let origin = viewPoint(CGPoint(x: item.number("x") ?? 0, y: item.number("y") ?? 0))
         let size = CaptureRenderer.textSize(item)
-        let frame = CGRect(x: origin.x + padding, y: origin.y + padding, width: max(size.width * z, 120), height: max((size.height - 2 * CaptureRenderer.textPadding(item)) * z, 20) + 4)
+        // Split up for Xcode 26.3's type checker ("ambiguous use of operator '+'").
+        let textHeight: CGFloat = (size.height - 2 * CaptureRenderer.textPadding(item)) * z
+        let width: CGFloat = max(size.width * z, 120)
+        let height: CGFloat = max(textHeight, 20) + 4
+        let frame = CGRect(x: origin.x + padding, y: origin.y + padding, width: width, height: height)
         let view: NSTextView
         if let textView {
             view = textView
