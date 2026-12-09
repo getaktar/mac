@@ -247,8 +247,12 @@ enum CaptureRenderer {
         context.move(to: to)
         let left: CGFloat = angle - spread
         let right: CGFloat = angle + spread
-        let leftX: CGFloat = cos(left) * head, leftY: CGFloat = sin(left) * head
-        let rightX: CGFloat = cos(right) * head, rightY: CGFloat = sin(right) * head
+        let cosLeft: CGFloat = cos(left)
+        let sinLeft: CGFloat = sin(left)
+        let cosRight: CGFloat = cos(right)
+        let sinRight: CGFloat = sin(right)
+        let leftX = cosLeft * head, leftY = sinLeft * head
+        let rightX = cosRight * head, rightY = sinRight * head
         context.addLine(to: CGPoint(x: to.x - leftX, y: to.y - leftY))
         context.addLine(to: CGPoint(x: to.x - rightX, y: to.y - rightY))
         context.closePath()
