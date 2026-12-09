@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-09
+
 ### Added
 
 - Captions for videos and audio, made on this Mac (docs/local-transcripts.md):
@@ -104,6 +106,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Requests, API key in the Keychain), a file VirusTotal engines flag is
   deleted. Only the file's SHA-256 is looked up. The notification says how
   many files were refused.
+- Sensitive info check, from device QA: labelled secrets
+  (`AWS_SECRET_ACCESS_KEY=...`, `DB_PASSWORD=...`, `"client_secret": ...`)
+  are found, only the value counts; text read from an image has a label's
+  spaces joined first (`AWS SECRET ACCESS KEY`); Blur and Upload uses
+  blocks as tall as the line, so nothing stays readable.
+
+### Fixed
+
+- History Sync no longer turns itself off when the destination's
+  `sync.json` is missing but this device's sync files are still there: it
+  says so and retries ("Check the destination's settings").
+- Bucket Cleanup keeps a video's `.vtt` captions with it.
 
 ## [0.28.0] - 2026-12-07
 

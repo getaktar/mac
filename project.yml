@@ -9,8 +9,8 @@ options:
 # One version for the app and its Share extension, which must match.
 settings:
   base:
-    MARKETING_VERSION: "0.28.0"
-    CURRENT_PROJECT_VERSION: "37"
+    MARKETING_VERSION: "0.29.0"
+    CURRENT_PROJECT_VERSION: "38"
 
 packages:
   Soto:
@@ -144,7 +144,7 @@ targets:
         NSCameraUsageDescription: Aktar uses the camera to scan the QR code of a destination shared from your other device.
         # Local transcripts (docs/local-transcripts.md): Apple's on-device
         # speech recognition. Translated in InfoPlist.xcstrings.
-        NSSpeechRecognitionUsageDescription: Aktar makes captions for the videos and audio you upload. Speech is recognized on this Mac only: Aktar doesn't send the audio to Apple or anyone else.
+        NSSpeechRecognitionUsageDescription: "Aktar makes captions for the videos and audio you upload. Speech is recognized on this Mac only: Aktar doesn't send the audio to Apple or anyone else."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.getaktar.mac
