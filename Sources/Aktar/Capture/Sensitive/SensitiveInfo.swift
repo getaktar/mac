@@ -15,6 +15,9 @@ enum SensitiveInfo {
         case stripeKey = "stripe-key"
         case googleAPIKey = "google-api-key"
         case apiKey = "api-key"
+        /// A value after a name like SECRET or PASSWORD and = or :
+        /// (`AWS_SECRET_ACCESS_KEY=...`): only the value counts.
+        case labelledSecret = "labelled-secret"
         case email
         case iban
         case card
@@ -32,6 +35,7 @@ enum SensitiveInfo {
             case .stripeKey: #"(?<![A-Za-z0-9_])(?:sk|rk)_live_[A-Za-z0-9]{16,}(?![A-Za-z0-9])"#
             case .googleAPIKey: #"(?<![A-Za-z0-9_-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])"#
             case .apiKey: #"(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])"#
+            case .labelledSecret: #"(?<![A-Za-z0-9_])[A-Za-z0-9_]*(?:SECRET|Secret|secret|PASSWORD|Password|password|PASSWD|passwd|TOKEN|Token|token|API_?KEY|Api_?Key|api_?key|apiKey|ACCESS_?KEY|Access_?Key|access_?key|accessKey|PRIVATE_?KEY|Private_?Key|private_?key|privateKey)[A-Za-z0-9_]*["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9/+=_.~-]{8,})(?![A-Za-z0-9/+=_.~-])"#
             case .email: #"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-])"#
             case .iban: #"(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}(?: ?[A-Z0-9]){11,30}(?![A-Za-z0-9])"#
             case .card: #"(?<![0-9+])[0-9](?:[ -]?[0-9]){12,18}(?![0-9])"#
@@ -44,7 +48,7 @@ enum SensitiveInfo {
             switch self {
             case .privateKey: .privateKey
             case .jwt: .token
-            case .awsAccessKey, .githubToken, .slackToken, .stripeKey, .googleAPIKey, .apiKey: .apiKey
+            case .awsAccessKey, .githubToken, .slackToken, .stripeKey, .googleAPIKey, .apiKey, .labelledSecret: .apiKey
             case .email: .email
             case .iban: .iban
             case .card: .card
@@ -94,6 +98,31 @@ enum SensitiveInfo {
         (try? NSRegularExpression(pattern: kind.pattern)).map { (kind, $0) }
     }
 
+    // MARK: - Text read from an image
+
+    /// A run of up to five words before `:` or `=` (group 1).
+    static let labelWordsPattern = #"([A-Za-z0-9_]+(?: [A-Za-z0-9_]+){1,4})[ \t]*[:=]"#
+    /// The names of a labelled secret.
+    static let labelNamesPattern = #"SECRET|Secret|secret|PASSWORD|Password|password|PASSWD|passwd|TOKEN|Token|token|API_?KEY|Api_?Key|api_?key|apiKey|ACCESS_?KEY|Access_?Key|access_?key|accessKey|PRIVATE_?KEY|Private_?Key|private_?key|privateKey"#
+    private static let labelWords = try! NSRegularExpression(pattern: labelWordsPattern)
+    private static let labelNames = try! NSRegularExpression(pattern: labelNamesPattern)
+
+    /// Text read from an image with the spaces of a label joined by `_`
+    /// when that makes a secret's name (text recognition reads
+    /// `AWS_SECRET_ACCESS_KEY` as `AWS SECRET ACCESS KEY`). Same length, so
+    /// ranges in it are ranges in `text` (docs/sensitive-info-vectors.json,
+    /// `recognizedText`).
+    static func joiningLabelWords(_ text: String) -> String {
+        let string = NSMutableString(string: text)
+        for result in labelWords.matches(in: text, range: NSRange(location: 0, length: string.length)) {
+            let range = result.range(at: 1)
+            let joined = string.substring(with: range).replacingOccurrences(of: " ", with: "_")
+            guard labelNames.firstMatch(in: joined, range: NSRange(location: 0, length: (joined as NSString).length)) != nil else { continue }
+            string.replaceCharacters(in: range, with: joined)
+        }
+        return string as String
+    }
+
     // MARK: - Finding
 
     /// Every match, after the checks and the overlap rule.
@@ -103,7 +132,9 @@ enum SensitiveInfo {
         var found: [Match] = []
         for (kind, expression) in expressions {
             for result in expression.matches(in: text, range: whole) {
-                if let range = validated(kind, range: result.range, in: string) {
+                // A labelled secret is its value, the first group.
+                let matched = kind == .labelledSecret ? result.range(at: 1) : result.range
+                if let range = validated(kind, range: matched, in: string) {
                     found.append(Match(kind: kind, range: range))
                 }
             }
@@ -157,6 +188,8 @@ enum SensitiveInfo {
         case .phone:
             let digits = value.filter(\.isASCIIDigit).count
             return (8...15).contains(digits) ? range : nil
+        case .labelledSecret:
+            return value.contains(where: \.isASCIIDigit) && value.contains(where: { $0.isASCII && $0.isLetter }) ? range : nil
         default:
             return range
         }

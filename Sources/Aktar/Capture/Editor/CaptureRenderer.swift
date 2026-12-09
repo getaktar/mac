@@ -215,7 +215,8 @@ enum CaptureRenderer {
             let font = NSFont.systemFont(ofSize: item.size * 0.8)
             drawCentered(item.glyph, font: font, color: .black, in: item.bounds(), context: context)
         case .blur, .pixelate:
-            replacePatch(item.box, pixelate: kind == .pixelate, context: context, scale: scale, crop: crop, deviceHeight: deviceHeight)
+            let block = max(item.number("block") ?? pixelBlock, 1)
+            replacePatch(item.box, pixelate: kind == .pixelate, block: block, context: context, scale: scale, crop: crop, deviceHeight: deviceHeight)
         }
     }
 
@@ -333,12 +334,12 @@ enum CaptureRenderer {
         return whole.intersection(CGRect(x: 0, y: 0, width: deviceWidth, height: deviceHeight))
     }
 
-    private static func replacePatch(_ box: CGRect, pixelate: Bool, context: CGContext, scale: Double, crop: CGRect, deviceHeight: Int) {
+    private static func replacePatch(_ box: CGRect, pixelate: Bool, block: Double, context: CGContext, scale: Double, crop: CGRect, deviceHeight: Int) {
         let rect = patchRect(box.standardized, scale: scale, crop: crop, deviceWidth: context.width, deviceHeight: deviceHeight)
         guard !rect.isNull, rect.width >= 1, rect.height >= 1, let snapshot = context.makeImage(),
               let region = snapshot.cropping(to: rect) else { return }
         let patch = pixelate
-            ? pixelated(region, block: max(Int((pixelBlock * scale).rounded()), 1))
+            ? pixelated(region, block: max(Int((block * scale).rounded()), 1))
             : blurred(region, radius: blurRadius * scale)
         guard let patch else { return }
         // Device space, bottom left origin, for the copy.

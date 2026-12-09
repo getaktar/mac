@@ -595,6 +595,39 @@ final class HistorySyncEngineTests: XCTestCase {
         } catch SyncFailure.reset {}
     }
 
+    func testMissingHeaderWithOwnFilesIsAStorageError() async throws {
+        let (_, b) = try await pair()
+        let syncID = try XCTUnwrap(b.engine.syncID)
+        let bID = try XCTUnwrap(b.engine.deviceID)
+        // Only sync.json gone (a wrong endpoint or a proxy answering 404):
+        // B's own files are still there, so it's not a reset.
+        let sync = bucket.appendingPathComponent(".aktar/sync")
+        try FileManager.default.removeItem(at: sync.appendingPathComponent("sync.json"))
+        do {
+            _ = try await b.engine.run()
+            XCTFail("expected storage")
+        } catch SyncFailure.storage(let message) {
+            XCTAssertTrue(message.contains("sync.json"), message)
+        }
+        XCTAssertTrue(b.engine.isEnabled)
+        XCTAssertEqual(b.keys.load()?.syncID, syncID)
+        XCTAssertEqual(b.engine.deviceID, bID)
+        XCTAssertFalse(files(bID, syncID: syncID).isEmpty)
+    }
+
+    func testMissingHeaderAndOwnFolderIsAReset() async throws {
+        let (_, b) = try await pair()
+        let syncID = try XCTUnwrap(b.engine.syncID)
+        let bID = try XCTUnwrap(b.engine.deviceID)
+        let sync = bucket.appendingPathComponent(".aktar/sync")
+        try FileManager.default.removeItem(at: sync.appendingPathComponent("sync.json"))
+        try FileManager.default.removeItem(at: sync.appendingPathComponent("\(syncID)/\(bID)"))
+        do {
+            _ = try await b.engine.run()
+            XCTFail("expected reset")
+        } catch SyncFailure.reset {}
+    }
+
     func testHeaderNewerVersionWritesNothing() async throws {
         let a = try makeDevice("A")
         let header = bucket.appendingPathComponent(".aktar/sync/sync.json")

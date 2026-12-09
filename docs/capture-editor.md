@@ -115,7 +115,8 @@ Tools (key in brackets):
 - Step (N): numbered circles 1, 2, 3... in order of creation; deleting one
   renumbers the rest.
 - Blur (B) and Pixelate (X): a rectangle whose content is blurred (Gaussian,
-  radius 12 px of the image) or pixelated (blocks of 12 px) in the export.
+  radius 12 px of the image) or pixelated (blocks of 12 px, or the item's
+`block`) in the export.
   The export never contains the original pixels under them.
 - Crop (C): non-destructive, kept in the document.
 - Stamp (S): one of a fixed set of emoji / symbols (check, cross, warning,
@@ -172,7 +173,8 @@ give the vector's expected numbers.
   fractional. `scale` is informational (2 for a Retina capture).
 - Item types: `arrow`, `line` (`from`, `to`), `rect`, `ellipse` (`x`, `y`,
   `width`, `height`, `fill` color or null), `pen` and `highlight`
-  (`points`), `text`, `step`, `blur`, `pixelate` (rects), `stamp` (`x`, `y`,
+  (`points`), `text`, `step`, `blur`, `pixelate` (rects; `pixelate` may
+  have `block`, its block size in image pixels, 12 when absent), `stamp` (`x`, `y`,
   `size`, `symbol` one of `check cross warning question star heart thumbsup
   eyes fire hundred`). Every drawn item has `color` (`#RRGGBB`) and stroke
   items `width`. Items draw in array order.
@@ -225,11 +227,19 @@ first decoding to JSON with `alg`); private key blocks (`-----BEGIN ... PRIVATE
 KEY-----`); card numbers (13 to 19 digits with optional spaces or dashes,
 Luhn valid); IBAN (country code + 2 digits + up to 30 alphanumerics, mod-97
 valid); phone numbers (E.164 `+` and 8 to 15 digits, with spaces, dashes,
-parentheses). Generic high-entropy strings are not flagged.
+parentheses); labelled secrets: a value of 8 or more of `[A-Za-z0-9/+=_.~-]`
+with at least one letter and one digit after a name containing `SECRET`,
+`PASSWORD`, `PASSWD`, `TOKEN`, `API_KEY`, `ACCESS_KEY` or `PRIVATE_KEY`
+(upper, lower or capitalized, `_` optional in the last three) and `=` or
+`:`, quotes allowed (`AWS_SECRET_ACCESS_KEY=...`, `"client_secret": "..."`,
+`password: ...`); only the value is the match, and it counts as an API key.
+Generic high-entropy strings are not flagged.
 
 If anything is found, the upload waits on a sheet / dialog: "This image
 shows 2 API keys and 1 email address." with **Blur and Upload** (adds
-pixelate items over the found boxes, padded 4 px, via the editor's export,
+pixelate items over the found boxes, padded 4 px, with `block` set to the
+padded box's height (at least 12) so a found line becomes a single row of
+blocks and no character stays readable, via the editor's export,
 and keeps the document), **Review in Editor**, **Upload As Is**, **Cancel**.
 For text: "This text has 1 API key." with **Mask and Upload** (each match
 replaced by its first 4 characters and `•` for the rest), **Upload As Is**,
@@ -436,7 +446,17 @@ Sensitive info:
   correction off (it "fixes" keys into words), every recognized line
   through the patterns; a match's box is Vision's box for that range of
   the line (else the line's box). The image is read the way the editor
-  reads it, so the boxes are in its pixels.
+  reads it, so the boxes are in its pixels. Before the patterns, a
+  label's words are joined: text recognition reads `AWS_SECRET_ACCESS_KEY`
+  as `AWS SECRET ACCESS KEY`, so a run of two to five words before `:` or
+  `=` gets `_` for its spaces when that makes a labelled secret's name
+  (the vectors' `recognizedText`; same length, so ranges don't move).
+  Only text read from images; files are checked as they are. A value
+  read with a space inside (`s 3cretPass99`) is still missed.
+- **Edited images are checked too**, on every platform: the boxes are of
+  the export and go back through the crop and the backdrop's margin
+  (mobile's "Edit images before upload" sends every image through the
+  editor first, so skipping its exports would skip the check).
 - **IBAN shrinking** skips prefixes ending in a space (the same as the
   shorter one without it). Offsets and masking are UTF-16 offsets and
   Unicode scalars; equal to the vectors' for their ASCII texts.
@@ -601,8 +621,8 @@ from this spec and the vectors; where it differs:
   the fallback doesn't ask again), before the Before Upload script; not for
   Replace File or a file request's files. Boxes are the OCR words a match
   touches, joined per line. Blur and Upload's pixelate is done by the app
-  (the editor's algorithm: block averages of 12 px from the box's top
-  left), and the items go into `document.json`; an image that isn't a
+  (the editor's algorithm: block averages from the box's top left, the
+  block being the item's `block`), and the items go into `document.json`; an image that isn't a
   capture becomes one (its original kept) and goes up as PNG under its
   name with `.png`, or as JPEG when it was one. Review in Editor adds the
   same items, opens the editor and cancels the upload. Closing the prompt

@@ -7,6 +7,13 @@ import Foundation
 enum SensitiveRedaction {
     static let padding: CGFloat = 4
 
+    /// The pixelate block for a box: its height (a found line becomes one
+    /// row of blocks, each about two characters wide, so nothing stays
+    /// readable), at least the editor's 12 px.
+    static func block(forHeight height: CGFloat) -> Double {
+        max(Double(height), CaptureRenderer.pixelBlock)
+    }
+
     /// `boxes` are in pixels of the image that was checked: the export
     /// (`exported` true, with the document's crop and backdrop) or the
     /// original. Boxes outside the image are dropped; parts outside are cut.
@@ -29,6 +36,7 @@ enum SensitiveRedaction {
                 "y": CaptureDocument.number(rounded.minY),
                 "width": CaptureDocument.number(rounded.width),
                 "height": CaptureDocument.number(rounded.height),
+                "block": CaptureDocument.number(block(forHeight: rounded.height)),
             ])
             document.items.append(item)
         }

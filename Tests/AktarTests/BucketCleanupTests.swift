@@ -103,6 +103,34 @@ final class BucketCleanupTests: XCTestCase {
         XCTAssertEqual(Set(orphans.map(\.key)), ["lone.png", "deleted.png.gallery.html"])
     }
 
+    /// A video's captions belong to it: neither a stray file nor a
+    /// duplicate of another video's identical captions.
+    func testCaptionsBelongToTheirFile() {
+        var one = record("v/one.mp4")
+        one.transcriptKey = "v/one.mp4.vtt"
+        var gone = record("v/gone.mp4")
+        gone.transcriptKey = "v/gone.mp4.vtt"
+        let known = BucketCleanup.knownKeys([one, gone, record("subs/talk.vtt")], mirrorKeys: [])
+        let listing = [
+            object("v/one.mp4", 10),
+            object("v/one.mp4.vtt", 229, etag: md5A),
+            object("v/two.mp4", 20),
+            object("v/two.mp4.vtt", 229, etag: md5A),
+            object("v/gone.mp4.vtt", 229, etag: md5A),
+            object("lost.mp4.vtt", 229, etag: md5A),
+            object("subs/talk.vtt", 229, etag: md5A),
+        ]
+        let split = BucketCleanup.split(listing, thumbnailPrefixes: [], known: known)
+        XCTAssertEqual(Set(split.files.map(\.key)), ["v/one.mp4", "v/two.mp4", "subs/talk.vtt"])
+        XCTAssertEqual(split.pages.map(\.key), ["lost.mp4.vtt"])
+        // Unknown captions of a file still there go with it when it's deleted.
+        XCTAssertEqual(split.sidecars, ["v/two.mp4": ["v/two.mp4.vtt"]])
+        XCTAssertTrue(BucketCleanup.duplicateGroups(split.files).isEmpty)
+        XCTAssertEqual(BucketCleanup.captionsFileKey("a/b.mp4.vtt"), "a/b.mp4")
+        XCTAssertNil(BucketCleanup.captionsFileKey("subs.vtt"))
+        XCTAssertNil(BucketCleanup.captionsFileKey("a/b.mp4"))
+    }
+
     func testPageFileKey() {
         XCTAssertEqual(BucketCleanup.pageFileKey("a.png.html"), "a.png")
         XCTAssertEqual(BucketCleanup.pageFileKey("a.png.gallery.html"), "a.png")

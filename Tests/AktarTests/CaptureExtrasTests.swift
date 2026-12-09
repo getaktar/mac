@@ -42,6 +42,22 @@ final class CaptureExtrasTests: XCTestCase {
         }
     }
 
+    func testRecognizedTextJoinsLabelWords() throws {
+        let json = try XCTUnwrap(vectors("sensitive-info-vectors")["recognizedText"])
+        XCTAssertEqual(json["pattern"]?.stringValue, SensitiveInfo.labelWordsPattern)
+        XCTAssertEqual(json["names"]?.stringValue, SensitiveInfo.labelNamesPattern)
+        let cases = try XCTUnwrap(json["cases"]?.arrayValue)
+        XCTAssertGreaterThan(cases.count, 5)
+        for vector in cases {
+            let text = try XCTUnwrap(vector["text"]?.stringValue)
+            XCTAssertEqual(SensitiveInfo.joiningLabelWords(text), vector["joined"]?.stringValue, text)
+        }
+        // What Windows read in device QA: found once joined.
+        let line = "AWS SECRET ACCESS KEY:" + "wJalrXUtnFEMI/K7MDENG"
+        XCTAssertTrue(SensitiveInfo.matches(in: line).isEmpty)
+        XCTAssertEqual(SensitiveInfo.matches(in: SensitiveInfo.joiningLabelWords(line)).map(\.kind), [.labelledSecret])
+    }
+
     func testSensitiveSummaryCountsByCategory() {
         let summary = SensitiveInfo.counts([.awsAccessKey, .email, .githubToken])
         XCTAssertEqual(summary.map(\.0), [.apiKey, .email])
@@ -60,6 +76,10 @@ final class CaptureExtrasTests: XCTestCase {
         // Cut at the image's edge.
         XCTAssertEqual(document.items[1].box, CGRect(x: 386, y: 286, width: 14, height: 14))
         XCTAssertNotEqual(document.items[0].id, document.items[1].id)
+        // The block is the padded height, at least the editor's 12.
+        XCTAssertEqual(document.items[0].number("block"), 20)
+        XCTAssertEqual(document.items[1].number("block"), 14)
+        XCTAssertEqual(SensitiveRedaction.block(forHeight: 5), 12)
 
         // An export with a crop and a backdrop: the box is moved back.
         var cropped = CaptureDocument(width: 400, height: 300, scale: 1)

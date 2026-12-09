@@ -20,6 +20,8 @@ enum BucketCleanup {
         /// In the trash or deleted already: its key isn't expected in the
         /// listing.
         let isGone: Bool
+        /// The captions beside the file (`<key>.vtt`, docs/local-transcripts.md).
+        var transcriptKey: String? = nil
     }
 
     // MARK: - Scan
@@ -43,23 +45,40 @@ enum BucketCleanup {
         return String(key.dropLast(".html".count))
     }
 
+    /// The file captions belong to: "a.mp4.vtt" belongs to "a.mp4"; nil
+    /// for anything else, and for a ".vtt" whose name has no extension
+    /// left (a subtitle file someone uploaded).
+    static func captionsFileKey(_ key: String) -> String? {
+        guard key.hasSuffix(".vtt") else { return nil }
+        let file = String(key.dropLast(".vtt".count))
+        let name = file.split(separator: "/", omittingEmptySubsequences: false).last ?? ""
+        return name.contains(".") ? file : nil
+    }
+
     /// The listing split for the sections: `files` are what duplicates,
-    /// largest and totals count; `pages` are share pages whose file is gone
-    /// and no record knows, which only show under Orphans.
-    static func split(_ objects: [BucketObject], thumbnailPrefixes: [String], known: Set<String>) -> (files: [BucketObject], pages: [BucketObject]) {
+    /// largest and totals count; `pages` are share pages and captions whose
+    /// file is gone and no record knows, which only show under Orphans;
+    /// `sidecars` are the pages and captions no record knows of files that
+    /// are still there, by file key, which go when their file is deleted.
+    static func split(_ objects: [BucketObject], thumbnailPrefixes: [String], known: Set<String>) -> (files: [BucketObject], pages: [BucketObject], sidecars: [String: [String]]) {
         let kept = objects.filter { !isSkipped($0.key, thumbnailPrefixes: thumbnailPrefixes) }
         let keys = Set(kept.map(\.key))
         var files: [BucketObject] = []
         var pages: [BucketObject] = []
+        var sidecars: [String: [String]] = [:]
         for object in kept {
-            guard let fileKey = pageFileKey(object.key) else {
+            guard let fileKey = pageFileKey(object.key) ?? captionsFileKey(object.key) else {
                 files.append(object)
                 continue
             }
-            if known.contains(object.key) || keys.contains(fileKey) { continue }
+            if known.contains(object.key) { continue }
+            if keys.contains(fileKey) {
+                sidecars[fileKey, default: []].append(object.key)
+                continue
+            }
             pages.append(object)
         }
-        return (files, pages)
+        return (files, pages, sidecars)
     }
 
     // MARK: - Duplicates
@@ -173,6 +192,7 @@ enum BucketCleanup {
                 keys.insert(SharePages.closedKey(of: page))
             }
             if let trash = record.trashKey { keys.insert(trash) }
+            if let captions = record.transcriptKey { keys.insert(captions) }
         }
         return keys
     }

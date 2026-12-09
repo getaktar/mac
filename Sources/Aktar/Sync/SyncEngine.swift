@@ -264,6 +264,24 @@ final class SyncEngine {
         var newest: Date?
     }
 
+    /// `sync.json` is missing or has another id. A real reset deletes
+    /// everything under `.aktar/sync/`, this device's own folder too, so
+    /// when that folder still has files the storage we reach just isn't
+    /// showing the group's header (a wrong endpoint or bucket, a proxy, a
+    /// half-restored bucket): a storage error, never a reset
+    /// (docs/history-sync.md, "Running a sync", step 1).
+    private func confirmReset(syncID: String, deviceID: String) async throws {
+        let own: [BucketObject]
+        do {
+            own = try await storage.list(prefix: SyncLayout.devicePrefix(syncID, deviceID))
+        } catch {
+            throw SyncFailure.storage(error.localizedDescription)
+        }
+        guard own.isEmpty else {
+            throw SyncFailure.storage(String(localized: "sync.json is missing there, but this device\u{2019}s sync files are still there. Check the destination\u{2019}s settings"))
+        }
+    }
+
     /// One sync (docs/history-sync.md, "Running a sync").
     func run() async throws -> SyncReport {
         guard isEnabled, let syncID, let deviceID else { throw SyncFailure.notEnabled }
@@ -272,7 +290,10 @@ final class SyncEngine {
         var report = SyncReport()
 
         // 1. Header.
-        guard let header = try await readHeader(), header.id == syncID else { throw SyncFailure.reset }
+        guard let header = try await readHeader(), header.id == syncID else {
+            try await confirmReset(syncID: syncID, deviceID: deviceID)
+            throw SyncFailure.reset
+        }
         if header.epoch != epoch || !SyncCrypto.checkMatches(key: key, syncID: syncID, epoch: header.epoch, check: header.check) {
             if material.epoch == header.epoch, SyncCrypto.checkMatches(key: material.key, syncID: syncID, epoch: header.epoch, check: header.check) {
                 // Our own change landed but the state didn't: take it.

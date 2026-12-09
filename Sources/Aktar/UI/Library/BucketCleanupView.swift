@@ -45,6 +45,9 @@ final class BucketCleanupModel {
 
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var knownHashes: [String: String] = [:]
+    /// Pages and captions no record knows, by the file they belong to:
+    /// deleted with it, so none is left behind unseen.
+    @ObservationIgnored private var sidecars: [String: [String]] = [:]
 
     init(browser: BucketBrowserModel, appState: AppState) {
         self.browser = browser
@@ -111,6 +114,7 @@ final class BucketCleanupModel {
         let prefixes = browser.thumbnailPrefixes() + [SyncLayout.rootPrefix]
         let split = BucketCleanup.split(listed, thumbnailPrefixes: prefixes, known: known)
         files = split.files
+        sidecars = split.sidecars
         sizes = Dictionary((split.files + split.pages).map { ($0.key, $0.size) }, uniquingKeysWith: { first, _ in first })
         usedKeys = BucketCleanup.usedKeys(records)
         knownHashes = BucketCleanup.knownHashes(records)
@@ -129,7 +133,8 @@ final class BucketCleanupModel {
         return records.map {
             BucketCleanup.RecordInfo(
                 id: $0.id, objectKey: $0.objectKey, filename: $0.localFilename, sharePageKey: $0.sharePageKey,
-                contentHash: $0.contentHash, trashKey: $0.trashKey, isGone: $0.trashedAt != nil || $0.remoteDeletedAt != nil
+                contentHash: $0.contentHash, trashKey: $0.trashKey, isGone: $0.trashedAt != nil || $0.remoteDeletedAt != nil,
+                transcriptKey: $0.transcriptKey
             )
         }
     }
@@ -207,6 +212,14 @@ final class BucketCleanupModel {
             do {
                 try await browser.deleteObject(key, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks)
                 deleted.insert(key)
+                for sidecar in sidecars[key] ?? [] {
+                    do {
+                        try await browser.deleteObject(sidecar, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks)
+                    } catch {
+                        deleteErrors.append((sidecar, BucketBrowserModel.errorMessage(error)))
+                    }
+                }
+                sidecars[key] = nil
             } catch {
                 deleteErrors.append((key, BucketBrowserModel.errorMessage(error)))
             }
@@ -281,14 +294,16 @@ struct BucketCleanupView: View {
         .padding(16)
         .frame(minWidth: 640, minHeight: 480)
         .confirmationDialog(
-            Text("Delete \(model.selectedKeys.count) files (\(ByteCountFormatter.string(fromByteCount: model.selectedSize, countStyle: .file)))?"),
+            model.selectedKeys.count == 1
+                ? Text("Delete 1 file (\(ByteCountFormatter.string(fromByteCount: model.selectedSize, countStyle: .file)))?")
+                : Text("Delete \(model.selectedKeys.count) files (\(ByteCountFormatter.string(fromByteCount: model.selectedSize, countStyle: .file)))?"),
             isPresented: $isConfirmingDelete
         ) {
             Button("Delete", role: .destructive) {
                 Task { await model.deleteSelected() }
             }
         } message: {
-            Text(DeleteCopy.message(count: max(2, model.selectedKeys.count), trash: model.destination.usesTrash))
+            Text(DeleteCopy.message(count: model.selectedKeys.count, trash: model.destination.usesTrash))
         }
         .confirmationDialog(Text("Remove \(model.selectedMissing.count) records from history?"), isPresented: $isConfirmingRemove) {
             Button("Remove from History", role: .destructive) { model.removeSelectedFromHistory() }

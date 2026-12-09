@@ -526,8 +526,17 @@ One sync at a time per app (a lock). Steps:
 
 1. **Header**: GET `sync.json` (conditional with its ETag where the backend
    gives one; SFTP compares size and mtime).
-   - Missing, or `id` differs from ours: "Sync was reset on another device."
-     Sync turns off here (history kept); offer Turn On again.
+   - Missing, or `id` differs from ours: first list this device's own
+     folder (`.aktar/sync/<syncID>/<deviceID>/`). A real reset deletes it
+     too, so if it still holds any object the storage we reach just isn't
+     showing the group's header (a wrong endpoint, port or bucket, a proxy
+     or CDN answering 404, a half-restored bucket): that's a storage error
+     ("sync.json is missing there, but this device's sync files are still
+     there. Check the destination's settings" as `<error>`), retried with
+     the usual backoff, nothing wiped, sync stays on. A failed listing is a
+     storage error too. Only when the folder is empty or gone: "Sync was
+     reset on another device." Sync turns off here (history kept); offer
+     Turn On again.
    - `epoch` above ours: "The sync passphrase was changed on another device.
      Enter the new passphrase." Sync pauses until it's entered (then
      "Rejoin after a change" below).
@@ -808,7 +817,7 @@ the list header when not "Synced".
 | ok | "Synced just now" / "Synced N minutes ago" / "Synced at 14:05" |
 | running | "Syncing..." / first sync: "Merging N uploads from M devices..." |
 | offline | "Waiting for the network" |
-| storage error | "Can't reach <destination>: <error>. Retrying in N minutes." |
+| storage error | "Can't reach <destination>: <error>. Retrying in N minutes." (header missing but this device's folder still there: `<error>` is "sync.json is missing there, but this device's sync files are still there. Check the destination's settings") |
 | passphrase changed | "The sync passphrase was changed on <device>. Enter the new passphrase." + Enter Passphrase |
 | reset | "Sync was reset on another device." + Turn On |
 | removed | "This device was removed from History Sync on <device>." |

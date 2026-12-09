@@ -101,7 +101,9 @@ enum SensitiveCheck {
         for observation in request.results ?? [] {
             guard let candidate = observation.topCandidates(1).first else { continue }
             let line = candidate.string
-            for match in SensitiveInfo.matches(in: line) {
+            // Matched with a label's spaces joined; same length, so the
+            // ranges are the line's.
+            for match in SensitiveInfo.matches(in: SensitiveInfo.joiningLabelWords(line)) {
                 kinds.append(match.kind)
                 let normalized: CGRect
                 if let range = Range(match.range, in: line), let box = try? candidate.boundingBox(for: range) {

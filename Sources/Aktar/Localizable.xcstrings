@@ -14604,6 +14604,106 @@
         }
       }
     },
+    "Delete 1 file (%@)?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Datei (%@) löschen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar 1 archivo (%@)?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer 1 fichier (%@) ?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hapus 1 file (%@)?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminare 1 file (%@)?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 個のファイル（%@）を削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 1개(%@)를 삭제할까요?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 bestand (%@) verwijderen?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usunąć 1 plik (%@)?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar 1 arquivo (%@)?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить 1 файл (%@)?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 dosya (%@) silinsin mi?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити 1 файл (%@)?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xóa 1 tệp (%@)?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 1 个文件（%@）？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除 1 個檔案（%@）？"
+          }
+        }
+      }
+    },
     "Delete %lld files (%@)?" : {
       "localizations" : {
         "de" : {
@@ -16475,7 +16575,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vazgeç"
+            "value" : "At"
           }
         },
         "uk" : {
@@ -39303,6 +39403,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同步已在另一部裝置上重設。"
+          }
+        }
+      }
+    },
+    "sync.json is missing there, but this device’s sync files are still there. Check the destination’s settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync.json fehlt dort, aber die Sync-Dateien dieses Geräts sind noch da. Prüfe die Einstellungen des Ziels"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "falta sync.json, pero los archivos de sincronización de este dispositivo siguen ahí. Revisa los ajustes del destino"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync.json est introuvable, mais les fichiers de synchronisation de cet appareil sont toujours là. Vérifiez les réglages de la destination"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync.json tidak ada di sana, tetapi file sinkronisasi perangkat ini masih ada. Periksa pengaturan tujuan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync.json non c’è, ma i file di sincronizzazione di questo dispositivo ci sono ancora. Controlla le impostazioni della destinazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync.json が見つかりませんが、このデバイスの同期ファイルは残っています。アップロード先の設定を確認してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync.json이 없지만 이 기기의 동기화 파일은 아직 남아 있습니다. 대상 설정을 확인하세요"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync.json ontbreekt daar, maar de synchronisatiebestanden van dit apparaat staan er nog. Controleer de instellingen van de bestemming"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "brakuje tam pliku sync.json, ale pliki synchronizacji tego urządzenia nadal tam są. Sprawdź ustawienia miejsca docelowego"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync.json não está lá, mas os arquivos de sincronização deste dispositivo continuam lá. Verifique os ajustes do destino"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "там нет sync.json, но файлы синхронизации этого устройства на месте. Проверьте настройки места назначения"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "orada sync.json yok ama bu cihazın eşitleme dosyaları hâlâ duruyor. Hedefin ayarlarını kontrol et"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "там немає sync.json, але файли синхронізації цього пристрою досі є. Перевірте налаштування цілі"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "không có sync.json ở đó, nhưng các tệp đồng bộ của thiết bị này vẫn còn. Hãy kiểm tra cài đặt của đích"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "那里缺少 sync.json，但此设备的同步文件仍在。请检查上传目标的设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "那裡缺少 sync.json，但此裝置的同步檔案仍在。請檢查目的地的設定"
           }
         }
       }
