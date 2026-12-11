@@ -7,6 +7,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-11
+
+### Added
+
+- Screen recording (docs/screen-recording.md): a Record Screen shortcut,
+  Record in the panel and Record Screen in its More menu, or V in the
+  capture overlay. Drag an area, click a window (followed when it moves)
+  or press F for the whole screen. Settings > Recording: H.264 or HEVC,
+  30/60/120 fps, Standard or High quality, system audio, the microphone
+  and the cursor. While recording, a red dot with the time in the menu
+  bar and a control bar beside the area (Pause, Stop, Cancel, Restart);
+  Aktar's own windows are never recorded. The MP4 is kept in Recent
+  Captures and handled by "After a capture" like a screenshot.
+- Upload while recording: on S3-compatible destinations the recording
+  goes up in parts as it is made, so the link is ready when you press
+  Stop, however long it was.
+- Video and audio conversion per destination (Media processing): video
+  to MP4 (H.264 + AAC; a MOV is remuxed without re-encoding) and AIFF/CAF
+  to WAV. The panel shows "Converting..." during a re-encode.
+- Local API endpoints for screenshots, recordings, text recognition,
+  galleries, share pages, file requests and stats (for the CLI's MCP
+  tools); screenshots and recordings through the API always show the
+  recording indicator and a notification naming the token.
+- Trim editor for screen recordings (docs/recording-tools.md, part 3):
+  Edit on a recording (Recent Captures, the quick access card, "After a
+  capture" set to Open the editor) and Edit Again in the Library for an
+  uploaded recording (Save and Replace keeps its link). A filmstrip with
+  the waveform, a playhead, Space to play, the arrows to step a frame,
+  zoom; drag the yellow handles to trim (they snap to key frames), drag
+  on the timeline or press I and O to select a range, then Delete cuts it
+  out (a cut shows as a gap: click it, Restore) or M mutes it; Mute for
+  the whole video; Speed 0.5x, 1x, 1.5x, 2x with the pitch kept; Undo and
+  Redo. Upload, Save As..., Copy and Export as GIF. A trim at key frames
+  is copied without re-encoding, anything else is H.264 + AAC at the
+  recording's "High" bitrate. The original stays; the edit list is kept
+  as `edits.json` so it reopens as it was.
+- GIFs (part 1): Settings > Recording > Format: Video (MP4) or GIF, also
+  in the record toolbar's Options; a GIF recording is made into a GIF at
+  Stop (no sound, no upload while recording) and the MP4 stays as its
+  source. Convert to GIF on a recording in Recent Captures, the quick
+  access card (More), the trim editor and the Library's menu for any
+  video upload (downloaded first when it isn't on this Mac): a new upload
+  with its own link. Options: frame rate 10/15/20/25 fps, width
+  Original/1280/960/640/480 px, quality Standard/High, loop. Asks first
+  above 60 seconds, stops at 100 MB, "Making GIF... 40%" with Cancel in
+  the panel. The encoder is the shared Rust gif-core (rust/gif-core, in
+  the aktar-sftp-ffi library). Local API: `"format": "gif"` in
+  `POST /v1/recordings` and `POST /v1/uploads/{id}/gif`.
+- Webcam bubble, clicks, cursor highlight and keystrokes in recordings
+  (part 2), all off by default, in Settings > Recording and the record
+  toolbar's Options: a mirrored camera bubble (Small/Medium/Large,
+  round or rounded square) in a corner of the area, draggable while
+  recording (outside the area, with a note, when the area is too small);
+  a ring where you click (another color for right clicks); a yellow
+  circle around the pointer; the keys you press as keycaps at the bottom
+  (Only shortcuts by default, or All keys with typed words; a lock while
+  a password field has secure input). Keys need Input Monitoring, asked
+  for only when the setting is turned on, and are only read while
+  recording. Local API: `"webcam"`, `"clicks"`, `"keys"` in
+  `POST /v1/recordings`.
+- Sensitive info check for PDFs, text files, ZIPs and folders
+  (docs/checks-and-extras.md, part 1): secret file names (`.env`, SSH and
+  cloud keys, keystores...), keys and tokens in the text, the PDF's
+  author and creator in its metadata (with XMP), named in one sentence
+  ("report.pdf has 1 API key on page 3 and an author name in its
+  metadata."). A folder can leave the flagged files out of its upload.
+- Check Bucket (part 3) for S3 destinations, in the form and offered
+  after the first good Test Connection: public listing and public write,
+  CORS, the rule for unfinished multipart uploads (Add Rule) and Delete
+  After's rules (Set Up Rules), versioning, r2.dev, egress, encryption
+  and Object Lock, each with what to do about it. Local API
+  `GET /v1/destinations/{id}/check`.
+- Link health (part 2): once a day Aktar checks the links of the last 90
+  days (and their short links), and notifies when one stopped working.
+  Library > Broken Links with Re-upload, Copy New Link and Remove from
+  History, Check Links Now, and Settings > General > Check shared links
+  daily.
+- Border and shadow in the editor (part 4), Split (rows and columns up to
+  10 x 10, guides you drag; the parts as one gallery or saved to a
+  folder) and Combine (2 to 20 images from Recent Captures, the Library
+  or dropped on the editor; side by side, stacked or a grid with a gap, a
+  background and alignment; a new capture whose images can still be
+  moved).
+- Finder badges and menu (part 5): an Aktar Finder extension marks
+  uploaded files (and a clock while they upload) and adds Copy Link, Copy
+  Temporary Link, Copy Short Link and Show in Aktar to their menu, Upload
+  with Aktar to the others. Off until turned on in System Settings;
+  Settings > General > Finder shows it.
+- Widgets (part 6): Recent Uploads (click a row to copy its link), Quick
+  Upload (Paste and Upload, Capture, Record Screen) and Storage (this
+  month per destination, with the estimated cost).
+
 ## [0.29.0] - 2026-12-09
 
 ### Added
