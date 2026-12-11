@@ -83,7 +83,7 @@ struct WatchedFoldersSettingsView: View {
     }
 
     private var watchingSection: some View {
-        SettingsSection(title: "Watching") {
+        SettingsSection(title: "Status") {
             SettingsCard {
                 HStack {
                     Label(service.statusLine, systemImage: service.isPaused ? "pause.circle" : "eye")
@@ -359,17 +359,18 @@ private struct WatchedFolderRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: folder.preset == .screenshots ? "camera.viewfinder" : "folder")
+                .font(.system(size: 14))
                 .foregroundStyle(.secondary)
-                .frame(width: 20)
-                .padding(.top, 2)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(folder.name)
+                    Text(folder.name).font(.system(size: 13, weight: .semibold))
                     WatchStatusChip(folder: folder)
                 }
                 Text(verbatim: UserPaths.abbreviated(folder.path))
-                    .font(.caption)
+                    .font(AktarFont.mono)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)

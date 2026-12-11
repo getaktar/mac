@@ -25,6 +25,7 @@ struct AktarApp: App {
             SettingsView()
                 .environment(appDelegate.appState)
         }
+        .defaultSize(width: 860, height: 700)
 
         Window("Welcome", id: "onboarding") {
             OnboardingView()

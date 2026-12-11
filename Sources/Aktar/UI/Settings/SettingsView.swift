@@ -36,20 +36,45 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .general:
-            return "gearshape"
+            return "gearshape.fill"
         case .destinations:
-            return "cloud"
+            return "cloud.fill"
         case .watchedFolders:
-            return "eye"
+            return "eye.fill"
         case .sync:
             return "arrow.triangle.2.circlepath"
         case .output:
-            return "square.on.square"
+            return "square.on.square.fill"
         case .integrations:
-            return "puzzlepiece.extension"
+            return "puzzlepiece.extension.fill"
         case .about:
-            return "info.circle"
+            return "info.circle.fill"
         }
+    }
+
+    /// The tile behind the sidebar icon, as in System Settings.
+    var tint: Color {
+        switch self {
+        case .general, .about: return Color(red: 0.55, green: 0.55, blue: 0.58)
+        case .destinations: return Color(red: 0.0, green: 0.48, blue: 1.0)
+        case .watchedFolders: return Color(red: 0.07, green: 0.65, blue: 0.62)
+        case .sync: return Color(red: 0.60, green: 0.35, blue: 0.85)
+        case .output: return Color(red: 1.0, green: 0.45, blue: 0.10)
+        case .integrations: return Color(red: 0.20, green: 0.68, blue: 0.40)
+        }
+    }
+}
+
+/// A sidebar icon on its coloured rounded tile.
+struct SettingsTabIcon: View {
+    let tab: SettingsTab
+
+    var body: some View {
+        Image(systemName: tab.symbolName)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(RoundedRectangle(cornerRadius: 6).fill(tab.tint.gradient))
     }
 }
 
@@ -82,8 +107,12 @@ struct SettingsView: View {
     private var sidebar: some View {
         List(selection: $selectedTab) {
             ForEach(SettingsTab.allCases) { tab in
-                Label(tab.title, systemImage: tab.symbolName)
-                    .tag(tab)
+                Label {
+                    Text(tab.title)
+                } icon: {
+                    SettingsTabIcon(tab: tab)
+                }
+                .tag(tab)
             }
         }
         .navigationTitle("Settings")
@@ -153,10 +182,23 @@ private struct GeneralSettingsView: View {
     /// Nil until measured.
     @State private var thumbnailUsage: Int64?
     @State private var isConfirmingThumbnailClear = false
+    @State private var showsAllShortcuts = false
+
+    /// The rows of Shortcuts, shown or not.
+    private let shortcutCount = 10
+
+    /// "Version 0.29.0 · checks automatically every day".
+    private func updatesSubtitle(automatic: Bool) -> String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        return automatic
+            ? String(localized: "Version \(version) · checks automatically every day")
+            : String(localized: "Version \(version)")
+    }
 
     var body: some View {
         SettingsPage(title: "General", subtitle: "Control how the app behaves.") {
-            SettingsSection(title: "Language") {
+            SettingsSection(title: "App") {
+                @Bindable var updater = appState.updater
                 SettingsCard {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -192,12 +234,26 @@ private struct GeneralSettingsView: View {
                         }
                         .padding(12)
                     }
-                }
-            }
-
-            SettingsSection(title: "Updates") {
-                @Bindable var updater = appState.updater
-                SettingsCard {
+                    SettingsCardDivider()
+                    SettingsToggleRow(
+                        title: "Open at login",
+                        subtitle: "Open the app automatically when you sign in",
+                        isOn: launchAtLoginBinding
+                    )
+                    SettingsCardDivider()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Updates")
+                            Text(updatesSubtitle(automatic: updater.automaticallyChecksForUpdates))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Check Now") { updater.checkForUpdates() }
+                            .disabled(!updater.canCheckForUpdates)
+                    }
+                    .padding(12)
+                    SettingsCardDivider()
                     SettingsToggleRow(
                         title: "Automatically check for updates",
                         subtitle: "Look for a new version on GitHub once a day",
@@ -211,54 +267,16 @@ private struct GeneralSettingsView: View {
                     )
                     .disabled(!updater.automaticallyChecksForUpdates)
                 }
-                Button("Check for Updates\u{2026}") { updater.checkForUpdates() }
-                    .disabled(!updater.canCheckForUpdates)
             }
-
-            SettingsSection(title: "Startup") {
-                SettingsCard {
-                    SettingsToggleRow(
-                        title: "Launch at login",
-                        subtitle: "Open the app automatically when you sign in",
-                        isOn: launchAtLoginBinding
-                    )
-                }
-            }
-
-            SettingsSection(title: "Shared links") {
-                SettingsCard {
-                    SettingsToggleRow(
-                        title: "Check shared links daily",
-                        subtitle: "Once a day, Aktar asks each link of the last 90 days whether it still works, and tells you when one stopped. Only the links themselves are contacted.",
-                        isOn: $checksLinksDaily
-                    )
-                }
-            }
-
-            FinderExtensionSection()
 
             CaptureSettingsSection()
 
-            RecordingSettingsSection()
-
-            SettingsSection(title: "Keyboard shortcuts") {
+            SettingsSection(title: "Shortcuts") {
                 SettingsCard {
                     ShortcutRow(
                         name: .uploadFromClipboard,
                         title: "Paste & upload from anywhere",
                         subtitle: "Uploads what\u{2019}s on the clipboard: a file, an image, text, or the file a copied link points to. Works even when the panel is closed. Click to record, or press Delete to clear it."
-                    )
-                    SettingsCardDivider()
-                    ShortcutRow(
-                        name: .uploadClipboardAndPaste,
-                        title: "Upload clipboard and paste the link",
-                        subtitle: "The same, then pastes the link where you\u{2019}re typing, ready for GitHub, Slack or Linear."
-                    )
-                    SettingsCardDivider()
-                    ShortcutRow(
-                        name: .renameAndUploadFromClipboard,
-                        title: "Rename and upload clipboard",
-                        subtitle: "Asks for the file\u{2019}s name first, then uploads it like the shortcut above."
                     )
                     SettingsCardDivider()
                     ShortcutRow(
@@ -268,60 +286,88 @@ private struct GeneralSettingsView: View {
                     )
                     SettingsCardDivider()
                     ShortcutRow(
-                        name: .captureUploadAndPaste,
-                        title: "Capture, upload and paste the link",
-                        subtitle: "The same, then pastes the link where you were typing."
-                    )
-                    SettingsCardDivider()
-                    ShortcutRow(
                         name: .recordScreen,
                         title: "Record screen",
                         subtitle: "Pick an area, a window or the whole screen and record it as an MP4. Press it again to stop."
                     )
-                    SettingsCardDivider()
-                    ShortcutRow(
-                        name: .copyTextFromScreen,
-                        title: "Copy text from screen",
-                        subtitle: "Select an area and its text is copied, read on this Mac. Nothing is uploaded."
-                    )
-                    SettingsCardDivider()
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Copy text as")
-                            Text("Markdown keeps tables as tables. JSON has every piece of text with its place in the picture.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                    if showsAllShortcuts {
+                        SettingsCardDivider()
+                        ShortcutRow(
+                            name: .uploadClipboardAndPaste,
+                            title: "Upload clipboard and paste the link",
+                            subtitle: "The same, then pastes the link where you\u{2019}re typing, ready for GitHub, Slack or Linear."
+                        )
+                        SettingsCardDivider()
+                        ShortcutRow(
+                            name: .renameAndUploadFromClipboard,
+                            title: "Rename and upload clipboard",
+                            subtitle: "Asks for the file\u{2019}s name first, then uploads it like the shortcut above."
+                        )
+                        SettingsCardDivider()
+                        ShortcutRow(
+                            name: .captureUploadAndPaste,
+                            title: "Capture, upload and paste the link",
+                            subtitle: "The same, then pastes the link where you were typing."
+                        )
+                        SettingsCardDivider()
+                        ShortcutRow(
+                            name: .copyTextFromScreen,
+                            title: "Copy text from screen",
+                            subtitle: "Select an area and its text is copied, read on this Mac. Nothing is uploaded."
+                        )
+                        SettingsCardDivider()
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Copy text as")
+                                Text("Markdown keeps tables as tables. JSON has every piece of text with its place in the picture.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer()
+                            Picker("Copy text as", selection: $textFormat) {
+                                Text("Plain Text").tag(TextRecognition.Format.plain.rawValue)
+                                Text("Markdown").tag(TextRecognition.Format.markdown.rawValue)
+                                Text("JSON").tag(TextRecognition.Format.json.rawValue)
+                            }
+                            .labelsHidden()
+                            .fixedSize()
                         }
-                        Spacer()
-                        Picker("Copy text as", selection: $textFormat) {
-                            Text("Plain Text").tag(TextRecognition.Format.plain.rawValue)
-                            Text("Markdown").tag(TextRecognition.Format.markdown.rawValue)
-                            Text("JSON").tag(TextRecognition.Format.json.rawValue)
-                        }
-                        .labelsHidden()
-                        .fixedSize()
+                        .padding(12)
+                        SettingsCardDivider()
+                        ShortcutRow(
+                            name: .readQRCode,
+                            title: "Read QR code",
+                            subtitle: "Select an area with a QR code in it. Aktar shows what it says, with Open Link for a web link and Copy. Nothing is uploaded."
+                        )
+                        SettingsCardDivider()
+                        ShortcutRow(
+                            name: .startOrFinishSteps,
+                            title: "Start or finish steps",
+                            subtitle: "Starts a step-by-step guide: every capture becomes a numbered step with a caption. Press it again to finish and upload the guide as one page."
+                        )
+                        SettingsCardDivider()
+                        ShortcutRow(
+                            name: .undoLastUpload,
+                            title: "Undo the last upload",
+                            subtitle: "For 10 seconds after an upload: deletes the file and its short link, and puts back what was on the clipboard. The upload\u{2019}s notification has Undo too."
+                        )
                     }
-                    .padding(12)
-                    SettingsCardDivider()
-                    ShortcutRow(
-                        name: .readQRCode,
-                        title: "Read QR code",
-                        subtitle: "Select an area with a QR code in it. Aktar shows what it says, with Open Link for a web link and Copy. Nothing is uploaded."
-                    )
-                    SettingsCardDivider()
-                    ShortcutRow(
-                        name: .startOrFinishSteps,
-                        title: "Start or finish steps",
-                        subtitle: "Starts a step-by-step guide: every capture becomes a numbered step with a caption. Press it again to finish and upload the guide as one page."
-                    )
-                    SettingsCardDivider()
-                    ShortcutRow(
-                        name: .undoLastUpload,
-                        title: "Undo the last upload",
-                        subtitle: "For 10 seconds after an upload: deletes the file and its short link, and puts back what was on the clipboard. The upload\u{2019}s notification has Undo too."
-                    )
                 }
+                HStack {
+                    if !showsAllShortcuts {
+                        Text("Showing 3 of \(shortcutCount). Show All lists OCR, QR, Steps and more.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(showsAllShortcuts ? "Show Fewer" : "Show All") {
+                        withAnimation(.easeOut(duration: 0.15)) { showsAllShortcuts.toggle() }
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                }
+                .padding(.horizontal, 2)
             }
 
             SettingsSection(title: "Permissions") {
@@ -349,6 +395,20 @@ private struct GeneralSettingsView: View {
                 canRecordScreen = ScreenCapture.hasPermission
                 canPaste = PasteService.hasPermission
             }
+
+            RecordingSettingsSection()
+
+            SettingsSection(title: "Shared links") {
+                SettingsCard {
+                    SettingsToggleRow(
+                        title: "Check shared links daily",
+                        subtitle: "Once a day, Aktar asks each link of the last 90 days whether it still works, and tells you when one stopped. Only the links themselves are contacted.",
+                        isOn: $checksLinksDaily
+                    )
+                }
+            }
+
+            FinderExtensionSection()
 
             SettingsSection(title: "Uploads") {
                 SettingsCard {
@@ -621,9 +681,15 @@ private struct DestinationsSettingsView: View {
                     Button("Import from Another Device\u{2026}") { formTarget = .importing(nil) }
                 }
                 .buttonStyle(.bordered)
-                Button("Import from ShareX\u{2026}") { importFromShareX() }
-                Button("Import Uploader File\u{2026}") { importUploaderFile() }
-                    .buttonStyle(.bordered)
+                Menu("Import from ShareX, PicGo or uPic\u{2026}") {
+                    Button("Import from ShareX\u{2026}") { importFromShareX() }
+                    Button("Import Uploader File\u{2026}") { importUploaderFile() }
+                }
+                .fixedSize()
+
+                if appState.destinationStore.destinations.count > 1 {
+                    UseForSummarySection()
+                }
             }
         }
         .alert("Couldn\u{2019}t Read the ShareX Settings", isPresented: Binding(
@@ -758,24 +824,27 @@ private struct DestinationRow: View {
     let onRemove: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: destination.preset.symbolName)
-                .foregroundStyle(.secondary)
-                .frame(width: 20)
+        HStack(spacing: 12) {
+            ProviderTile(preset: destination.preset)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(destination.name)
+                Text(destination.name).font(.system(size: 13, weight: .semibold))
                 Text(verbatim: "\(destination.providerDisplayName) · \(destination.storageLocation)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
 
             Spacer()
 
             if destination.isDefault {
                 Text("Default")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AktarColor.signalTextOnSoft)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(AktarColor.signalSoft))
             }
 
             Menu {
@@ -805,6 +874,135 @@ private struct DestinationRow: View {
     }
 }
 
+/// A destination's provider as a small tile: "R2", "DAV", "B2", or the
+/// provider's symbol when it has no short name.
+struct ProviderTile: View {
+    let preset: ProviderPreset
+    var size: CGFloat = 32
+
+    private var short: String? {
+        switch preset {
+        case .cloudflareR2: "R2"
+        case .amazonS3, .customS3: "S3"
+        case .backblazeB2: "B2"
+        case .digitalOceanSpaces: "DO"
+        case .minIO: "MinIO"
+        case .webdav: "DAV"
+        case .sftp: "SFTP"
+        case .ftp: "FTP"
+        case .ftps: "FTPS"
+        case .scp: "SCP"
+        case .nextcloud: "NC"
+        case .pcloud: "pC"
+        case .customHTTP, .github, .immich, .localFolder: nil
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let short {
+                Text(verbatim: short)
+                    .font(.system(size: short.count > 3 ? 9 : 12, weight: .bold))
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                    .padding(.horizontal, 2)
+            } else {
+                Image(systemName: preset.symbolName)
+                    .font(.system(size: 13))
+            }
+        }
+        .foregroundStyle(preset == .cloudflareR2 ? Color(red: 0.75, green: 0.36, blue: 0.05) : .secondary)
+        .frame(width: size, height: size)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(preset == .cloudflareR2 ? Color(red: 0.96, green: 0.50, blue: 0.13).opacity(0.18) : Color.primary.opacity(0.07))
+        )
+    }
+}
+
+/// "Use for" across destinations: which destination each kind of file
+/// goes to when an upload doesn't name one. A pick moves the kind to that
+/// destination's Use for; "Everything else" is the default destination.
+private struct UseForSummarySection: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let store = appState.destinationStore
+        SettingsSection(title: "Use For") {
+            SettingsCard {
+                ForEach(FileRouting.Kind.allCases) { kind in
+                    HStack {
+                        Text(kind.label)
+                        Spacer()
+                        Picker(kind.label, selection: binding(for: kind)) {
+                            Text(defaultLabel).tag(UUID?.none)
+                            Divider()
+                            ForEach(store.destinations) { destination in
+                                Text(destination.name).tag(Optional(destination.id))
+                            }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    SettingsCardDivider()
+                }
+                HStack {
+                    Text("Everything else")
+                    Spacer()
+                    Picker("Everything else", selection: Binding(
+                        get: { store.defaultDestination?.id },
+                        set: { id in
+                            if let destination = store.destinations.first(where: { $0.id == id }) {
+                                store.setDefault(destination)
+                            }
+                        }
+                    )) {
+                        ForEach(store.destinations) { destination in
+                            Text(destination.name).tag(Optional(destination.id))
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+            Text("A rule picks the destination by file type. Extensions and each destination\u{2019}s own shortcut are in its Advanced settings.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 2)
+        }
+    }
+
+    private var defaultLabel: String {
+        let name = appState.destinationStore.defaultDestination?.name ?? ""
+        return String(localized: "Default (\(name))")
+    }
+
+    /// The destination whose Use for lists `kind`; nil follows the default.
+    private func binding(for kind: FileRouting.Kind) -> Binding<UUID?> {
+        let store = appState.destinationStore
+        return Binding(
+            get: { store.destinations.first { $0.useFor?.kinds.contains(kind) == true }?.id },
+            set: { picked in
+                for var destination in store.destinations {
+                    var routing = destination.useFor ?? FileRouting()
+                    let has = routing.kinds.contains(kind)
+                    let wants = destination.id == picked
+                    guard has != wants else { continue }
+                    routing.kinds = wants
+                        ? FileRouting.orderedKinds(routing.kinds + [kind])
+                        : routing.kinds.filter { $0 != kind }
+                    destination.useFor = routing.isEmpty ? nil : routing
+                    store.update(destination)
+                }
+            }
+        )
+    }
+}
+
 private struct OutputSettingsView: View {
     @Environment(AppState.self) private var appState
 
@@ -812,87 +1010,76 @@ private struct OutputSettingsView: View {
         @Bindable var manager = appState.uploadManager
 
         SettingsPage(title: "Output", subtitle: "Choose what is copied after an upload.") {
-            SettingsSection(title: "Copied format") {
-                Text("Choose what gets copied to your clipboard after a successful upload.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
+            SettingsSection(title: "Copied link format") {
                 SettingsCard {
-                    OutputOptionRow(
-                        title: "URL",
-                        example: "https://cdn.example.com/image.png",
-                        isSelected: manager.outputMode == .url
-                    ) { manager.outputMode = .url }
-
-                    SettingsCardDivider()
-
-                    OutputOptionRow(
-                        title: "Markdown",
-                        example: "![](https://cdn.example.com/image.png)",
-                        isSelected: manager.outputMode == .markdown
-                    ) { manager.outputMode = .markdown }
-
-                    SettingsCardDivider()
-
-                    OutputOptionRow(
-                        title: "HTML",
-                        example: "<img src=\"https://cdn.example.com/...\">",
-                        isSelected: manager.outputMode == .html
-                    ) { manager.outputMode = .html }
-
-                    SettingsCardDivider()
-
-                    OutputOptionRow(
-                        title: "Custom",
-                        example: String(localized: "Define your own template."),
-                        isSelected: manager.outputMode == .custom
-                    ) { manager.outputMode = .custom }
-
-                    if manager.outputMode == .custom {
-                        SettingsCardDivider()
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Template").font(.caption).foregroundStyle(.secondary)
-                            TextField("Template", text: $manager.customTemplate)
-                                .textFieldStyle(.roundedBorder)
-                            Text("Available variables: {url} {shortUrl} {longUrl} {file} {filename} {name} {ext}")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text("With a share page, {url} is the page and {file} the file itself.")
-                                .font(.caption2)
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Format")
+                            Text("What lands on the clipboard after each upload")
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .padding(12)
+                        Spacer()
+                        Picker("Format", selection: $manager.outputMode) {
+                            Text(verbatim: "URL").tag(OutputMode.url)
+                            Text(verbatim: "Markdown").tag(OutputMode.markdown)
+                            Text(verbatim: "HTML").tag(OutputMode.html)
+                            Text("Custom").tag(OutputMode.custom)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
                     }
+                    .padding(12)
                 }
+            }
+
+            if manager.outputMode == .custom {
+                SettingsSection(title: "Custom template") {
+                    TextField("Template", text: $manager.customTemplate)
+                        .textFieldStyle(.roundedBorder)
+                        .font(AktarFont.mono)
+                        .labelsHidden()
+                    HStack(spacing: 6) {
+                        Text("Insert").font(.caption).foregroundStyle(.secondary)
+                        ForEach(["{url}", "{shortUrl}", "{file}", "{name}", "{ext}"], id: \.self) { variable in
+                            Button {
+                                manager.customTemplate += variable
+                            } label: {
+                                Text(verbatim: variable).font(.system(size: 11, design: .monospaced))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    Text("Also {longUrl} and {filename}. With a share page, {url} is the page and {file} the file itself.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            SettingsSection(title: "Preview") {
+                Text(verbatim: preview(manager))
+                    .font(AktarFont.mono)
+                    .textSelection(.enabled)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: AktarRadius.card).fill(Color.primary.opacity(0.06)))
             }
         }
     }
-}
 
-private struct OutputOptionRow: View {
-    let title: LocalizedStringKey
-    let example: String
-    let isSelected: Bool
-    let select: () -> Void
-
-    var body: some View {
-        Button(action: select) {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    Text(example)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-            }
-            .contentShape(Rectangle())
-            .padding(12)
-        }
-        .buttonStyle(.plain)
+    /// The format applied to an example upload.
+    private func preview(_ manager: UploadManager) -> String {
+        let link = URL(string: "https://cdn.example.com/2026/12/k3f9a2.png")!
+        return OutputFormatter.format(
+            publicURL: link,
+            mode: manager.outputMode,
+            filename: "launch-hero.png",
+            customTemplate: manager.customTemplate,
+            fileURL: nil
+        )
     }
 }
 
