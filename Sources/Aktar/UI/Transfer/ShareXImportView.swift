@@ -52,12 +52,28 @@ struct ShareXImportView: View {
         var id: UUID { shortener.id }
     }
 
+    /// The destinations and uploaders the import will add.
+    private var importCount: Int {
+        rows.filter(\.include).count + chosenUploaders.count
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            Text(title)
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            HStack(spacing: 12) {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(AktarColor.signal)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(AktarColor.signalSoft))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(AktarFont.Sheet.title)
+                    Text("From ShareX, PicGo or uPic")
+                        .font(AktarFont.Sheet.small)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(16)
             Divider()
             Form {
                 switch step {
@@ -73,7 +89,8 @@ struct ShareXImportView: View {
                 switch step {
                 case .review:
                     Button("Cancel") { onDone() }
-                    Button("Import") { Task { await importSelected() } }
+                    Button(importCount > 1 ? "Import \(importCount) Destinations" : "Import") { Task { await importSelected() } }
+                        .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(isWorking || (!rows.contains { $0.include } && chosenUploaders.isEmpty))
                 case .imported:
@@ -84,6 +101,7 @@ struct ShareXImportView: View {
             .padding()
         }
         .frame(width: 520, height: 600)
+        .background(SettingsColor.page)
         .onAppear(perform: makeRows)
         .sheet(item: $pendingShortener) { pending in
             ShareXConsentView(imported: pending.shortener.imported) {

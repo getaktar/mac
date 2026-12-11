@@ -303,11 +303,7 @@ struct DestinationFormView: View {
     /// The provider tile, the destination's name and Essentials / Advanced.
     private var formHeader: some View {
         HStack(spacing: 10) {
-            Image(systemName: ProviderSymbol.name(for: preset))
-                .font(.system(size: 15))
-                .foregroundStyle(AktarColor.signalTextOnSoft)
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8).fill(AktarColor.signalSoft))
+            ProviderTile(preset: preset, size: 36)
             VStack(alignment: .leading, spacing: 1) {
                 Group {
                     if !name.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -407,7 +403,7 @@ struct DestinationFormView: View {
             if let certificateQuestion {
                 certificateSection(certificateQuestion)
             }
-            ConnectionTestSection(result: testResult, error: testError, kind: preset.kind)
+            ConnectionTestSection(result: testResult, error: testError, kind: preset.kind, showsUntested: !isTesting)
             if offersBucketCheck, testResult != nil {
                 Section {
                     HStack {
@@ -762,6 +758,7 @@ struct DestinationFormView: View {
                 Text("Password").tag(SFTPSignIn.password)
                 Text("Private Key").tag(SFTPSignIn.privateKey)
             }
+            .pickerStyle(.segmented)
             .onChange(of: sftpSignIn) { _, _ in
                 secretAccessKey = ""
                 keyPassphrase = ""

@@ -31,12 +31,27 @@ struct WatchedFolderFormView: View {
 
     private var service: WatchService { appState.watchService }
 
+    /// A folder being added, not edited.
+    private var isNew: Bool { !service.folders.contains { $0.id == folder.id } }
+
     var body: some View {
         VStack(spacing: 0) {
-            Text(folder.name.isEmpty ? String(localized: "Watched Folder") : folder.name)
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            HStack(spacing: 12) {
+                Image(systemName: "eye")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(SettingsTab.watchedFolders.tint.gradient))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isNew ? String(localized: "Watch a Folder") : (folder.name.isEmpty ? String(localized: "Watched Folder") : folder.name))
+                        .font(AktarFont.Sheet.title)
+                    Text("New files upload on their own")
+                        .font(AktarFont.Sheet.small)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(16)
 
             Divider()
 
@@ -54,15 +69,22 @@ struct WatchedFolderFormView: View {
             Divider()
 
             HStack {
+                Toggle(isOn: Binding(get: { !folder.enabled }, set: { folder.enabled = !$0 })) {
+                    Label("Pause", systemImage: "pause")
+                }
+                .toggleStyle(.button)
+                .help(Text("Keep the folder, but don\u{2019}t upload from it for now."))
                 Spacer()
                 Button("Cancel") { dismiss() }
-                Button("Save") { onSave(currentFolder()) }
+                Button(isNew ? "Start Watching" : "Save") { onSave(currentFolder()) }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(folder.name.trimmingCharacters(in: .whitespaces).isEmpty || HookListEditor.hasUnusableWebhook(folder.hooks))
             }
             .padding()
         }
         .frame(width: 560, height: 640)
+        .background(SettingsColor.page)
     }
 
     // MARK: - Sections

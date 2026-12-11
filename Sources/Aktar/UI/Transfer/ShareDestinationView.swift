@@ -11,71 +11,120 @@ struct ShareDestinationView: View {
     let plainLink: String
     let syncLink: String?
     let code: String
+    var name: String = ""
+    /// When the window closes and the code stops working.
+    var expires: Date = .now.addingTimeInterval(600)
+    var onDone: () -> Void = {}
 
     @State private var didCopyLink = false
+    @State private var didCopyCode = false
     /// Include History Sync: off unless chosen.
     @State private var includeSync = false
 
     private var link: String { includeSync ? syncLink ?? plainLink : plainLink }
 
     var body: some View {
-        VStack(spacing: 14) {
-            if let image = QRCodeRenderer.image(for: link) {
-                Image(decorative: image, scale: 1)
-                    .interpolation(.none)
-                    .resizable()
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(width: 260, height: 260)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel(Text("QR Code"))
-            }
-
-            Text("Scan this QR code with Aktar on your other device, then enter the transfer code there.")
-                .font(.callout)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(spacing: 4) {
-                Text("Transfer Code")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(verbatim: DestinationTransfer.displayCode(code))
-                    .font(.system(size: 30, weight: .semibold, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-
-            if syncLink != nil {
-                VStack(alignment: .leading, spacing: 2) {
-                    Toggle("Include History Sync", isOn: $includeSync)
-                    Text("The other device can read your synced history without typing the passphrase.")
-                        .font(.caption)
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Share \u{201C}\(name)\u{201D} with another device")
+                        .font(AktarFont.Sheet.title)
+                    Text("On the other device, choose Import from Another Device, scan this code and type the transfer code.")
+                        .font(AktarFont.Sheet.body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let image = QRCodeRenderer.image(for: link) {
+                    Image(decorative: image, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(width: 180, height: 180)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(.white))
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel(Text("QR Code"))
+                }
+
+                VStack(spacing: 6) {
+                    HStack(spacing: 10) {
+                        Text(verbatim: DestinationTransfer.displayCode(code))
+                            .font(.system(size: 24, weight: .bold, design: .monospaced))
+                            .tracking(2)
+                            .textSelection(.enabled)
+                            .accessibilityLabel(Text("Transfer Code"))
+                        Button {
+                            copyCode()
+                        } label: {
+                            Label(didCopyCode ? "Copied" : "Copy", systemImage: "doc.on.doc")
+                        }
+                        .controlSize(.small)
+                    }
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text("Expires in \(remaining(at: context.date))")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(AktarColor.warning)
+                            .monospacedDigit()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+
+                if syncLink != nil {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Toggle("Include History Sync", isOn: $includeSync)
+                        Text("The other device can read your synced history without typing the passphrase.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Label("The code carries this destination\u{2019}s keys, encrypted. Scan it only on your own devices.", systemImage: "lock")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: AktarRadius.card).fill(Color.primary.opacity(0.06)))
             }
+            .padding(20)
 
-            Label("This QR code contains your access keys. Only scan it with your own devices.", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.orange)
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(spacing: 6) {
+            Divider()
+            HStack {
                 Button("Copy Transfer Link") { copyLink() }
                 if didCopyLink {
                     Text("Link copied. Share the transfer code separately.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
                 }
+                Spacer()
+                Button("Done", action: onDone)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
             }
-
-            Text("For your security, this closes after 10 minutes.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            .padding(14)
         }
-        .padding(20)
-        .frame(width: 340)
+        .frame(width: 400)
+    }
+
+    /// "9:41" until the window closes.
+    private func remaining(at date: Date) -> String {
+        let seconds = max(0, Int(expires.timeIntervalSince(date).rounded(.up)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// The code is typed on the other device, so it's copied as a secret
+    /// (cleared from the clipboard later like the link).
+    private func copyCode() {
+        let changeCount = ClipboardService.copySecret(code)
+        ShareDestinationWindowController.shared.linkCopied(code, changeCount: changeCount)
+        didCopyCode = true
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            didCopyCode = false
+        }
     }
 
     /// Only the link: the code has to travel another way.
@@ -141,7 +190,10 @@ final class ShareDestinationWindowController: NSObject, NSWindowDelegate {
                 NSSound.beep()
                 return
             }
-            present(ShareDestinationView(plainLink: links.0, syncLink: links.1, code: code), title: destination.name)
+            let expires = Date.now.addingTimeInterval(TimeInterval(Self.lifetime.components.seconds))
+            present(ShareDestinationView(plainLink: links.0, syncLink: links.1, code: code, name: destination.name, expires: expires) { [weak self] in
+                self?.close()
+            }, title: destination.name)
         }
     }
 
@@ -173,7 +225,7 @@ final class ShareDestinationWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func close() {
+    func close() {
         sealTask?.cancel()
         sealTask = nil
         window?.close()

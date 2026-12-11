@@ -3,7 +3,7 @@ import SwiftUI
 /// What Test Connection found, as a Form section: why it couldn't reach the
 /// bucket at all, or one line per step of the test, so a bucket that takes
 /// uploads but won't serve them reads as a problem instead of a success.
-/// Shows nothing before a test has run.
+/// Before a test has run, nothing, or "Not tested yet" with `showsUntested`.
 struct ConnectionTestSection: View {
     var result: ConnectionResult?
     /// Why the test couldn't reach the bucket at all.
@@ -11,6 +11,8 @@ struct ConnectionTestSection: View {
     /// The kind of storage tested, for hints in its own words (a folder
     /// and an account rather than a bucket and a key).
     var kind: StorageKind = .s3
+    /// "Not tested yet" before a test has run.
+    var showsUntested = false
 
     var body: some View {
         if let error {
@@ -76,6 +78,20 @@ struct ConnectionTestSection: View {
                     Text(hint)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+            }
+        } else if showsUntested {
+            // Before a test: what Test Connection will check.
+            Section {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .foregroundStyle(.secondary)
+                    Text("Not tested yet")
+                    Spacer()
+                    Text("Test checks upload, public read and delete")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
                 }
             }
         }

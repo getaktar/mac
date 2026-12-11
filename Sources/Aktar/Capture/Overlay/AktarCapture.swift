@@ -266,24 +266,12 @@ enum AktarCapture {
     /// Without Screen Recording: say so, with Open System Settings, and
     /// offer macOS's own tool for this capture.
     private static func askForPermission(paste: PasteRequest?, appState: AppState) {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Allow Aktar to record the screen")
-        alert.informativeText = String(localized: "Aktar\u{2019}s capture needs Screen Recording permission. Turn on Aktar in System Settings > Privacy & Security > Screen & System Audio Recording. For now, this capture can use macOS\u{2019}s screenshot tool.")
-        alert.addButton(withTitle: String(localized: "Open System Settings"))
-        alert.addButton(withTitle: String(localized: "Use macOS Screenshot"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            if !CGRequestScreenCaptureAccess() { SystemSettingsLink.open(.screenRecording) }
-        case .alertSecondButtonReturn:
+        ScreenRecordingPermissionWindow.shared.show {
             Task {
                 guard let input = await ScreenCapture.captureWithSystemTool(checkingPermission: false) else { return }
                 let canPaste = paste != nil && PasteService.ensurePermission()
                 appState.uploadManager.upload([input], paste: canPaste ? paste : nil)
             }
-        default:
-            break
         }
     }
 

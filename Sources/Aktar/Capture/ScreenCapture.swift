@@ -255,18 +255,7 @@ enum ScreenCapture {
     }
 
     static func showPermissionAlert() {
-        NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Allow Aktar to record the screen")
-        alert.informativeText = String(localized: "Capture uses macOS\u{2019}s screenshot tool, which needs Screen Recording permission for Aktar. Turn on Aktar in System Settings > Privacy & Security > Screen & System Audio Recording, then try again.")
-        alert.addButton(withTitle: String(localized: "Open System Settings"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        if alert.runModal() == .alertFirstButtonReturn {
-            // Lists Aktar on that page (the first time, macOS may also ask
-            // itself); the page opens when it doesn't.
-            if !CGRequestScreenCaptureAccess() { SystemSettingsLink.open(.screenRecording) }
-        }
+        ScreenRecordingPermissionWindow.shared.show()
     }
 
     private static func showFailure(_ message: String) {
