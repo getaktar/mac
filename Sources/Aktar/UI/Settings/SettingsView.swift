@@ -513,7 +513,10 @@ private struct DestinationsSettingsView: View {
     /// destination that was clicked; with a separate flag it could open
     /// with a stale, empty one.
     private enum FormTarget: Identifiable {
+        /// The provider grid first.
         case add
+        /// The form for the provider picked there.
+        case provider(ProviderPreset)
         /// "Set Up Cloudflare R2", which makes the bucket and keys itself.
         case cloudflare
         case edit(DestinationConfig)
@@ -530,6 +533,7 @@ private struct DestinationsSettingsView: View {
         var id: String {
             switch self {
             case .add: return "add"
+            case .provider(let preset): return "provider" + preset.rawValue
             case .cloudflare: return "cloudflare"
             case .edit(let destination): return destination.id.uuidString
             case .importing(let link): return "import" + (link ?? "")
@@ -542,6 +546,11 @@ private struct DestinationsSettingsView: View {
 
         var destination: DestinationConfig? {
             if case .edit(let destination) = self { return destination }
+            return nil
+        }
+
+        var preset: ProviderPreset? {
+            if case .provider(let preset) = self { return preset }
             return nil
         }
 
@@ -648,8 +657,20 @@ private struct DestinationsSettingsView: View {
                 }
             } else if case .cloudflare = target {
                 CloudflareSetupView { formTarget = nil }
+            } else if case .add = target {
+                ProviderPickerView(allowsImport: true) { pick in
+                    switch pick {
+                    case .quickR2: formTarget = .cloudflare
+                    case .preset(let preset): formTarget = .provider(preset)
+                    case .importFile:
+                        formTarget = nil
+                        DispatchQueue.main.async { importUploaderFile() }
+                    }
+                } onCancel: {
+                    formTarget = nil
+                }
             } else {
-                DestinationFormView(existing: target.destination, prefill: target.prefill?.0, prefillToken: target.prefill?.1 ?? "") { config, credentials in
+                DestinationFormView(existing: target.destination, prefill: target.prefill?.0, prefillToken: target.prefill?.1 ?? "", initialPreset: target.preset) { config, credentials in
                     if target.destination != nil {
                         appState.destinationStore.update(config)
                     } else {

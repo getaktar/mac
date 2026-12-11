@@ -15,6 +15,7 @@ struct CloudflareSetupView: View {
     private enum Step {
         case token
         case options
+        case publicLink
         case working
         case saved(DestinationConfig)
         case editing(DestinationConfig)
@@ -80,11 +81,15 @@ struct CloudflareSetupView: View {
                 tokenForm
             }
         case .options:
-            page(continueTitle: "Set Up", canContinue: canSetUp, busy: isLoadingAccount, back: { step = .token }, action: runSetup) {
+            page(continueTitle: "Continue", canContinue: canChooseBucket, busy: isLoadingAccount, back: { step = .token }, action: { step = .publicLink }) {
                 optionsForm
             }
+        case .publicLink:
+            page(continueTitle: "Set Up", canContinue: canSetUp, busy: false, back: { step = .options }, action: runSetup) {
+                publicLinkForm
+            }
         case .working:
-            page(continueTitle: "Set Up", canContinue: false, busy: setupError == nil, back: setupError == nil ? nil : { step = .options }, action: {}) {
+            page(continueTitle: "Set Up", canContinue: false, busy: setupError == nil, back: setupError == nil ? nil : { step = .publicLink }, action: {}) {
                 workingForm
             }
         case .saved(let config):
@@ -189,24 +194,65 @@ struct CloudflareSetupView: View {
         }
 
         Section {
-            Picker("Bucket", selection: $bucketChoice) {
-                Text("New Bucket").tag(BucketChoice.new)
-                if !buckets.isEmpty {
-                    Divider()
-                    ForEach(buckets, id: \.self) { bucket in
-                        Text(verbatim: bucket).tag(BucketChoice.existing(bucket))
-                    }
+            ForEach(buckets, id: \.self) { bucket in
+                bucketRow(.existing(bucket)) {
+                    Text(verbatim: bucket).font(.system(size: 12, design: .monospaced))
                 }
             }
-            if bucketChoice == .new {
-                TextField("Name", text: $newBucket, prompt: Text(verbatim: "aktar"))
-                if let bucketProblem {
-                    Label(bucketProblem, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+            bucketRow(.new) {
+                HStack(spacing: 8) {
+                    Text("New Bucket")
+                    TextField("Name", text: $newBucket, prompt: Text(verbatim: "bucket-name"))
+                        .labelsHidden()
+                        .font(.system(size: 12, design: .monospaced))
+                        .onChange(of: newBucket) { bucketChoice = .new }
                 }
             }
+            if bucketChoice == .new, let bucketProblem {
+                Label(bucketProblem, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
+        } header: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Choose a bucket")
+                    .font(AktarFont.Sheet.title)
+                    .foregroundStyle(.primary)
+                Text("Aktar only sees the buckets this token allows.")
+                    .font(AktarFont.Sheet.body)
+                    .foregroundStyle(.secondary)
+            }
+            .textCase(nil)
+            .padding(.bottom, 4)
+        } footer: {
+            Label("The token isn\u{2019}t stored. Aktar keeps only the storage keys made from it, in your Keychain.", systemImage: "lock")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
+    }
 
+    /// A bucket row with its radio button.
+    private func bucketRow<Label: View>(_ choice: BucketChoice, @ViewBuilder label: () -> Label) -> some View {
+        Button {
+            bucketChoice = choice
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: bucketChoice == choice ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(bucketChoice == choice ? AktarColor.signal : .secondary)
+                label()
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The bucket picked, so the public link step can follow.
+    private var canChooseBucket: Bool {
+        !accountID.isEmpty && !isLoadingAccount && accountError == nil && !bucketName.isEmpty && bucketProblem == nil
+    }
+
+    @ViewBuilder
+    private var publicLinkForm: some View {
         Section {
             Picker("Public Links", selection: $publicLink) {
                 Text("r2.dev Address").tag(PublicLink.devURL)
@@ -474,16 +520,49 @@ struct CloudflareSetupView: View {
             }
             .padding()
         }
-        .frame(width: 480, height: 600)
+        .frame(width: 520, height: 580)
     }
 
     // MARK: - Layout
 
+    /// The step the setup is on, 0 to 3 (API token, Bucket, Public link,
+    /// Test); 4 once it's saved.
+    private var stepIndex: Int {
+        switch step {
+        case .token: 0
+        case .options: 1
+        case .publicLink: 2
+        case .working: 3
+        case .saved, .editing: 4
+        }
+    }
+
     private var header: some View {
-        Text("Set Up Cloudflare R2")
-            .font(.headline)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(verbatim: "R2")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color(red: 0.66, green: 0.29, blue: 0.0))
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.96, green: 0.50, blue: 0.13).opacity(0.16)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: "Cloudflare R2").font(AktarFont.Sheet.title)
+                    Text("Quick setup").font(AktarFont.Sheet.small).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Divider()
+            SetupStepper(titles: [
+                String(localized: "API token"),
+                String(localized: "Bucket"),
+                String(localized: "Public link"),
+                String(localized: "Test"),
+            ], current: stepIndex)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+        }
     }
 
     private func page<Content: View>(
@@ -515,10 +594,51 @@ struct CloudflareSetupView: View {
             }
             .padding()
         }
-        .frame(width: 480, height: 600)
+        .frame(width: 520, height: 580)
     }
 
     private func message(for error: Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+}
+
+/// "✓ API token - 2 Bucket - 3 Public link - 4 Test": done steps are
+/// filled, the current one is ringed in the accent colour.
+struct SetupStepper: View {
+    let titles: [String]
+    let current: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
+                if index > 0 {
+                    Rectangle()
+                        .fill(index <= current ? AktarColor.signal : Color.secondary.opacity(0.3))
+                        .frame(height: 1)
+                        .frame(minWidth: 8)
+                }
+                HStack(spacing: 6) {
+                    ZStack {
+                        if index < current {
+                            Circle().fill(AktarColor.signal)
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(AktarColor.onSignal)
+                        } else {
+                            Circle().strokeBorder(index == current ? AktarColor.signal : Color.secondary.opacity(0.6), lineWidth: 1.5)
+                            Text(verbatim: "\(index + 1)")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(index == current ? AktarColor.signalText : .secondary)
+                        }
+                    }
+                    .frame(width: 18, height: 18)
+                    Text(verbatim: title)
+                        .font(.system(size: 12, weight: index == current ? .semibold : .regular))
+                        .foregroundStyle(index > current ? .secondary : .primary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+        }
     }
 }

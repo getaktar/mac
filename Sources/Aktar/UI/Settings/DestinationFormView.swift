@@ -140,16 +140,18 @@ struct DestinationFormView: View {
 
     /// `prefill`: a new destination's fields, from an import (the token in
     /// `prefillToken`); `existing` stays nil, so it's saved as a new one.
-    init(existing: DestinationConfig?, prefill: DestinationConfig? = nil, prefillToken: String = "", onSave: @escaping (DestinationConfig, StorageCredentials) -> Void) {
+    /// `initialPreset`: the provider picked in `ProviderPickerView` for a
+    /// new destination.
+    init(existing: DestinationConfig?, prefill: DestinationConfig? = nil, prefillToken: String = "", initialPreset: ProviderPreset? = nil, onSave: @escaping (DestinationConfig, StorageCredentials) -> Void) {
         let seed = existing ?? prefill
         self.existing = existing
         self.onSave = onSave
-        _preset = State(initialValue: seed?.preset ?? .cloudflareR2)
+        _preset = State(initialValue: seed?.preset ?? initialPreset ?? .cloudflareR2)
         _name = State(initialValue: seed?.name ?? "")
         _accountID = State(initialValue: seed?.accountID ?? "")
         _endpoint = State(initialValue: seed?.endpoint ?? "")
         _s3Provider = State(initialValue: seed?.preset == .customS3 ? seed?.s3Provider : nil)
-        _region = State(initialValue: seed?.region ?? ProviderPreset.cloudflareR2.defaultRegion)
+        _region = State(initialValue: seed?.region ?? (initialPreset ?? .cloudflareR2).defaultRegion)
         _bucket = State(initialValue: seed?.bucket ?? "")
         _publicBaseURL = State(initialValue: seed?.publicBaseURL ?? "")
         _objectPathTemplate = State(initialValue: seed?.objectPathTemplate ?? DestinationConfig.defaultObjectPathTemplate)
@@ -208,194 +210,54 @@ struct DestinationFormView: View {
         _keyStatus = State(initialValue: savedKey ? String(localized: "Saved key (unchanged)") : nil)
     }
 
+    /// The form's two halves (the design's Essentials / Advanced): the
+    /// connection, and every option, one section at a time.
+    enum Tab: Hashable {
+        case essentials
+        case advanced
+    }
+
+    /// Advanced, in the order of its list.
+    enum AdvancedSection: String, CaseIterable, Identifiable {
+        case objectPath, uploadDefaults, useFor, copies, encryption, shortcut, replacing
+        case beforeUpload, afterUpload, watermark, pageLook, shortLinks, processing
+
+        var id: String { rawValue }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .objectPath: "Object Path"
+            case .uploadDefaults: "Upload Defaults"
+            case .useFor: "Use For"
+            case .copies: "Copies and Fallback"
+            case .encryption: "Encryption"
+            case .shortcut: "Keyboard Shortcut"
+            case .replacing: "Replacing Files"
+            case .beforeUpload: "Before Upload"
+            case .afterUpload: "After Upload"
+            case .watermark: "Watermark"
+            case .pageLook: "Page Look"
+            case .shortLinks: "Short Links"
+            case .processing: "Processing"
+            }
+        }
+    }
+
+    @State private var tab: Tab = .essentials
+    @State private var advancedSection: AdvancedSection = .objectPath
+
     var body: some View {
         VStack(spacing: 0) {
-            Text(existing == nil ? LocalizedStringKey("Add Destination") : LocalizedStringKey("Edit Destination"))
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            formHeader
 
             Divider()
 
-            Form {
-                Section {
-                    Picker("Provider", selection: $preset) {
-                        ForEach(pickablePresets) { preset in
-                            Text(preset.displayName).tag(preset)
-                        }
-                    }
-                    .onChange(of: preset) { _, newValue in
-                        region = newValue.defaultRegion
-                        connectionEdited()
-                    }
-
-                    TextField("Profile Name", text: $name, prompt: Text("Production Files"))
-                }
-
-                switch preset.kind {
-                case .webdav where preset == .nextcloud:
-                    moreConnectionSection
-                case .webdav: webdavConnectionSection
-                case .sftp, .scp: sftpConnectionSection
-                case .s3: s3ConnectionSections
-                case .ftp, .github, .immich, .pcloud, .local:
-                    moreConnectionSection
-                case .http:
-                    if let provider = UploadProviders.find(more.uploadProvider) {
-                        UploadProviderSection(provider: provider, token: $secretAccessKey, hasSavedToken: existing?.kind == .http) {
-                            more.uploadProvider = nil
-                        }
-                    } else {
-                        if existing == nil, !UploadProviders.all.isEmpty {
-                            Section {
-                                Picker("From a service", selection: Binding(get: { more.uploadProvider }, set: { pickUploadProvider($0) })) {
-                                    Text("None").tag(String?.none)
-                                    ForEach(UploadProviders.all) { provider in
-                                        Text(verbatim: provider.name).tag(String?.some(provider.id))
-                                    }
-                                }
-                            }
-                        }
-                        CustomUploaderFormSection(
-                            uploader: $httpUploader,
-                            endpoint: $endpoint,
-                            token: $secretAccessKey,
-                            hasSavedToken: existing?.kind == .http
-                        )
-                    }
-                }
-
-                // A custom uploader's links come from the server's answer,
-                // pCloud's from pCloud, Nextcloud's from its shares.
-                if more.showsPublicBaseURL(preset: preset) {
-                Section {
-                    if preset.kind == .s3 {
-                        TextField("Bucket", text: $bucket, prompt: Text("screenshots"))
-                            .onChange(of: bucket) { if let provider = pickedProvider { fillPublicURL(provider) } }
-                    }
-                    TextField("Public Base URL", text: $publicBaseURL, prompt: Text("img.example.com"))
-                } header: {
-                    Text(preset.kind == .s3 ? LocalizedStringKey("Bucket") : LocalizedStringKey("Links"))
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if isPublicBaseURLInvalid {
-                            Text("Enter a web address, such as img.example.com or https://img.example.com.")
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        }
-                        Text(preset.kind == .s3
-                            ? String(localized: "The domain files are served from, for example a custom domain or CDN in front of the bucket.")
-                            : preset == .immich
-                            ? String(localized: "The address shared links use, if it isn\u{2019}t the server\u{2019}s (Immich\u{2019}s External Domain). Empty uses the server.")
-                            : preset == .localFolder
-                            ? String(localized: "Optional: the web address this folder is served from. Without one, links point to the file on this Mac.")
-                            : preset == .github
-                            ? String(localized: "The address in front of the repository, such as GitHub Pages. A file\u{2019}s path in the repository is added to it.")
-                            : preset.kind == .sftp
-                            ? String(localized: "The web address a web server serves this folder from: SFTP itself has no links. A file\u{2019}s path in the folder is added to it for its link.")
-                            : String(localized: "The web address this folder is served from. A file\u{2019}s path in the folder is added to it for its link."))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                }
-
-                Section {
-                    LabeledContent("Object Path") {
-                        HStack(spacing: 6) {
-                            TextField("Object Path", text: $objectPathTemplate)
-                                .labelsHidden()
-                            Menu("Presets") {
-                                Button("Clean URL (Recommended)") { objectPathTemplate = DestinationConfig.cleanURLTemplate }
-                                Button("Short with Date") { objectPathTemplate = DestinationConfig.defaultObjectPathTemplate }
-                                Button("Original File Name") { objectPathTemplate = "{filename}.{ext}" }
-                            }
-                            .menuStyle(.borderlessButton)
-                            .fixedSize()
-                        }
-                    }
-                    if let host = cleanURLSuggestionHost {
-                        cleanURLSuggestion(host: host)
-                    }
-                } header: {
-                    Text("Object Path")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Variables: {year} {month} {day} {date} {time} {filename} {uuid} {random} {short} {ext} {md5} {sha256} {folder} {subpath}")
-                        Text(verbatim: "{short}: ") + Text("a random 7-character code, such as A7kdP2x")
-                        Text(verbatim: "{md5}: ") + Text("MD5 of the file's contents")
-                        Text(verbatim: "{sha256}: ") + Text("SHA-256 of the file's contents")
-                        Text(verbatim: "{folder} {subpath}: ") + Text("the watched folder\u{2019}s name and the subfolders a file is in, for uploads from Watched Folders")
-                        Text("{short} makes links shorter, not private. For private sharing, keep the bucket private and copy temporary links.")
-                            .padding(.top, 2)
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                // Lifecycle rules are S3's; another kind has no Delete after.
-                if capabilities.expiryRules {
-                    autoDeleteSection
-                }
-
-                uploadDefaultsSection
-
-                if capabilities.sharePages {
-                    sharingSection
-                }
-
-                // Share pages, encrypted links and request pages all use it.
-                if capabilities.sharePages || capabilities.fileRequests {
-                    PageLookFormSection(state: $pageLook)
-                }
-
-                if capabilities.keys, capabilities.list, capabilities.keyLinks, capabilities.copy || capabilities.rename {
-                    trashSection
-                }
-
-                useForSection
-
-                copiesSection
-
-                shortcutSection
-
-                imageProcessingSection
-
-                mediaProcessingSection
-
-                thumbnailsSection
-
-                if capabilities.keys {
-                    replacingSection
-                }
-
-                ShortLinksFormSection(state: $shortLinks, savedTokenProvider: savedShortLinkProvider) {
-                    existing.flatMap { try? KeychainService.load(for: $0.id).shortLinkToken }
-                }
-
-                beforeUploadSection
-
-                afterUploadSection
-
-                if let hostKeyChange {
-                    hostKeyChangeSection(hostKeyChange)
-                }
-                if let certificateQuestion {
-                    certificateSection(certificateQuestion)
-                }
-                ConnectionTestSection(result: testResult, error: testError, kind: preset.kind)
-                if offersBucketCheck, testResult != nil {
-                    Section {
-                        HStack {
-                            Text("Check the bucket for public listing, open CORS rules and missing cleanup rules?")
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer()
-                            Button("Check Bucket") { openBucketCheck() }
-                        }
-                    }
+            Group {
+                switch tab {
+                case .essentials: essentialsForm
+                case .advanced: advancedForm
                 }
             }
-            .formStyle(.grouped)
             .sheet(item: $bucketCheck) { request in
                 BucketCheckView(config: request.config, credentials: request.credentials) {
                     await setUpExpiryRules()
@@ -409,7 +271,10 @@ struct DestinationFormView: View {
 
             HStack {
                 Button(isTesting ? LocalizedStringKey("Testing…") : LocalizedStringKey("Test Connection")) {
-                    Task { await testConnection() }
+                    Task {
+                        tab = .essentials
+                        await testConnection()
+                    }
                 }
                 .disabled(isTesting || !canTest)
 
@@ -429,9 +294,343 @@ struct DestinationFormView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
             }
-            .padding()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
         .frame(width: 520, height: 580)
+    }
+
+    /// The provider tile, the destination's name and Essentials / Advanced.
+    private var formHeader: some View {
+        HStack(spacing: 10) {
+            Image(systemName: ProviderSymbol.name(for: preset))
+                .font(.system(size: 15))
+                .foregroundStyle(AktarColor.signalTextOnSoft)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 8).fill(AktarColor.signalSoft))
+            VStack(alignment: .leading, spacing: 1) {
+                Group {
+                    if !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text(verbatim: name)
+                    } else {
+                        Text(existing == nil ? LocalizedStringKey("Add Destination") : LocalizedStringKey("Edit Destination"))
+                    }
+                }
+                .font(AktarFont.Sheet.title)
+                .lineLimit(1)
+                Text(verbatim: headerSubtitle)
+                    .font(AktarFont.Sheet.small)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Picker("", selection: $tab) {
+                Text("Essentials").tag(Tab.essentials)
+                Text("Advanced").tag(Tab.advanced)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    /// "Cloudflare R2 · default destination".
+    private var headerSubtitle: String {
+        let provider = more.uploadProvider.flatMap { UploadProviders.find($0)?.name }
+            ?? (preset == .customS3 ? pickedProvider?.name : nil)
+            ?? preset.displayName
+        return existing?.isDefault == true ? "\(provider) \u{00B7} \(String(localized: "default destination"))" : provider
+    }
+
+    /// Provider, name, the connection and the keys, the public address and
+    /// the connection test: all a destination needs to work.
+    private var essentialsForm: some View {
+        Form {
+            Section {
+                Picker("Provider", selection: $preset) {
+                    ForEach(pickablePresets) { preset in
+                        Text(preset.displayName).tag(preset)
+                    }
+                }
+                .onChange(of: preset) { _, newValue in
+                    region = newValue.defaultRegion
+                    connectionEdited()
+                }
+
+                TextField("Profile Name", text: $name, prompt: Text("Production Files"))
+            }
+
+            switch preset.kind {
+            case .webdav where preset == .nextcloud:
+                moreConnectionSection
+            case .webdav: webdavConnectionSection
+            case .sftp, .scp: sftpConnectionSection
+            case .s3: s3ConnectionSections
+            case .ftp, .github, .immich, .pcloud, .local:
+                moreConnectionSection
+            case .http:
+                if let provider = UploadProviders.find(more.uploadProvider) {
+                    UploadProviderSection(provider: provider, token: $secretAccessKey, hasSavedToken: existing?.kind == .http) {
+                        more.uploadProvider = nil
+                    }
+                } else {
+                    if existing == nil, !UploadProviders.all.isEmpty {
+                        Section {
+                            Picker("From a service", selection: Binding(get: { more.uploadProvider }, set: { pickUploadProvider($0) })) {
+                                Text("None").tag(String?.none)
+                                ForEach(UploadProviders.all) { provider in
+                                    Text(verbatim: provider.name).tag(String?.some(provider.id))
+                                }
+                            }
+                        }
+                    }
+                    CustomUploaderFormSection(
+                        uploader: $httpUploader,
+                        endpoint: $endpoint,
+                        token: $secretAccessKey,
+                        hasSavedToken: existing?.kind == .http
+                    )
+                }
+            }
+
+            // A custom uploader's links come from the server's answer,
+            // pCloud's from pCloud, Nextcloud's from its shares.
+            if more.showsPublicBaseURL(preset: preset) {
+                publicLinkSection
+            }
+
+            if let hostKeyChange {
+                hostKeyChangeSection(hostKeyChange)
+            }
+            if let certificateQuestion {
+                certificateSection(certificateQuestion)
+            }
+            ConnectionTestSection(result: testResult, error: testError, kind: preset.kind)
+            if offersBucketCheck, testResult != nil {
+                Section {
+                    HStack {
+                        Text("Check the bucket for public listing, open CORS rules and missing cleanup rules?")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Check Bucket") { openBucketCheck() }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    /// The Advanced sections this destination's storage has.
+    private var advancedSections: [AdvancedSection] {
+        AdvancedSection.allCases.filter { section in
+            switch section {
+            case .encryption: capabilities.sharePages
+            case .pageLook: capabilities.sharePages || capabilities.fileRequests
+            case .replacing: capabilities.keys
+            default: true
+            }
+        }
+    }
+
+    /// The section list on the left (a dot where something differs from
+    /// the default), the picked section on the right.
+    private var advancedForm: some View {
+        let sections = advancedSections
+        let current = sections.contains(advancedSection) ? advancedSection : .objectPath
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                List(selection: Binding(get: { current }, set: { if let new = $0 { advancedSection = new } })) {
+                    ForEach(sections) { section in
+                        HStack(spacing: 6) {
+                            Text(section.title)
+                                .font(.system(size: 12))
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            if isChanged(section) {
+                                Circle()
+                                    .fill(AktarColor.signal)
+                                    .frame(width: 6, height: 6)
+                                    .accessibilityLabel(Text("Changed from default"))
+                            }
+                        }
+                        .tag(section)
+                    }
+                }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
+                HStack(spacing: 6) {
+                    Circle().fill(AktarColor.signal).frame(width: 6, height: 6)
+                    Text("Changed from default")
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+            }
+            .frame(width: 168)
+            .background(Color(nsColor: .underPageBackgroundColor).opacity(0.5))
+
+            Divider()
+
+            Form {
+                advancedContent(current)
+            }
+            .formStyle(.grouped)
+            .id(current)
+        }
+    }
+
+    @ViewBuilder
+    private func advancedContent(_ section: AdvancedSection) -> some View {
+        switch section {
+        case .objectPath:
+            objectPathSection
+        case .uploadDefaults:
+            // Lifecycle rules are S3's; another kind has no Delete after.
+            if capabilities.expiryRules {
+                autoDeleteSection
+            }
+            uploadDefaultsSection
+            if capabilities.keys, capabilities.list, capabilities.keyLinks, capabilities.copy || capabilities.rename {
+                trashSection
+            }
+        case .useFor:
+            useForSection
+        case .copies:
+            copiesSection
+        case .encryption:
+            encryptionSection
+        case .shortcut:
+            shortcutSection
+        case .replacing:
+            replacingSection
+        case .beforeUpload:
+            beforeUploadSection
+        case .afterUpload:
+            afterUploadSection
+        case .watermark:
+            watermarkSection
+        case .pageLook:
+            if capabilities.sharePages {
+                sharingSection
+            }
+            // Share pages, encrypted links and request pages all use it.
+            PageLookFormSection(state: $pageLook)
+        case .shortLinks:
+            ShortLinksFormSection(state: $shortLinks, savedTokenProvider: savedShortLinkProvider) {
+                existing.flatMap { try? KeychainService.load(for: $0.id).shortLinkToken }
+            }
+        case .processing:
+            imageProcessingSection
+            mediaProcessingSection
+            thumbnailsSection
+        }
+    }
+
+    /// Whether a section holds something other than its default, for the
+    /// dot in the list.
+    private func isChanged(_ section: AdvancedSection) -> Bool {
+        switch section {
+        case .objectPath:
+            return objectPathTemplate != DestinationConfig.defaultObjectPathTemplate
+        case .uploadDefaults:
+            return expiryDays != 0 || temporaryLink != nil || copiedLink != .best || outputMode != nil
+                || imageMetadata != .default || folderUpload != .default || !trash
+        case .useFor:
+            return !useForKinds.isEmpty || !useForExtensions.trimmingCharacters(in: .whitespaces).isEmpty
+        case .copies:
+            return !mirrors.isEmpty || fallback != nil
+        case .encryption:
+            return encryption != nil
+        case .shortcut:
+            return KeyboardShortcuts.getShortcut(for: .uploadToDestination(destinationID)) != nil
+        case .replacing:
+            return shortCache || !cloudflareZoneId.isEmpty
+        case .beforeUpload:
+            return beforeUploadScript != nil
+        case .afterUpload:
+            return !hooks.isEmpty
+        case .watermark:
+            return watermarkKind != .off
+        case .pageLook:
+            return sharePage || pageLook != PageLookFormState(nil)
+        case .shortLinks:
+            return shortLinks.providerId != nil
+        case .processing:
+            return imageFormat != .original || imageQuality != nil || imageMaxLongEdge != nil
+                || videoFormat != .original || audioFormat != .original || thumbnailMode != .default
+        }
+    }
+
+    /// The bucket and the address links start with.
+    private var publicLinkSection: some View {
+        Section {
+            if preset.kind == .s3 {
+                TextField("Bucket", text: $bucket, prompt: Text("screenshots"))
+                    .onChange(of: bucket) { if let provider = pickedProvider { fillPublicURL(provider) } }
+            }
+            TextField("Public Base URL", text: $publicBaseURL, prompt: Text("img.example.com"))
+        } header: {
+            Text(preset.kind == .s3 ? LocalizedStringKey("Bucket") : LocalizedStringKey("Links"))
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if isPublicBaseURLInvalid {
+                    Text("Enter a web address, such as img.example.com or https://img.example.com.")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+                Text(preset.kind == .s3
+                    ? String(localized: "The domain files are served from, for example a custom domain or CDN in front of the bucket.")
+                    : preset == .immich
+                    ? String(localized: "The address shared links use, if it isn\u{2019}t the server\u{2019}s (Immich\u{2019}s External Domain). Empty uses the server.")
+                    : preset == .localFolder
+                    ? String(localized: "Optional: the web address this folder is served from. Without one, links point to the file on this Mac.")
+                    : preset == .github
+                    ? String(localized: "The address in front of the repository, such as GitHub Pages. A file\u{2019}s path in the repository is added to it.")
+                    : preset.kind == .sftp
+                    ? String(localized: "The web address a web server serves this folder from: SFTP itself has no links. A file\u{2019}s path in the folder is added to it for its link.")
+                    : String(localized: "The web address this folder is served from. A file\u{2019}s path in the folder is added to it for its link."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var objectPathSection: some View {
+        Section {
+            LabeledContent("Object Path") {
+                HStack(spacing: 6) {
+                    TextField("Object Path", text: $objectPathTemplate)
+                        .labelsHidden()
+                    Menu("Presets") {
+                        Button("Clean URL (Recommended)") { objectPathTemplate = DestinationConfig.cleanURLTemplate }
+                        Button("Short with Date") { objectPathTemplate = DestinationConfig.defaultObjectPathTemplate }
+                        Button("Original File Name") { objectPathTemplate = "{filename}.{ext}" }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+            }
+            if let host = cleanURLSuggestionHost {
+                cleanURLSuggestion(host: host)
+            }
+        } header: {
+            Text("Object Path")
+        } footer: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Variables: {year} {month} {day} {date} {time} {filename} {uuid} {random} {short} {ext} {md5} {sha256} {folder} {subpath}")
+                Text(verbatim: "{short}: ") + Text("a random 7-character code, such as A7kdP2x")
+                Text(verbatim: "{md5}: ") + Text("MD5 of the file's contents")
+                Text(verbatim: "{sha256}: ") + Text("SHA-256 of the file's contents")
+                Text(verbatim: "{folder} {subpath}: ") + Text("the watched folder\u{2019}s name and the subfolders a file is in, for uploads from Watched Folders")
+                Text("{short} makes links shorter, not private. For private sharing, keep the bucket private and copy temporary links.")
+                    .padding(.top, 2)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
     }
 
     /// Endpoint, region and keys, for an S3 destination.
@@ -1119,6 +1318,18 @@ struct DestinationFormView: View {
                     Text(ImageProcessing.sizeLabel(size)).tag(Int?.some(size))
                 }
             }
+        } header: {
+            Text("Image Processing")
+        } footer: {
+            Text("Applies to JPEG, PNG, HEIC, WebP, TIFF and BMP photos and screenshots. GIFs, SVGs and files inside ZIPs are left as they are.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Text or a logo drawn on photos before they go up (docs/watermark.md).
+    private var watermarkSection: some View {
+        Section {
             Picker("Watermark", selection: $watermarkKind) {
                 Text("Off").tag(WatermarkKind.off)
                 Text("Text").tag(WatermarkKind.text)
@@ -1168,11 +1379,7 @@ struct DestinationFormView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } header: {
-            Text("Image Processing")
-        } footer: {
-            Text("Applies to JPEG, PNG, HEIC, WebP, TIFF and BMP photos and screenshots. GIFs, SVGs and files inside ZIPs are left as they are.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text("Watermark")
         }
     }
 
@@ -1619,6 +1826,14 @@ struct DestinationFormView: View {
             if sharePage, encryption == nil {
                 pageWarnings(encrypted: false)
             }
+        } header: {
+            Text("Sharing")
+        }
+    }
+
+    /// Key in the link or a password (docs/share-pages.md, "Encryption").
+    private var encryptionSection: some View {
+        Section {
             Picker("Encryption", selection: $encryption) {
                 Text("Off").tag(ShareEncryption.Mode?.none)
                 Text("Key in the Link").tag(ShareEncryption.Mode?.some(.link))
@@ -1634,7 +1849,7 @@ struct DestinationFormView: View {
                 pageWarnings(encrypted: true)
             }
         } header: {
-            Text("Sharing")
+            Text("Encryption")
         } footer: {
             Text("Files are encrypted on this device before they\u{2019}re uploaded. The link opens a page that decrypts them in the browser; your storage provider only ever sees noise.")
                 .font(.caption)
