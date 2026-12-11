@@ -241,6 +241,8 @@ private struct GeneralSettingsView: View {
                         isOn: launchAtLoginBinding
                     )
                     SettingsCardDivider()
+                    LibraryDefaultLayoutRow()
+                    SettingsCardDivider()
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Updates")

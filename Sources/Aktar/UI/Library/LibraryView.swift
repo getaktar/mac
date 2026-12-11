@@ -86,47 +86,18 @@ struct LibraryView: View {
     @State private var pendingGroupDeletion: (kind: LibraryGroupKind, id: UUID)?
     @State private var isCreatingCollection = false
     @State private var groupError: String?
+    /// This window's layout; a new window starts with the default.
+    @SceneStorage("libraryLayout") private var sceneLayout: String?
+    @AppStorage(LibraryLayout.defaultKey) private var defaultLayout = LibraryLayout.standard.rawValue
+    @State private var alternateColumns: NavigationSplitViewVisibility = .all
+    @State private var columnsModel = LibraryColumnsModel()
 
     var body: some View {
-        NavigationSplitView {
-            sourceList
-                .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
-        } content: {
-            Group {
-                if let browser = currentBrowser {
-                    BucketListView(model: browser, actions: actions)
-                } else if source == .requests {
-                    RequestsListView(selection: $selectedRequestID)
-                } else if source == .trash {
-                    TrashListView(model: trashModel)
-                } else if source == .galleries {
-                    GalleriesView { ids in selectUploads(ids) }
-                } else if source == .statistics {
-                    StatisticsSummaryColumn()
-                } else {
-                    sidebar
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 260, ideal: 320)
-        } detail: {
-            if let browser = currentBrowser {
-                BucketDetailView(model: browser)
-            } else if source == .statistics {
-                StatisticsView { id in selectUploads([id]) }
-            } else if source == .galleries {
-                Text("Right-click a gallery for its link and more.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if source == .trash {
-                TrashDetailView(model: trashModel)
-            } else if source == .requests {
-                if let selectedRequestID {
-                    RequestDetailView(requestID: selectedRequestID)
-                } else {
-                    NoSelectionView()
-                }
+        Group {
+            if showsStandardLayout {
+                standardSplit
             } else {
-                detail
+                alternateSplit
             }
         }
         .frame(minWidth: 860, minHeight: 500)
@@ -195,6 +166,198 @@ struct LibraryView: View {
             }
         } message: {
             Text(deleteAlertMessage)
+        }
+    }
+
+    private var standardSplit: some View {
+        NavigationSplitView {
+            sourceList
+                .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
+        } content: {
+            Group {
+                if let browser = currentBrowser {
+                    BucketListView(model: browser, actions: actions)
+                } else if source == .requests {
+                    RequestsListView(selection: $selectedRequestID)
+                } else if source == .trash {
+                    TrashListView(model: trashModel)
+                } else if source == .galleries {
+                    GalleriesView { ids in selectUploads(ids) }
+                } else if source == .statistics {
+                    StatisticsSummaryColumn()
+                } else {
+                    sidebar
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 260, ideal: 320)
+        } detail: {
+            if let browser = currentBrowser {
+                BucketDetailView(model: browser)
+            } else if source == .statistics {
+                StatisticsView { id in selectUploads([id]) }
+            } else if source == .galleries {
+                Text("Right-click a gallery for its link and more.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if source == .trash {
+                TrashDetailView(model: trashModel)
+            } else if source == .requests {
+                if let selectedRequestID {
+                    RequestDetailView(requestID: selectedRequestID)
+                } else {
+                    NoSelectionView()
+                }
+            } else {
+                detail
+            }
+        }
+    }
+
+    // MARK: - Other layouts
+
+    private var layout: LibraryLayout {
+        LibraryLayout(rawValue: sceneLayout ?? defaultLayout) ?? .standard
+    }
+
+    private var layoutBinding: Binding<LibraryLayout> {
+        Binding(get: { layout }, set: { sceneLayout = $0.rawValue })
+    }
+
+    /// History-shaped layouts give way to the standard one for the
+    /// Library's other pages (a bucket, Requests, Trash, Galleries,
+    /// Statistics), which have screens of their own.
+    private var showsStandardLayout: Bool {
+        layout == .standard || (layout.followsSource && source?.showsHistory != true)
+    }
+
+    private var alternateSplit: some View {
+        NavigationSplitView(columnVisibility: $alternateColumns) {
+            sourceList
+                .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
+        } detail: {
+            alternateContent
+                .navigationTitle(alternateTitle)
+                .navigationSubtitle(alternateSubtitle)
+                .searchable(text: $searchText, placement: .toolbar, prompt: "Search uploads")
+                .toolbar {
+                    ToolbarItem {
+                        LibraryLayoutMenu(layout: layoutBinding)
+                    }
+                    ToolbarItem {
+                        Button("Upload", systemImage: "plus") { chooseAndUpload() }
+                    }
+                }
+        }
+        .onAppear { alternateColumns = layout.hidesSidebar ? .detailOnly : .all }
+        .onChange(of: layout) { _, new in
+            alternateColumns = new.hidesSidebar ? .detailOnly : .all
+        }
+    }
+
+    private var alternateContext: LibraryAltContext {
+        LibraryAltContext(
+            records: layout.followsSource ? filteredRecords : searchedRecords,
+            selection: $selectedIDs,
+            actions: actions,
+            deleting: deletionInFlight,
+            copy: { record in ClipboardService.copy(appState.uploadManager.copyText(for: record)) },
+            trash: { list in actions.deleteRemote(list.map(\.id)) },
+            zoom: { record in zoomedRecord = record },
+            upload: { chooseAndUpload() },
+            menu: { record in AnyView(contextMenuContent(for: record)) }
+        )
+    }
+
+    /// All uploads matching the search, whatever the sidebar shows.
+    private var searchedRecords: [UploadRecord] {
+        let query = parsedQuery
+        guard !query.isEmpty else { return records }
+        let snapshot = appState.repository.library.snapshot
+        let text = textMatches
+        return records.filter { LibrarySearch.matches(LibrarySearchItem(record: $0, snapshot: snapshot), query: query, text: text) }
+    }
+
+    private var alternateInspector: AnyView {
+        AnyView(detail)
+    }
+
+    @ViewBuilder
+    private var alternateContent: some View {
+        let context = alternateContext
+        if layout.followsSource, records.isEmpty, activeJobs.isEmpty {
+            LibraryAltEmptyView(title: "No uploads yet", message: "Drop files on this window, or upload them from the menu bar.", actionTitle: "Upload Files\u{2026}") { chooseAndUpload() }
+        } else if layout.followsSource, context.records.isEmpty {
+            LibraryAltEmptyView(title: "Nothing to show", message: searchText.isEmpty ? LocalizedStringKey(emptyFilterText) : "No uploads match the search.", actionTitle: searchText.isEmpty ? nil : "Clear Search") { searchText = "" }
+        } else {
+            switch layout {
+            case .standard, .grid:
+                LibraryGridLayout(context: context, inspector: alternateInspector)
+            case .table:
+                LibraryTableLayout(context: context)
+            case .wall:
+                LibraryWallLayout(context: context)
+            case .timeline:
+                LibraryTimelineLayout(context: context)
+            case .calendar:
+                LibraryCalendarLayout(context: context)
+            case .board:
+                LibraryBoardLayout(context: context)
+            case .viewer:
+                LibraryViewerLayout(context: context, inspector: alternateInspector)
+            case .columns:
+                LibraryColumnsLayout(context: context, model: columnsModel) { destination in
+                    browserCache.model(for: destination, store: appState.destinationStore)
+                }
+            case .collections:
+                LibraryCollectionsLayout(context: context, inspector: alternateInspector) { isCreatingCollection = true }
+            case .overview:
+                LibraryOverviewLayout(context: context, showBrokenLinks: {
+                    source = .brokenLinks
+                    sceneLayout = LibraryLayout.standard.rawValue
+                }, showRequests: {
+                    source = .requests
+                })
+            case .storage:
+                LibraryStorageLayout(context: context) { destination in
+                    browserCache.model(for: destination, store: appState.destinationStore)
+                }
+            case .photos:
+                LibraryPhotosLayout(context: context)
+            }
+        }
+    }
+
+    private var alternateTitle: String {
+        switch layout {
+        case .board: return String(localized: "Destinations")
+        case .columns: return String(localized: "Buckets")
+        case .collections: return String(localized: "Collections")
+        case .overview: return String(localized: "Overview")
+        case .storage: return String(localized: "Storage")
+        default: break
+        }
+        let snapshot = appState.repository.library.snapshot
+        switch source {
+        case .starred: return String(localized: "Starred")
+        case .brokenLinks: return String(localized: "Broken Links")
+        case .tag(let id): return snapshot.tag(id)?.name ?? String(localized: "History")
+        case .collection(let id): return snapshot.collection(id)?.name ?? String(localized: "History")
+        default: return String(localized: "History")
+        }
+    }
+
+    private var alternateSubtitle: String {
+        switch layout {
+        case .board: return String(localized: "Uploads in each destination")
+        case .columns: return String(localized: "Browse what\u{2019}s actually in storage")
+        case .collections:
+            let count = appState.repository.library.snapshot.collections.count
+            return String(localized: "\(count) collections \u{00B7} drag uploads onto a card")
+        case .overview: return Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        case .storage: return String(localized: "Where the space goes")
+        default:
+            let count = filteredRecords.count
+            return count == 1 ? String(localized: "1 upload") : String(localized: "\(count) uploads")
         }
     }
 
@@ -403,6 +566,9 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .toolbar {
+            ToolbarItem {
+                LibraryLayoutMenu(layout: layoutBinding)
+            }
             ToolbarItem {
                 Button("Upload", systemImage: "plus") { chooseAndUpload() }
             }
@@ -941,6 +1107,10 @@ struct LibraryView: View {
         Group {
             Button("") { isSearchFocused = true }
                 .keyboardShortcut("f", modifiers: [.command])
+            ForEach(LibraryLayout.allCases.filter { $0.shortcutKey != nil }) { option in
+                Button("") { sceneLayout = option.rawValue }
+                    .keyboardShortcut(KeyEquivalent(option.shortcutKey!), modifiers: [.command])
+            }
             Button("") {
                 if let record = records.first(where: { selectedIDs == [$0.id] }) {
                     ClipboardService.copy(appState.uploadManager.copyText(for: record))

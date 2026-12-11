@@ -1,0 +1,928 @@
+import SwiftUI
+import AppKit
+
+// The layouts that look at everything at once: Board, Columns,
+// Collections, Overview and Storage map.
+
+// MARK: - Board
+
+struct LibraryBoardLayout: View {
+    let context: LibraryAltContext
+    @Environment(AppState.self) private var appState
+
+    private struct Column: Identifiable {
+        let id: UUID
+        let name: String
+        let destination: DestinationConfig?
+        let records: [UploadRecord]
+        var bytes: Int { records.reduce(0) { $0 + $1.byteSize } }
+    }
+
+    private var columns: [Column] {
+        let grouped = Dictionary(grouping: context.records, by: \.destinationID)
+        var result = appState.destinationStore.destinations.map { destination in
+            Column(id: destination.id, name: destination.name, destination: destination, records: grouped[destination.id] ?? [])
+        }
+        // Synced from elsewhere: a column too, without the details.
+        for (id, records) in grouped where !result.contains(where: { $0.id == id }) {
+            result.append(Column(id: id, name: records.first?.destinationName ?? "", destination: nil, records: records))
+        }
+        return result
+    }
+
+    var body: some View {
+        let columns = columns
+        let largest = max(1, columns.map(\.bytes).max() ?? 1)
+        let queued = appState.uploadManager.queuedJobs + appState.uploadManager.failedJobs
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(columns) { column in
+                    columnView(column, largest: largest)
+                }
+                outbox(queued)
+            }
+            .padding(16)
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    private func columnShell<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10, content: content)
+            .padding(14)
+            .frame(width: 290)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary.opacity(0.06)))
+    }
+
+    private func columnView(_ column: Column, largest: Int) -> some View {
+        columnShell {
+            HStack(spacing: 10) {
+                if let destination = column.destination {
+                    ProviderTile(preset: destination.preset, size: 32)
+                } else {
+                    Image(systemName: "icloud").frame(width: 32, height: 32)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: column.name).fontWeight(.semibold).lineLimit(1)
+                    if let destination = column.destination {
+                        Text(verbatim: "\(destination.preset.displayName) \u{00B7} \(destination.storageLocation)")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    } else {
+                        Text("Not on this Mac").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Text(verbatim: "\(column.records.count)").foregroundStyle(.secondary)
+            }
+            ProgressView(value: Double(column.bytes), total: Double(largest))
+                .tint(AktarColor.signal)
+            Text("\(LibraryBytes.string(column.bytes)) in history")
+                .font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(column.records) { record in card(record) }
+                }
+            }
+        }
+    }
+
+    private func card(_ record: UploadRecord) -> some View {
+        let selected = context.selection.wrappedValue.contains(record.id)
+        return HStack(spacing: 10) {
+            LibraryFillThumbnail(record: record)
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(record.localFilename).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: "\(LibraryBytes.string(record.byteSize)) \u{00B7} \(LibraryDates.short(record.createdAt))")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .background(selected ? Color.accentColor.opacity(0.15) : Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.07)))
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { context.zoom(record) }
+        .onTapGesture { context.click(record) }
+        .contextMenu { context.menu(record) }
+        .draggable(context.dragPayload(for: record))
+    }
+
+    private func outbox(_ jobs: [UploadJob]) -> some View {
+        columnShell {
+            HStack(spacing: 10) {
+                Image(systemName: "hourglass")
+                    .frame(width: 32, height: 32)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Outbox").fontWeight(.semibold)
+                    Text("Uploads when you\u{2019}re online").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(verbatim: "\(jobs.count)").foregroundStyle(.secondary)
+            }
+            if jobs.isEmpty {
+                Text("Nothing waiting.").font(.callout).foregroundStyle(.secondary).padding(.top, 6)
+            }
+            ForEach(jobs) { job in
+                HStack(spacing: 10) {
+                    KindTile(filename: job.displayName)
+                        .frame(width: 40, height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(job.displayName).lineLimit(1).truncationMode(.middle)
+                        if let message = job.failureMessage {
+                            Text(verbatim: message).font(.caption).foregroundStyle(.red).lineLimit(1)
+                        } else if case .offline = job.state {
+                            Text("Waiting for a connection").font(.caption).foregroundStyle(AktarColor.warning)
+                        } else {
+                            Text("Waiting\u{2026}").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if job.failureMessage != nil {
+                        Button("Retry") { appState.uploadManager.retry(job) }.controlSize(.small)
+                    }
+                }
+                .padding(8)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+}
+
+// MARK: - Columns
+
+/// One listing per opened folder, so the columns to the left stay put.
+@MainActor
+@Observable
+final class LibraryColumnsModel {
+    enum Listing {
+        case loading
+        case failed(String)
+        case loaded(folders: [String], objects: [BucketObject])
+    }
+
+    private(set) var listings: [String: Listing] = [:]
+    @ObservationIgnored private var backends: [UUID: any StorageBackend] = [:]
+
+    func listing(_ destination: DestinationConfig, prefix: String, among all: [DestinationConfig]) -> Listing {
+        let key = "\(destination.id.uuidString)|\(prefix)"
+        if let listing = listings[key] { return listing }
+        listings[key] = .loading
+        Task { await load(destination, prefix: prefix, key: key, among: all) }
+        return .loading
+    }
+
+    func reload() { listings = [:] }
+
+    private func load(_ destination: DestinationConfig, prefix: String, key: String, among all: [DestinationConfig]) async {
+        do {
+            let backend: any StorageBackend
+            if let existing = backends[destination.id] {
+                backend = existing
+            } else {
+                backend = StorageBackends.make(config: destination, credentials: try KeychainService.load(for: destination.id))
+                backends[destination.id] = backend
+            }
+            let hidden = ThumbnailKeys.bucketPrefixes(for: destination, among: all) + [SyncLayout.rootPrefix]
+            var folders: [String] = []
+            var objects: [BucketObject] = []
+            var token: String?
+            // A column shows up to a few thousand entries.
+            repeat {
+                let page = try await backend.list(prefix: prefix, continuationToken: token)
+                folders += page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) && $0 != Trash.prefix }
+                objects += page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
+                token = page.nextContinuationToken
+            } while token != nil && objects.count < 5000
+            listings[key] = .loaded(folders: folders.sorted { $0.localizedStandardCompare($1) == .orderedDescending }, objects: objects.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending })
+        } catch {
+            if let error = error as? KeychainError, case .notFound = error {
+                listings[key] = .failed(String(localized: "No credentials found in Keychain for this destination."))
+            } else {
+                listings[key] = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            }
+        }
+    }
+}
+
+struct LibraryColumnsLayout: View {
+    let context: LibraryAltContext
+    let model: LibraryColumnsModel
+    let browser: (DestinationConfig) -> BucketBrowserModel
+    @Environment(AppState.self) private var appState
+    @State private var destinationID: UUID?
+    /// Opened folders, outermost first ("2026/", "2026/12/").
+    @State private var path: [String] = []
+    @State private var objectKey: String?
+
+    private var destinations: [DestinationConfig] {
+        appState.destinationStore.destinations.filter(\.capabilities.list)
+    }
+
+    private var destination: DestinationConfig? {
+        destinations.first { $0.id == destinationID }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        destinationColumn
+                        if let destination {
+                            ForEach(Array(([""] + path).enumerated()), id: \.offset) { depth, prefix in
+                                Divider()
+                                folderColumn(destination, prefix: prefix, depth: depth)
+                            }
+                        }
+                    }
+                }
+                Divider()
+                preview
+                    .frame(width: 320)
+            }
+            Divider()
+            pathBar
+        }
+        .overlay {
+            if destinations.isEmpty {
+                LibraryAltEmptyView(title: "No buckets to browse", message: "Add a destination that can list its files to browse it here.")
+            }
+        }
+    }
+
+    private var destinationColumn: some View {
+        List(destinations, selection: Binding(get: { destinationID }, set: { id in
+            destinationID = id
+            path = []
+            objectKey = nil
+        })) { destination in
+            Label(destination.name, systemImage: destination.preset.symbolName)
+                .badge(Text(Image(systemName: "chevron.right")))
+                .tag(destination.id)
+        }
+        .frame(width: 200)
+    }
+
+    @ViewBuilder
+    private func folderColumn(_ destination: DestinationConfig, prefix: String, depth: Int) -> some View {
+        switch model.listing(destination, prefix: prefix, among: appState.destinationStore.destinations) {
+        case .loading:
+            LibrarySkeletonRows().frame(width: 230).frame(maxHeight: .infinity, alignment: .top)
+        case .failed(let message):
+            VStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(AktarColor.warning)
+                Text(verbatim: message).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Try Again") { model.reload() }
+            }
+            .padding(12)
+            .frame(width: 230)
+            .frame(maxHeight: .infinity)
+        case .loaded(let folders, let objects):
+            let opened = depth < path.count ? path[depth] : nil
+            List {
+                ForEach(folders, id: \.self) { folder in
+                    let name = String(folder.dropFirst(prefix.count).dropLast())
+                    HStack {
+                        Image(systemName: "folder").foregroundStyle(AktarColor.signal)
+                        Text(verbatim: name)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                    .listRowBackground(opened == folder ? Color.accentColor.opacity(0.2) : Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        path = Array(path.prefix(depth)) + [folder]
+                        objectKey = nil
+                    }
+                }
+                ForEach(objects) { object in
+                    HStack {
+                        Image(systemName: FileKindIcon.symbolName(for: object.name)).foregroundStyle(AktarColor.signal)
+                        Text(verbatim: object.name).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                    }
+                    .padding(.vertical, 2)
+                    .listRowBackground(objectKey == object.key ? Color.accentColor.opacity(0.2) : Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        path = Array(path.prefix(depth))
+                        objectKey = object.key
+                    }
+                }
+                if folders.isEmpty && objects.isEmpty {
+                    Text("Empty folder").foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 230)
+        }
+    }
+
+    private var selectedObject: BucketObject? {
+        guard let destination, let objectKey else { return nil }
+        let prefix = path.last ?? ""
+        if case .loaded(_, let objects) = model.listing(destination, prefix: prefix, among: appState.destinationStore.destinations) {
+            return objects.first { $0.key == objectKey }
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        if let destination, let object = selectedObject {
+            let bucket = browser(destination)
+            let record = context.records.first { $0.destinationID == destination.id && $0.objectKey == object.key }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Group {
+                        if let record {
+                            LibraryFillThumbnail(record: record, contentMode: .fit)
+                        } else if let url = bucket.publicURL(for: object.key), (object.name as NSString).pathExtension.lowercased().range(of: "^(png|jpe?g|gif|webp|heic)$", options: .regularExpression) != nil {
+                            RemoteImage(url: url) { phase in
+                                if case .success(let image) = phase {
+                                    image.resizable().aspectRatio(contentMode: .fit)
+                                } else {
+                                    KindTile(filename: object.name)
+                                }
+                            }
+                        } else {
+                            KindTile(filename: object.name)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: object.name).font(.headline).lineLimit(2)
+                        if let record {
+                            Text("Uploaded as \(record.localFilename)").foregroundStyle(.secondary)
+                        }
+                    }
+                    infoRow("Size", LibraryBytes.string(Int(object.size)))
+                    if let modified = object.lastModified {
+                        infoRow("Modified", modified.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    infoRow("Key", object.key)
+                    HStack {
+                        Button("Copy Link", systemImage: "doc.on.doc") { bucket.copyPublicURLs([object.key]) }
+                            .buttonStyle(.borderedProminent)
+                        if let record {
+                            Button("Show in History") {
+                                context.selection.wrappedValue = [record.id]
+                                context.zoom(record)
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+            }
+        } else {
+            Text("Select a file to see it here.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func infoRow(_ title: LocalizedStringKey, _ value: String) -> some View {
+        HStack(alignment: .top) {
+            Text(title).foregroundStyle(.secondary)
+            Spacer()
+            Text(verbatim: value).font(AktarFont.mono).multilineTextAlignment(.trailing).textSelection(.enabled)
+        }
+    }
+
+    private var pathBar: some View {
+        HStack(spacing: 6) {
+            if let destination {
+                Image(systemName: destination.preset.symbolName).foregroundStyle(.secondary)
+                Text(verbatim: destination.storageRootName)
+                ForEach(path, id: \.self) { folder in
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                    Image(systemName: "folder").foregroundStyle(.secondary)
+                    Text(verbatim: String(folder.dropLast().split(separator: "/").last ?? ""))
+                }
+                if let objectKey {
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                    Text(verbatim: String(objectKey.split(separator: "/").last ?? ""))
+                }
+                Spacer()
+                if case .loaded(_, let objects) = model.listing(destination, prefix: path.last ?? "", among: appState.destinationStore.destinations) {
+                    Text(verbatim: "\(String(localized: "\(objects.count) objects")) \u{00B7} \(LibraryBytes.string(Int(objects.reduce(Int64(0)) { $0 + $1.size })))")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Pick a bucket on the left.").foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .font(.callout)
+        .lineLimit(1)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+    }
+}
+
+// MARK: - Collections
+
+struct LibraryCollectionsLayout: View {
+    let context: LibraryAltContext
+    let inspector: AnyView
+    let newCollection: () -> Void
+    @Environment(AppState.self) private var appState
+    @State private var opened: UUID?
+
+    var body: some View {
+        let snapshot = appState.repository.library.snapshot
+        if let opened, let collection = snapshot.collection(opened) {
+            let members = members(of: opened)
+            VStack(spacing: 0) {
+                HStack {
+                    Button("Collections", systemImage: "chevron.left") { self.opened = nil }
+                        .buttonStyle(.borderless)
+                    Text(verbatim: "\u{203A} \(collection.name)").font(.headline)
+                    Spacer()
+                    Button("Share as Gallery\u{2026}") { context.actions.requestGallery(members.map(\.id)) }
+                        .disabled(members.isEmpty)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                Divider()
+                if members.isEmpty {
+                    LibraryAltEmptyView(title: "This collection is empty", message: "Drag uploads onto it, or use Add to Collection.")
+                } else {
+                    LibraryGridLayout(context: LibraryAltContext(
+                        records: members, selection: context.selection, actions: context.actions, deleting: context.deleting,
+                        copy: context.copy, trash: context.trash, zoom: context.zoom, upload: context.upload, menu: context.menu
+                    ), inspector: inspector)
+                }
+            }
+        } else {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 360), spacing: 22)], alignment: .leading, spacing: 22) {
+                    ForEach(snapshot.collections, id: \.id) { collection in card(collection) }
+                    Button(action: newCollection) {
+                        VStack(spacing: 8) {
+                            Image(systemName: "plus").font(.title)
+                            Text("New Collection")
+                        }
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .aspectRatio(16 / 10, contentMode: .fit)
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).foregroundStyle(.secondary))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(20)
+            }
+        }
+    }
+
+    private func members(of id: UUID) -> [UploadRecord] {
+        let order = appState.repository.library.snapshot.memberships(.collection, groupID: id)
+        let byID = Dictionary(context.records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return order.compactMap { byID[$0] }
+    }
+
+    private func card(_ collection: LibraryCollection) -> some View {
+        let members = members(of: collection.id)
+        return VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { proxy in
+                HStack(spacing: 4) {
+                    cover(members.first)
+                        .frame(width: proxy.size.width * 0.66)
+                    VStack(spacing: 4) {
+                        cover(members.dropFirst().first)
+                        cover(members.dropFirst(2).first)
+                    }
+                }
+            }
+            .aspectRatio(16 / 10, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            Text(verbatim: collection.name).font(.headline).lineLimit(1)
+            Text(verbatim: subtitle(members))
+                .foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { opened = collection.id }
+        .dropDestination(for: String.self) { items, _ in
+            let ids = items.flatMap { $0.split(separator: "\n") }.compactMap { UUID(uuidString: String($0)) }
+            guard !ids.isEmpty else { return false }
+            context.actions.addToCollection(collection.id, ids: ids)
+            return true
+        }
+    }
+
+    private func subtitle(_ members: [UploadRecord]) -> String {
+        let files = members.count == 1 ? String(localized: "1 file") : String(localized: "\(members.count) files")
+        guard let latest = members.map(\.createdAt).max() else { return files }
+        return "\(files) \u{00B7} \(LibraryDates.dayTitle(Calendar.current.startOfDay(for: latest)))"
+    }
+
+    @ViewBuilder
+    private func cover(_ record: UploadRecord?) -> some View {
+        if let record {
+            Color.clear.overlay { LibraryFillThumbnail(record: record) }.clipped()
+        } else {
+            Color.secondary.opacity(0.1)
+        }
+    }
+}
+
+// MARK: - Overview
+
+struct LibraryOverviewLayout: View {
+    let context: LibraryAltContext
+    let showBrokenLinks: () -> Void
+    let showRequests: () -> Void
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let calendar = Calendar.current
+        let weekStart = calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        let lastWeekStart = calendar.date(byAdding: .weekOfYear, value: -1, to: weekStart) ?? weekStart
+        let thisWeek = context.records.filter { $0.createdAt >= weekStart }
+        let lastWeek = context.records.filter { $0.createdAt >= lastWeekStart && $0.createdAt < weekStart }
+        let broken = context.records.filter { appState.linkHealth.brokenIDs.contains($0.id) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 16) {
+                    stat("Uploads this week", "\(thisWeek.count)", change(thisWeek.count - lastWeek.count))
+                    stat("Data uploaded", LibraryBytes.string(thisWeek.reduce(0) { $0 + $1.byteSize }), mostly(thisWeek))
+                    stat("Broken links", "\(broken.count)", String(localized: "Checked once a day on this Mac"))
+                }
+                HStack(alignment: .top, spacing: 16) {
+                    card("Recent") {
+                        HStack(spacing: 10) {
+                            ForEach(context.records.prefix(6)) { record in
+                                LibraryFillThumbnail(record: record)
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .help(record.localFilename)
+                                    .onTapGesture { context.zoom(record) }
+                                    .contextMenu { context.menu(record) }
+                            }
+                            if context.records.isEmpty {
+                                Text("No uploads yet").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    attention(broken)
+                }
+                HStack(alignment: .top, spacing: 16) {
+                    storage
+                    requests
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func change(_ delta: Int) -> String {
+        if delta > 0 { return String(localized: "\u{2191} \(delta) from last week") }
+        if delta < 0 { return String(localized: "\u{2193} \(-delta) from last week") }
+        return String(localized: "Same as last week")
+    }
+
+    private func mostly(_ records: [UploadRecord]) -> String {
+        let sizes = Dictionary(grouping: records, by: LibraryViewKind.of).mapValues { $0.reduce(0) { $0 + $1.byteSize } }
+        guard let top = sizes.max(by: { $0.value < $1.value })?.key else { return String(localized: "Nothing yet this week") }
+        switch top {
+        case .image: return String(localized: "Mostly images")
+        case .video: return String(localized: "Mostly video")
+        case .document: return String(localized: "Mostly documents")
+        case .archive: return String(localized: "Mostly archives")
+        case .other: return String(localized: "Mostly other files")
+        }
+    }
+
+    private func stat(_ title: LocalizedStringKey, _ value: String, _ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).foregroundStyle(.secondary)
+            Text(verbatim: value).font(.system(size: 28, weight: .bold))
+            Text(verbatim: note).font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: AktarRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: AktarRadius.card).strokeBorder(Color.primary.opacity(0.08)))
+    }
+
+    private func card<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(16)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: AktarRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: AktarRadius.card).strokeBorder(Color.primary.opacity(0.08)))
+    }
+
+    private func attention(_ broken: [UploadRecord]) -> some View {
+        let failed = appState.uploadManager.failedJobs
+        return card("Needs attention") {
+            if failed.isEmpty && broken.isEmpty {
+                Label("All good", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            }
+            ForEach(failed.prefix(4)) { job in
+                HStack(spacing: 10) {
+                    KindTile(filename: job.displayName).frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(job.displayName).lineLimit(1).truncationMode(.middle)
+                        Text("Failed \u{00B7} \(job.failureMessage ?? "")").font(.caption).foregroundStyle(.red).lineLimit(1)
+                    }
+                    Spacer()
+                    Button("Retry", systemImage: "arrow.clockwise") { appState.uploadManager.retry(job) }
+                }
+            }
+            if !broken.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "link").frame(width: 34, height: 34).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(broken.count == 1 ? String(localized: "1 broken link") : String(localized: "\(broken.count) broken links"))
+                        Text("Found by the daily link check").font(.caption).foregroundStyle(AktarColor.warning)
+                    }
+                    Spacer()
+                    Button("Show", action: showBrokenLinks)
+                }
+            }
+        }
+    }
+
+    private var storage: some View {
+        let sums = Dictionary(grouping: context.records, by: \.destinationID).mapValues { records in
+            (name: records.first?.destinationName ?? "", bytes: records.reduce(0) { $0 + $1.byteSize })
+        }
+        .values.sorted { $0.bytes > $1.bytes }
+        let largest = max(1, sums.first?.bytes ?? 1)
+        return card("Storage") {
+            if sums.isEmpty { Text("No uploads yet").foregroundStyle(.secondary) }
+            ForEach(Array(sums.prefix(6).enumerated()), id: \.offset) { _, entry in
+                HStack(spacing: 12) {
+                    Text(verbatim: entry.name).lineLimit(1).frame(width: 110, alignment: .leading)
+                    ProgressView(value: Double(entry.bytes), total: Double(largest)).tint(AktarColor.signal)
+                    Text(LibraryBytes.string(entry.bytes)).foregroundStyle(.secondary).frame(width: 80, alignment: .trailing)
+                }
+            }
+            Text("From this Mac\u{2019}s history").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var requests: some View {
+        let open = appState.fileRequests.store.requests.filter(\.isOpen)
+        return card("Requests") {
+            if open.isEmpty { Text("No open requests").foregroundStyle(.secondary) }
+            ForEach(open.prefix(5)) { request in
+                HStack(spacing: 10) {
+                    Image(systemName: "tray.and.arrow.down").foregroundStyle(AktarColor.signal)
+                    Text(verbatim: request.title.isEmpty ? String(localized: "Request") : request.title).lineLimit(1)
+                    Spacer()
+                    Text(request.received == 1 ? String(localized: "1 received") : String(localized: "\(request.received) received"))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: showRequests)
+            }
+        }
+    }
+}
+
+// MARK: - Storage map
+
+struct LibraryStorageLayout: View {
+    let context: LibraryAltContext
+    let browser: (DestinationConfig) -> BucketBrowserModel
+    @Environment(AppState.self) private var appState
+    @State private var selectedBlock: String?
+
+    struct Block: Identifiable {
+        let id: String
+        let destinationID: UUID
+        let destinationName: String
+        let kind: LibraryViewKind
+        let records: [UploadRecord]
+        let colorIndex: Int
+        var bytes: Int { records.reduce(0) { $0 + $1.byteSize } }
+    }
+
+    static let palette: [Color] = [
+        Color(red: 0.07, green: 0.36, blue: 1.0), Color(red: 0.55, green: 0.30, blue: 0.78), Color(red: 0.18, green: 0.64, blue: 0.42),
+        Color(red: 0.93, green: 0.50, blue: 0.13), Color(red: 0.85, green: 0.25, blue: 0.45), Color(red: 0.10, green: 0.60, blue: 0.68),
+    ]
+
+    private var blocks: [Block] {
+        let byDestination = Dictionary(grouping: context.records, by: \.destinationID)
+        let order = byDestination.sorted { lhs, rhs in
+            lhs.value.reduce(0) { $0 + $1.byteSize } > rhs.value.reduce(0) { $0 + $1.byteSize }
+        }
+        var result: [Block] = []
+        for (index, entry) in order.enumerated() {
+            let byKind = Dictionary(grouping: entry.value, by: LibraryViewKind.of)
+            for (kind, records) in byKind {
+                result.append(Block(
+                    id: "\(entry.key.uuidString)-\(kind.rawValue)", destinationID: entry.key,
+                    destinationName: records.first?.destinationName ?? "", kind: kind, records: records, colorIndex: index
+                ))
+            }
+        }
+        return result.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
+    }
+
+    var body: some View {
+        let blocks = blocks
+        let total = max(1, blocks.reduce(0) { $0 + $1.bytes })
+        let selected = blocks.first { $0.id == selectedBlock } ?? blocks.first
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                if blocks.isEmpty {
+                    LibraryAltEmptyView(title: "Nothing stored yet", message: "Upload something and it shows up here by destination and kind.", actionTitle: "Upload Files\u{2026}", action: context.upload)
+                } else {
+                    GeometryReader { proxy in
+                        let rects = Treemap.layout(blocks.map { Double($0.bytes) }, in: CGRect(origin: .zero, size: proxy.size))
+                        ZStack(alignment: .topLeading) {
+                            ForEach(Array(zip(blocks, rects)), id: \.0.id) { block, rect in
+                                tile(block, selected: block.id == selected?.id)
+                                    .frame(width: max(0, rect.width - 4), height: max(0, rect.height - 4))
+                                    .offset(x: rect.minX + 2, y: rect.minY + 2)
+                            }
+                        }
+                    }
+                    legend(blocks, total: total)
+                }
+            }
+            .padding(16)
+            Divider()
+            if let selected {
+                details(selected, total: total)
+                    .frame(width: 300)
+            }
+        }
+    }
+
+    private func color(_ block: Block) -> Color {
+        let base = Self.palette[block.colorIndex % Self.palette.count]
+        let shade: Double = switch block.kind {
+        case .video: 1.0
+        case .image: 0.78
+        case .archive: 0.9
+        case .document: 0.58
+        case .other: 0.42
+        }
+        return base.opacity(shade)
+    }
+
+    private func tile(_ block: Block, selected: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 10)
+            .fill(color(block))
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: "\(block.kind.titleString) \u{00B7} \(block.destinationName)").fontWeight(.semibold)
+                    Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.records.count) files"))")
+                }
+                .font(.callout)
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.25), radius: 2)
+                .padding(10)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary, lineWidth: selected ? 3 : 0))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+            .onTapGesture { selectedBlock = block.id }
+            .help("\(block.kind.titleString) \u{00B7} \(block.destinationName)")
+    }
+
+    private func legend(_ blocks: [Block], total: Int) -> some View {
+        let destinations = Dictionary(blocks.map { ($0.destinationID, ($0.destinationName, $0.colorIndex)) }, uniquingKeysWith: { first, _ in first })
+            .values.sorted { $0.1 < $1.1 }
+        return HStack(spacing: 14) {
+            ForEach(Array(destinations.enumerated()), id: \.offset) { _, entry in
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 3).fill(Self.palette[entry.1 % Self.palette.count]).frame(width: 12, height: 12)
+                    Text(verbatim: entry.0)
+                }
+            }
+            Spacer()
+            Text(verbatim: "\(String(localized: "\(LibraryBytes.string(total)) in \(destinations.count) destinations")) \u{00B7} \(String(localized: "sizes from this Mac\u{2019}s history"))")
+                .foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .lineLimit(1)
+    }
+
+    private func details(_ block: Block, total: Int) -> some View {
+        let cutoff = Date.now.addingTimeInterval(-90 * 86_400)
+        let old = block.records.filter { $0.createdAt < cutoff }
+        let destination = appState.destinationStore.destinations.first { $0.id == block.destinationID }
+        let canClean = destination.map(BucketCleanupWindowController.isAvailable(for:)) ?? false
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(block.kind.titleString) in \(block.destinationName)").font(.title3.weight(.semibold))
+                    Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.records.count) files")) \u{00B7} \(String(localized: "\((Double(block.bytes) / Double(total)).formatted(.percent.precision(.fractionLength(0)))) of all storage"))")
+                        .foregroundStyle(.secondary)
+                }
+                if !old.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Free up \(LibraryBytes.string(old.reduce(0) { $0 + $1.byteSize }))").font(.headline)
+                        Text(old.count == 1 ? String(localized: "1 file is older than 90 days. Clean Up shows what\u{2019}s in the bucket and lets you pick.") : String(localized: "\(old.count) files are older than 90 days. Clean Up shows what\u{2019}s in the bucket and lets you pick."))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let destination, canClean {
+                            Button("Clean Up\u{2026}", systemImage: "paintbrush") {
+                                BucketCleanupWindowController.shared.show(browser: browser(destination), appState: appState)
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
+                    .padding(14)
+                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: AktarRadius.card))
+                    .overlay(RoundedRectangle(cornerRadius: AktarRadius.card).strokeBorder(Color.primary.opacity(0.08)))
+                } else if let destination, canClean {
+                    Button("Clean Up\u{2026}", systemImage: "paintbrush") {
+                        BucketCleanupWindowController.shared.show(browser: browser(destination), appState: appState)
+                    }
+                }
+                Text("Largest files").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                Divider()
+                ForEach(block.records.sorted { $0.byteSize > $1.byteSize }.prefix(6)) { record in
+                    HStack(spacing: 10) {
+                        LibraryFillThumbnail(record: record)
+                            .frame(width: 32, height: 32)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        Text(record.localFilename).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Text(LibraryBytes.string(record.byteSize)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { context.zoom(record) }
+                    .contextMenu { context.menu(record) }
+                }
+            }
+            .padding(18)
+        }
+        .background(Color(nsColor: .underPageBackgroundColor).opacity(0.4))
+    }
+}
+
+/// Squarified treemap: rows of rectangles kept close to square.
+enum Treemap {
+    static func layout(_ values: [Double], in rect: CGRect) -> [CGRect] {
+        let total = values.reduce(0, +)
+        guard total > 0, rect.width > 0, rect.height > 0 else { return values.map { _ in .zero } }
+        let scale = Double(rect.width * rect.height) / total
+        var areas = values.map { $0 * scale }
+        var result: [CGRect] = []
+        var remaining = rect
+        while !areas.isEmpty {
+            let side = Double(min(remaining.width, remaining.height))
+            var row: [Double] = []
+            var best = Double.infinity
+            while let next = areas.first {
+                let candidate = row + [next]
+                let ratio = worst(candidate, side: side)
+                if row.isEmpty || ratio <= best {
+                    row = candidate
+                    best = ratio
+                    areas.removeFirst()
+                } else {
+                    break
+                }
+            }
+            let rowArea = row.reduce(0, +)
+            if remaining.width >= remaining.height {
+                let width = CGFloat(rowArea / Double(remaining.height))
+                var y = remaining.minY
+                for area in row {
+                    let height = CGFloat(area) / width
+                    result.append(CGRect(x: remaining.minX, y: y, width: width, height: height))
+                    y += height
+                }
+                remaining = CGRect(x: remaining.minX + width, y: remaining.minY, width: remaining.width - width, height: remaining.height)
+            } else {
+                let height = CGFloat(rowArea / Double(remaining.width))
+                var x = remaining.minX
+                for area in row {
+                    let width = CGFloat(area) / height
+                    result.append(CGRect(x: x, y: remaining.minY, width: width, height: height))
+                    x += width
+                }
+                remaining = CGRect(x: remaining.minX, y: remaining.minY + height, width: remaining.width, height: remaining.height - height)
+            }
+        }
+        return result
+    }
+
+    private static func worst(_ row: [Double], side: Double) -> Double {
+        let sum = row.reduce(0, +)
+        guard let largest = row.max(), let smallest = row.min(), sum > 0, side > 0 else { return .infinity }
+        let squared = side * side
+        return max(squared * largest / (sum * sum), (sum * sum) / (squared * smallest))
+    }
+}
