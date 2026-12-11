@@ -386,6 +386,14 @@ extension UploadManager {
         return jobs.contains { $0.actionID == id && $0.recordID == recordID }
     }
 
+    /// When Undo stops being offered for this history entry, if it's
+    /// offered now (the panel's countdown). Later while a file of the same
+    /// upload still goes.
+    func undoDeadline(recordID: UUID) -> Date? {
+        guard isUndoable(recordID: recordID), let id = undoableActionID else { return nil }
+        return actions[id]?.undoDeadline
+    }
+
     /// The Undo shortcut: takes back the latest upload while Undo is
     /// offered for it. False when there's nothing to undo.
     @discardableResult

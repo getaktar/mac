@@ -1,10 +1,17 @@
 import SwiftUI
 
+/// Where the onboarding window starts (the empty panel's links).
+enum OnboardingStart {
+    case importing
+    case guide
+}
+
 struct OnboardingView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var showForm = false
     @State private var showImport = false
+    @State private var showGuide = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -21,6 +28,15 @@ struct OnboardingView: View {
         }
         .padding(40)
         .frame(width: 420, height: 340)
+        .onAppear(perform: openRequestedStart)
+        .onChange(of: appState.requestedOnboardingStart) { openRequestedStart() }
+        .sheet(isPresented: $showGuide, onDismiss: {
+            if !appState.destinationStore.destinations.isEmpty {
+                dismissWindow(id: "onboarding")
+            }
+        }) {
+            CloudflareSetupView { showGuide = false }
+        }
         .sheet(isPresented: $showForm) {
             DestinationFormView(existing: nil) { config, credentials in
                 var config = config
@@ -39,6 +55,15 @@ struct OnboardingView: View {
             }
         }) {
             ImportDestinationView { showImport = false }
+        }
+    }
+
+    private func openRequestedStart() {
+        guard let start = appState.requestedOnboardingStart else { return }
+        appState.requestedOnboardingStart = nil
+        switch start {
+        case .importing: showImport = true
+        case .guide: showGuide = true
         }
     }
 }

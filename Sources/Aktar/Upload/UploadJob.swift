@@ -81,6 +81,15 @@ final class UploadJob: Identifiable {
         let earlyCopiedText: String?
     }
 
+    /// The file's size on disk, read once (the panel's "12.4 of 29.6 MB").
+    @ObservationIgnored private var cachedSize: Int64??
+    var fileSize: Int64? {
+        if let cachedSize { return cachedSize }
+        let size = (try? input.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+        cachedSize = .some(size)
+        return size
+    }
+
     /// Waiting or uploading: its file is still needed.
     var isActive: Bool {
         switch state {

@@ -31,6 +31,10 @@ final class AppState {
     /// The Settings tab to show next, by `SettingsTab` raw value; Settings
     /// switches to it and clears it.
     var requestedSettingsTab: String?
+    /// What the onboarding window opens with when the panel asks for it:
+    /// the import from another device, or the step-by-step bucket setup.
+    /// The window clears it.
+    var requestedOnboardingStart: OnboardingStart?
     /// A link from aktar://import for Settings > Destinations to open the
     /// import with; it clears it.
     var pendingImportLink: String?
