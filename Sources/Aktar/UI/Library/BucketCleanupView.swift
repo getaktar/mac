@@ -18,6 +18,7 @@ final class BucketCleanupModel {
     }
 
     enum Section: Hashable, CaseIterable {
+        case filters
         case duplicates
         case orphans
         case missing
@@ -29,7 +30,67 @@ final class BucketCleanupModel {
     var destination: DestinationConfig { browser.destination }
 
     private(set) var phase = Phase.idle
-    var section = Section.duplicates
+    var section = Section.filters
+
+    // MARK: Filters (folder, age, size, Library)
+
+    /// What the Library knows about a file: starred ones are never picked
+    /// for you; a link pasted in notes is worth a warning.
+    struct LibraryInfo {
+        let name: String
+        let starred: Bool
+        let noteLinks: Int
+    }
+
+    private(set) var library: [String: LibraryInfo] = [:]
+    var folderFilter: String? { didSet { selectFiltered() } }
+    var olderThanDays: Int? { didSet { selectFiltered() } }
+    var largerThanMB: Int? { didSet { selectFiltered() } }
+    var kindFilter: LibraryViewKind? { didSet { selectFiltered() } }
+    var onlyNotInLibrary = false { didSet { selectFiltered() } }
+    /// Set when another window asked for this cleanup ("Opened from Storage map").
+    var openedFrom: String?
+
+    var topFolders: [String] {
+        Array(Set(files.compactMap { file -> String? in
+            guard let slash = file.key.firstIndex(of: "/") else { return nil }
+            return String(file.key[...slash])
+        })).sorted()
+    }
+
+    var filtered: [BucketObject] {
+        let now = Date.now
+        return files.filter { file in
+            if let folderFilter, !file.key.hasPrefix(folderFilter) { return false }
+            if let olderThanDays, let date = file.lastModified, date > now.addingTimeInterval(-Double(olderThanDays) * 86_400) { return false }
+            if let largerThanMB, file.size < Int64(largerThanMB) * 1_000_000 { return false }
+            if onlyNotInLibrary, library[file.key] != nil { return false }
+            if let kindFilter, LibraryViewKind.of(filename: file.name) != kindFilter { return false }
+            return true
+        }
+        .sorted { $0.size > $1.size }
+    }
+
+    /// The filter's matches, starred ones left out.
+    func selectFiltered() {
+        guard phase == .done, section == .filters else { return }
+        selectedKeys = Set(filtered.filter { library[$0.key]?.starred != true }.map(\.key))
+    }
+
+    private func libraryInfos() -> [String: LibraryInfo] {
+        let id = destination.id
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.destinationID == id && $0.trashedAt == nil })
+        let records = (try? appState.repository.modelContext.fetch(descriptor)) ?? []
+        let notes = ((try? appState.repository.modelContext.fetch(FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.note != nil }))) ?? [])
+            .compactMap(\.note).filter { !$0.isEmpty }
+        var result: [String: LibraryInfo] = [:]
+        for record in records {
+            let link = record.shareURLString
+            let count = link.isEmpty ? 0 : notes.filter { $0.contains(link) }.count
+            result[record.objectKey] = LibraryInfo(name: record.localFilename, starred: record.isStarred, noteLinks: count)
+        }
+        return result
+    }
     private(set) var files: [BucketObject] = []
     private(set) var groups: [BucketCleanup.DuplicateGroup] = []
     private(set) var orphans: [BucketObject] = []
@@ -122,7 +183,9 @@ final class BucketCleanupModel {
         orphans = BucketCleanup.orphans(files: split.files, pages: split.pages, known: known)
         missing = BucketCleanup.missing(records, listed: Set(listed.map(\.key)))
         largest = BucketCleanup.largest(split.files)
+        library = libraryInfos()
         phase = .done
+        selectFiltered()
     }
 
     /// Every record of this destination on this Mac, synced ones too.
@@ -280,6 +343,7 @@ struct BucketCleanupView: View {
                 Spacer()
             case .done:
                 Picker("Section", selection: $model.section) {
+                    Text("Filters").tag(BucketCleanupModel.Section.filters)
                     Text("Duplicates (\(model.groups.count))").tag(BucketCleanupModel.Section.duplicates)
                     Text("Not in History (\(model.orphans.count))").tag(BucketCleanupModel.Section.orphans)
                     Text("Missing Files (\(model.missing.count))").tag(BucketCleanupModel.Section.missing)
@@ -287,6 +351,10 @@ struct BucketCleanupView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .onChange(of: model.section) { _, new in
+                    model.selectedKeys = []
+                    if new == .filters { model.selectFiltered() }
+                }
                 sectionContent
                 footer
             }
@@ -313,13 +381,25 @@ struct BucketCleanupView: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 14) {
+            Image(systemName: "paintbrush")
+                .font(.title2)
+                .foregroundStyle(AktarColor.signal)
+                .frame(width: 48, height: 48)
+                .background(AktarColor.signalSoft, in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: model.destination.name).font(.headline)
                 if model.phase == .done {
-                    Text("\(model.files.count) files, \(ByteCountFormatter.string(fromByteCount: model.totalSize, countStyle: .file))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Free up \(ByteCountFormatter.string(fromByteCount: model.selectedSize, countStyle: .file)) in \(model.destination.name)")
+                        .font(.title3.weight(.semibold))
+                    if model.section == .filters {
+                        Text("\(model.selectedKeys.count) of \(model.filtered.count) files selected \u{00B7} starred files are never selected for you")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("\(model.files.count) files, \(ByteCountFormatter.string(fromByteCount: model.totalSize, countStyle: .file))")
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Clean Up \(model.destination.name)").font(.title3.weight(.semibold))
                 }
             }
             Spacer()
@@ -338,6 +418,7 @@ struct BucketCleanupView: View {
     @ViewBuilder
     private var sectionContent: some View {
         switch model.section {
+        case .filters: filters
         case .duplicates: duplicates
         case .orphans: orphans
         case .missing: missing
@@ -346,6 +427,113 @@ struct BucketCleanupView: View {
     }
 
     // MARK: - Sections
+
+    private var filters: some View {
+        let rows = model.filtered
+        let linked = rows.filter { model.selectedKeys.contains($0.key) && (model.library[$0.key]?.noteLinks ?? 0) > 0 }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                chip(model.folderFilter.map { String(localized: "Folder: \($0)") } ?? String(localized: "Folder: All"), active: model.folderFilter != nil) {
+                    Button("All Folders") { model.folderFilter = nil }
+                    Divider()
+                    ForEach(model.topFolders, id: \.self) { folder in Button(folder) { model.folderFilter = folder } }
+                }
+                chip(model.olderThanDays.map { String(localized: "Older than \($0) days") } ?? String(localized: "Any age"), active: model.olderThanDays != nil) {
+                    Button("Any age") { model.olderThanDays = nil }
+                    ForEach([30, 90, 180, 365], id: \.self) { days in Button("Older than \(days) days") { model.olderThanDays = days } }
+                }
+                chip(model.largerThanMB.map { String(localized: "Larger than \($0) MB") } ?? String(localized: "Any size"), active: model.largerThanMB != nil) {
+                    Button("Any size") { model.largerThanMB = nil }
+                    ForEach([10, 50, 100, 500], id: \.self) { size in Button("Larger than \(size) MB") { model.largerThanMB = size } }
+                }
+                chip(model.kindFilter?.titleString ?? String(localized: "Type: All"), active: model.kindFilter != nil) {
+                    Button("All") { model.kindFilter = nil }
+                    Divider()
+                    ForEach(LibraryViewKind.allCases) { kind in Button(kind.title) { model.kindFilter = kind } }
+                }
+                Toggle("Not in Library", isOn: $model.onlyNotInLibrary)
+                    .toggleStyle(.button)
+                    .buttonBorderShape(.capsule)
+                Spacer()
+                if let openedFrom = model.openedFrom {
+                    Text(verbatim: openedFrom).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            List {
+                ForEach(rows) { object in filterRow(object) }
+            }
+            .overlay { if rows.isEmpty { emptyText("Nothing matches these filters.") } }
+            if let first = linked.first {
+                let notes = model.library[first.key]?.noteLinks ?? 0
+                Label(notes == 1
+                      ? String(localized: "Deleting breaks these links for good. \(first.name) is linked from a note in your Library.")
+                      : String(localized: "Deleting breaks these links for good. \(first.name) is linked from \(notes) notes in your Library."),
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(AktarColor.warning)
+            }
+        }
+    }
+
+    private func chip<Content: View>(_ title: String, active: Bool, @ViewBuilder content: () -> Content) -> some View {
+        Menu {
+            content()
+        } label: {
+            Text(verbatim: title)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(active ? .accentColor : nil)
+        .fixedSize()
+    }
+
+    private func filterRow(_ object: BucketObject) -> some View {
+        let info = model.library[object.key]
+        let folder = object.key.contains("/") ? String(object.key[...object.key.lastIndex(of: "/")!]) : ""
+        return Toggle(isOn: Binding(
+            get: { model.selectedKeys.contains(object.key) },
+            set: { isOn in
+                if isOn { model.selectedKeys.insert(object.key) } else { model.selectedKeys.remove(object.key) }
+            }
+        )) {
+            HStack(spacing: 10) {
+                Image(systemName: FileKindIcon.symbolName(for: object.name))
+                    .frame(width: 24)
+                    .foregroundStyle(.secondary)
+                Text(verbatim: object.name).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: folder).font(AktarFont.mono).foregroundStyle(.secondary).lineLimit(1)
+                    .frame(width: 150, alignment: .leading)
+                Text(verbatim: ByteCountFormatter.string(fromByteCount: object.size, countStyle: .file))
+                    .frame(width: 80, alignment: .trailing)
+                Text(object.lastModified.map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 70, alignment: .trailing)
+                libraryStatus(info)
+                    .frame(width: 190, alignment: .leading)
+            }
+        }
+        .toggleStyle(.checkbox)
+        .opacity(info?.starred == true ? 0.6 : 1)
+    }
+
+    private func libraryStatus(_ info: BucketCleanupModel.LibraryInfo?) -> some View {
+        Group {
+            if let info {
+                if info.starred {
+                    Text("Starred \u{00B7} kept").foregroundStyle(.secondary)
+                } else if info.noteLinks > 0 {
+                    Text(info.noteLinks == 1 ? String(localized: "In Library \u{00B7} link in a note") : String(localized: "In Library \u{00B7} link in \(info.noteLinks) notes"))
+                        .foregroundStyle(AktarColor.warning)
+                } else {
+                    Text("In Library")
+                }
+            } else {
+                Text("Not in Library").foregroundStyle(.secondary)
+            }
+        }
+        .lineLimit(1)
+    }
 
     private var duplicates: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -480,7 +668,20 @@ struct BucketCleanupView: View {
                 .frame(maxHeight: 60)
             }
             HStack {
-                if model.section == .missing {
+                if model.section == .filters {
+                    Spacer()
+                    if model.isDeleting {
+                        ProgressView().controlSize(.small)
+                    }
+                    Button("Cancel") { NSApp.keyWindow?.close() }
+                        .keyboardShortcut(.cancelAction)
+                    Button(model.selectedKeys.count == 1 ? String(localized: "Delete 1 File\u{2026}") : String(localized: "Delete \(model.selectedKeys.count) Files\u{2026}"), role: .destructive) {
+                        isConfirmingDelete = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                    .disabled(model.selectedKeys.isEmpty || model.isDeleting)
+                } else if model.section == .missing {
                     Spacer()
                     Button("Remove from History\u{2026}") { isConfirmingRemove = true }
                         .disabled(model.selectedMissing.isEmpty)
@@ -513,9 +714,13 @@ final class BucketCleanupWindowController: NSObject, NSWindowDelegate {
         return capabilities.keys && capabilities.list && destination.preset != .nextcloud && destination.preset != .pcloud
     }
 
-    func show(browser: BucketBrowserModel, appState: AppState) {
+    func show(browser: BucketBrowserModel, appState: AppState, kind: LibraryViewKind? = nil, olderThanDays: Int? = nil, openedFrom: String? = nil) {
         window?.close()
         let model = BucketCleanupModel(browser: browser, appState: appState)
+        model.kindFilter = kind
+        model.olderThanDays = olderThanDays
+        model.openedFrom = openedFrom
+        if openedFrom != nil { model.scan() }
         let view = BucketCleanupView(model: model).environment(appState)
         let hosting = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: hosting)
@@ -523,7 +728,7 @@ final class BucketCleanupWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.title = String(localized: "Clean Up \(browser.destination.name)")
-        window.setContentSize(NSSize(width: 720, height: 560))
+        window.setContentSize(NSSize(width: 860, height: 640))
         self.window = window
         NSApp.activate(ignoringOtherApps: true)
         window.center()

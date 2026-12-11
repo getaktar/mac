@@ -836,7 +836,10 @@ struct LibraryStorageLayout: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if let destination, canClean {
                             Button("Clean Up\u{2026}", systemImage: "paintbrush") {
-                                BucketCleanupWindowController.shared.show(browser: browser(destination), appState: appState)
+                                BucketCleanupWindowController.shared.show(
+                                    browser: browser(destination), appState: appState, kind: block.kind, olderThanDays: 90,
+                                    openedFrom: String(localized: "Opened from Storage map")
+                                )
                             }
                             .buttonStyle(.borderedProminent)
                         }

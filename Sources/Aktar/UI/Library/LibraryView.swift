@@ -94,7 +94,7 @@ struct LibraryView: View {
 
     var body: some View {
         Group {
-            if showsStandardLayout {
+            if showsStandardLayout && source != .brokenLinks {
                 standardSplit
             } else {
                 alternateSplit
@@ -248,9 +248,9 @@ struct LibraryView: View {
                     }
                 }
         }
-        .onAppear { alternateColumns = layout.hidesSidebar ? .detailOnly : .all }
+        .onAppear { alternateColumns = layout.hidesSidebar && source != .brokenLinks ? .detailOnly : .all }
         .onChange(of: layout) { _, new in
-            alternateColumns = new.hidesSidebar ? .detailOnly : .all
+            alternateColumns = new.hidesSidebar && source != .brokenLinks ? .detailOnly : .all
         }
     }
 
@@ -284,7 +284,9 @@ struct LibraryView: View {
     @ViewBuilder
     private var alternateContent: some View {
         let context = alternateContext
-        if layout.followsSource, records.isEmpty, activeJobs.isEmpty {
+        if source == .brokenLinks {
+            BrokenLinksPage(records: records, zoom: { zoomedRecord = $0 }, menu: { AnyView(contextMenuContent(for: $0)) })
+        } else if layout.followsSource, records.isEmpty, activeJobs.isEmpty {
             LibraryAltEmptyView(title: "No uploads yet", message: "Drop files on this window, or upload them from the menu bar.", actionTitle: "Upload Files\u{2026}") { chooseAndUpload() }
         } else if layout.followsSource, context.records.isEmpty {
             LibraryAltEmptyView(title: "Nothing to show", message: searchText.isEmpty ? LocalizedStringKey(emptyFilterText) : "No uploads match the search.", actionTitle: searchText.isEmpty ? nil : "Clear Search") { searchText = "" }
@@ -328,6 +330,7 @@ struct LibraryView: View {
     }
 
     private var alternateTitle: String {
+        if source == .brokenLinks { return String(localized: "Broken Links") }
         switch layout {
         case .board: return String(localized: "Destinations")
         case .columns: return String(localized: "Buckets")
@@ -347,6 +350,7 @@ struct LibraryView: View {
     }
 
     private var alternateSubtitle: String {
+        if source == .brokenLinks { return BrokenLinksPage.subtitle(count: brokenCount, lastRun: appState.linkHealth.lastRun) }
         switch layout {
         case .board: return String(localized: "Uploads in each destination")
         case .columns: return String(localized: "Browse what\u{2019}s actually in storage")
@@ -1277,6 +1281,12 @@ private struct LibraryRowView: View {
                     if notHere {
                         Label("Not on this device", systemImage: "icloud.slash")
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    if let linkHealth, linkHealth.isBroken {
+                        Text(LinkHealth.brokenRowLabel(linkHealth.state))
+                            .foregroundStyle(AktarColor.warning)
                             .lineLimit(1)
                             .fixedSize()
                     }

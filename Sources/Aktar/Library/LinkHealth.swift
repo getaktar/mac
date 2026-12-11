@@ -161,6 +161,15 @@ enum LinkHealth {
     }
 
     /// "Not found", "Certificate expired", ...
+    /// The orange note on a broken row in History.
+    static func brokenRowLabel(_ state: State) -> String {
+        switch state {
+        case .notFound: String(localized: "Link broken \u{00B7} 404")
+        case .forbidden: String(localized: "Link broken \u{00B7} 403")
+        default: String(localized: "Link broken")
+        }
+    }
+
     static func label(_ state: State, reason: TLSKind?) -> String {
         switch state {
         case .ok: String(localized: "Working")

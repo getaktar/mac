@@ -71,6 +71,20 @@ enum LibraryViewKind: String, CaseIterable, Identifiable {
         }
     }
 
+    /// From the name alone, for bucket files no record describes.
+    static func of(filename: String) -> LibraryViewKind {
+        let ext = (filename as NSString).pathExtension.lowercased()
+        guard let type = UTType(filenameExtension: ext) else { return .other }
+        if type.conforms(to: .image) { return .image }
+        if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
+        if ["zip", "gz", "tgz", "7z", "rar", "tar", "xz", "bz2", "dmg", "sxb"].contains(ext) || type.conforms(to: .archive) { return .archive }
+        if type.conforms(to: .text) || type.conforms(to: .pdf) || type.conforms(to: .presentation) || type.conforms(to: .spreadsheet)
+            || ["md", "markdown", "pages", "numbers", "key", "doc", "docx"].contains(ext) {
+            return .document
+        }
+        return .other
+    }
+
     static func of(_ record: UploadRecord) -> LibraryViewKind {
         let mime = record.mimeType.lowercased()
         if mime.hasPrefix("image/") { return .image }

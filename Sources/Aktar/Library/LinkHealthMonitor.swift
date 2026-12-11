@@ -76,7 +76,34 @@ final class LinkHealthMonitor {
 
     func entry(for id: UUID) -> Entry? { entries[id] }
 
-    var brokenIDs: Set<UUID> { Set(entries.filter { $0.value.isBroken }.keys) }
+    /// Broken links the user hasn't set aside.
+    var brokenIDs: Set<UUID> { Set(entries.filter { $0.value.isBroken && ignored[$0.key] == nil }.keys) }
+
+    /// Broken links set aside with Ignore ("Deleted on purpose"), and when.
+    private(set) var ignored: [UUID: Date] = LinkHealthMonitor.loadIgnored()
+
+    static let ignoredKey = "linkHealthIgnored"
+
+    var ignoredBrokenIDs: Set<UUID> { Set(entries.filter { $0.value.isBroken && ignored[$0.key] != nil }.keys) }
+
+    func ignore(_ id: UUID) {
+        ignored[id] = .now
+        saveIgnored()
+    }
+
+    func stopIgnoring(_ id: UUID) {
+        ignored.removeValue(forKey: id)
+        saveIgnored()
+    }
+
+    private static func loadIgnored() -> [UUID: Date] {
+        let raw = UserDefaults.standard.dictionary(forKey: ignoredKey) as? [String: Date] ?? [:]
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+    }
+
+    private func saveIgnored() {
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: ignored.map { ($0.key.uuidString, $0.value) }), forKey: Self.ignoredKey)
+    }
 
     /// A link the user fixed or removed: its mark goes.
     func forget(_ id: UUID) {
