@@ -128,28 +128,28 @@ ok('gallery without notes or steps is unchanged');
 await go('steps.html');
 assert.equal(await page.$eval('h1', (h) => h.textContent), 'Steps <b>8 Dec</b>');
 assert.equal(await page.title(), 'Steps <b>8 Dec</b>');
-assert.deepEqual(await page.$$eval('.tile .num', (l) => l.map((x) => x.textContent)), ['1.', '2.', '3.']);
+assert.deepEqual(await page.$$eval('.tile .num', (l) => l.map((x) => x.textContent)), ['1', '2', '3']);
 assert.equal(await page.$('.tile .note i'), null, 'notes are text, not HTML');
 assert.equal(await page.$eval('.tile .note', (n) => n.textContent), 'Open <i>Settings</i>\nthen Capture');
 assert.equal(await page.$eval('.tile .note', (n) => getComputedStyle(n).whiteSpace), 'pre-line');
 assert.ok((await page.$eval('.tile .note', (n) => n.getBoundingClientRect().height)) > 20, 'the line break is kept');
 assert.equal(await page.$$eval('.tile .note', (l) => l[1].textContent.length), 500);
 assert.equal(await page.$$eval('.tile .note', (l) => l.length), 2);
-const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--acc').trim());
 assert.equal(await page.$eval('.tile .num', (n) => getComputedStyle(n).backgroundColor), await page.evaluate((c) => { const d = document.createElement('div'); d.style.color = c; document.body.appendChild(d); const v = getComputedStyle(d).color; d.remove(); return v; }, accent));
 await page.click('a.tile');
 await page.waitForSelector('.lb img');
-assert.equal(await page.$eval('.lbbar .num', (n) => n.textContent), '1.');
+assert.equal(await page.$eval('.lbbar .num', (n) => n.textContent), '1');
 assert.equal(await page.$eval('.lbnote', (n) => n.textContent), 'Open <i>Settings</i>\nthen Capture');
 await page.keyboard.press('ArrowRight');
-assert.equal(await page.$eval('.lbbar .num', (n) => n.textContent), '2.');
+assert.equal(await page.$eval('.lbbar .num', (n) => n.textContent), '2');
 assert.equal(await page.$eval('.lbnote', (n) => n.textContent.length), 500);
 await page.keyboard.press('Escape');
 ok('steps: title, numbers in the accent colour, notes under the image and in the lightbox');
 
 await go('gallery.html?embed=1');
 assert.ok(await page.$eval('html', (h) => h.classList.contains('embed')));
-assert.equal(await page.$eval('.row', (r) => getComputedStyle(r).display), 'none');
+assert.equal(await page.$eval('.top', (r) => getComputedStyle(r).display), 'none');
 assert.equal(await page.$eval('footer a', (a) => a.href), `${base}/gallery.html`);
 ok('embed view hides chrome and links to the page');
 
@@ -162,8 +162,8 @@ assert.equal(code, `<iframe src="${base}/file-csv.html?embed=1" title="data.csv"
 ok('embed code');
 
 await go('themed.html');
-assert.equal(await page.$eval('.brand span', (s) => s.textContent), 'ACME');
-assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#123456');
+assert.equal(await page.$eval('.host span', (s) => s.textContent), 'ACME');
+assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()), '#123456');
 assert.equal(await page.$eval('link[rel=icon]', (l) => l.href), `${base}/shot.png`);
 assert.match(await page.$eval('footer', (f) => f.textContent), /ACME Inc\.Shared with Aktar/);
 ok('theme: preset, accent, logo, footer, favicon');

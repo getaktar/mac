@@ -611,6 +611,18 @@ Clicking an image or video tile opens it full screen: ←/→, swipe, Esc,
 Open ↗. Other files still open in a new tab. Editing a gallery after it's
 made is app work (Library), not in the page.
 
+### Layout (2026-12 redesign)
+
+- A centered top bar: a lock with the page's host name (or the theme's
+  logo and name), then the page's actions as pill buttons; the main action
+  (Download, Download all, Copy text) is filled with the accent.
+- File: a large rounded preview, the name and a meta line under it. Gallery
+  and steps: a title, a meta line, a grid (steps: one column, numbered
+  circles in the accent colour). Text: a mono meta line and the text in a
+  rounded block. Encrypted and request pages: centered, with a round icon.
+- Footer: the Aktar mark and "Shared with Aktar · no tracking"
+  (`sharedWith`, `noTracking`).
+
 ### Themes (AKT-84)
 
 `theme` (optional): `{ "preset", "accent", "name", "logo", "footer",
@@ -620,8 +632,8 @@ made is app work (Library), not in the page.
   `paper`, `mono`, `night`, `ocean`; absent or unknown is the default (light
   or dark by the visitor's setting).
 - `accent`: `#rrggbb` only.
-- `name` (80 characters) and `logo` (http/https image) at the top; a logo
-  that fails to load is removed.
+- `name` (80 characters) and `logo` (http/https image) at the top, in place
+  of the lock and host name; a logo that fails to load is removed.
 - `footer`: a line of text (200 characters) above "Shared with Aktar".
 - `favicon`: an http/https image for the tab.
 
