@@ -360,3 +360,41 @@ extension UploadManager {
         }
     }
 }
+
+// MARK: - A page for an upload made without one (local API)
+
+extension UploadManager {
+    enum SharePageError: LocalizedError {
+        case notAllowed
+        case encrypted
+
+        var errorDescription: String? {
+            switch self {
+            case .notAllowed: String(localized: "This upload\u{2019}s destination can\u{2019}t hold share pages.")
+            case .encrypted: String(localized: "An encrypted upload already opens through its own page.")
+            }
+        }
+    }
+
+    /// The upload's share page: the one it has, or one written now next to
+    /// the file (docs/screen-recording.md, part 4). `created` says which.
+    func ensureSharePage(for record: UploadRecord) async throws -> (url: URL, created: Bool) {
+        if let existing = record.sharePageURL { return (existing, false) }
+        guard !record.isEncrypted else { throw SharePageError.encrypted }
+        guard let destination = destinationStore.destination(id: record.destinationID),
+              destination.capabilities.sharePages, destination.encryption == nil else { throw SharePageError.notAllowed }
+        let provider = StorageBackends.make(config: destination, credentials: try KeychainService.load(for: destination.id))
+        let (fileLink, signedUntil) = try await link(toKey: record.objectKey, destination: destination, provider: provider)
+        let thumbnail = record.thumbnailURL.flatMap(URL.init(string:))
+        let page = singlePage(
+            filename: record.localFilename, fileLink: fileLink, size: Int64(record.byteSize), contentType: record.mimeType,
+            thumbnailLink: thumbnail, text: nil, expires: Self.pageExpiry([record.expiresAt, signedUntil]), encrypted: nil
+        )
+        let pageKey = SharePages.pageKey(forFileKey: record.objectKey)
+        try await writePage(page, key: pageKey, provider: provider, destination: destination)
+        record.sharePageKey = pageKey
+        repository.save()
+        guard let url = record.sharePageURL else { throw StorageError.invalidPublicBaseURL }
+        return (url, true)
+    }
+}

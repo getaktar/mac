@@ -4,6 +4,7 @@
 #
 #   crates/sftp-core  ->  rust/sftp-core   (SFTP and SCP)
 #   crates/ftp-core   ->  rust/ftp-core    (FTP and FTPS)
+#   crates/gif-core   ->  rust/gif-core    (GIF encoding; docs/recording-tools.md)
 #
 # With --check, only compares them and fails when any copy differs
 # (release.sh and CI-minded runs use that). The script keeps its name so
@@ -22,7 +23,7 @@ if [[ "${1:-}" == "--check" ]]; then
   CHECK=1
 fi
 
-CRATES=(sftp-core ftp-core)
+CRATES=(sftp-core ftp-core gif-core)
 
 DESKTOP="${DESKTOP_REPO:-}"
 if [[ -z "$DESKTOP" ]]; then
@@ -34,7 +35,7 @@ if [[ -z "$DESKTOP" ]]; then
   done
 fi
 if [[ -z "$DESKTOP" ]]; then
-  echo "The desktop repo (with crates/sftp-core and crates/ftp-core) isn't next to this one. Set DESKTOP_REPO." >&2
+  echo "The desktop repo (with crates/sftp-core, crates/ftp-core and crates/gif-core) isn't next to this one. Set DESKTOP_REPO." >&2
   exit 2
 fi
 for crate in "${CRATES[@]}"; do

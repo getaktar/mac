@@ -20,6 +20,8 @@ extension Notification.Name {
 ///     aktar://connect?callback=raycast://extensions/<author>/<extension>/<command>
 ///     aktar://connect?callback=obsidian://aktar-connect
 ///     aktar://pcloud#access_token=...   the answer of Sign in with pCloud
+///     aktar://widget/paste|capture|record?token=   a widget's button
+///     aktar://widget/show?id=<upload>   a widget's upload in the Library
 ///     aktar://import#<data>      open Settings > Destinations to import a
 ///                                destination shared from another device
 ///                                (the transfer code is still asked for)
@@ -56,6 +58,10 @@ enum URLSchemeHandler {
             // The answer of "Sign in with pCloud"; only taken while the
             // form that asked waits for it (its `state`).
             PCloudSignIn.shared.receive(url)
+        case "widget":
+            // The widgets' buttons (docs/checks-and-extras.md, part 6);
+            // checked against the token only they can read.
+            appState.widgets.handle(url, appState: appState)
         case "import":
             // Never saves by itself: it only fills in the link, and the
             // transfer code and Import are still up to the user.

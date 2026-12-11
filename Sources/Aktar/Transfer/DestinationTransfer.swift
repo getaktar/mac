@@ -309,6 +309,8 @@ enum DestinationTransfer {
             }
             destination["imageProcessing"] = object
         }
+        if let video = config.videoProcessing, !video.isOff { destination["videoProcessing"] = ["format": video.format.rawValue] }
+        if let audio = config.audioProcessing, !audio.isOff { destination["audioProcessing"] = ["format": audio.format.rawValue] }
         if let thumbnails = config.thumbnails { destination["thumbnails"] = thumbnails.rawValue }
         if let prefix = config.thumbnailPrefix { destination["thumbnailPrefix"] = prefix }
         if let routing = config.useFor, !routing.isEmpty {
@@ -443,7 +445,7 @@ enum DestinationTransfer {
             httpUploader = uploader
         }
 
-        let destination = DestinationConfig(
+        var destination = DestinationConfig(
             id: id,
             name: name,
             preset: preset,
@@ -486,6 +488,11 @@ enum DestinationTransfer {
             immichLinks: preset == .immich ? string(object["immichLinks"]).flatMap(ImmichLinks.init(rawValue:)) : nil,
             pageTheme: pageTheme(object["pageTheme"])
         )
+        // An unknown format reads as off (docs/screen-recording.md, part 3).
+        destination.videoProcessing = (object["videoProcessing"] as? [String: Any]).flatMap { string($0["format"]) }
+            .flatMap(VideoProcessing.Format.init(rawValue:)).flatMap { $0 == .original ? nil : VideoProcessing(format: $0) }
+        destination.audioProcessing = (object["audioProcessing"] as? [String: Any]).flatMap { string($0["format"]) }
+            .flatMap(AudioProcessing.Format.init(rawValue:)).flatMap { $0 == .original ? nil : AudioProcessing(format: $0) }
         let credentials = StorageCredentials(
             accessKeyId: accessKeyId,
             secretAccessKey: secretAccessKey,

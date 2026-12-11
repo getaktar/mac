@@ -6,6 +6,8 @@ import SwiftUI
 /// time has run out. It also shows one as a QR code.
 struct RecordTemporaryLinkMenu: View {
     let record: UploadRecord
+    /// "Copy New Link" in Broken Links (docs/checks-and-extras.md, part 2).
+    var title: LocalizedStringKey = "Copy Temporary Link"
     @Environment(AppState.self) private var appState
 
     var body: some View {
@@ -20,7 +22,7 @@ struct RecordTemporaryLinkMenu: View {
     }
 
     private var menu: some View {
-        Menu("Copy Temporary Link") {
+        Menu(title) {
             ForEach(TemporaryLinkDuration.allCases) { duration in
                 Button(duration.title) {
                     Task {

@@ -73,10 +73,14 @@ final class QuickAccessModel {
     let thumbnail: NSImage?
     var recordID: UUID?
     var isUploading = false
+    /// A screen recording: dragged out as the MP4; Edit opens the trim
+    /// editor, More has Convert to GIF, no Pin.
+    let isRecording: Bool
 
     init(capture: CapturesFolder.Capture) {
         captureID = capture.id
-        fileURL = capture.currentImageURL
+        isRecording = capture.isRecording
+        fileURL = capture.isRecording ? capture.outputURL : capture.currentImageURL
         thumbnail = CaptureImageIO.thumbnail(capture.currentImageURL, maxPixels: 480).map { NSImage(cgImage: $0, size: .zero) }
     }
 }
@@ -152,6 +156,11 @@ final class QuickAccessCard {
     }
 
     func save() { CaptureCenter.shared.saveAs(model.captureID) }
+
+    func convertToGIF() {
+        CaptureCenter.shared.convertToGIF(model.captureID)
+        close()
+    }
 }
 
 final class QuickAccessPanel: NSPanel {
@@ -199,9 +208,19 @@ private struct QuickAccessView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: 130)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
-                // Dragged out as the PNG file.
+                // Dragged out as the PNG (or MP4) file.
                 .onDrag { NSItemProvider(contentsOf: model.fileURL) ?? NSItemProvider() }
-                .help("Drag the image into another app")
+                .overlay(alignment: .bottomLeading) {
+                    if model.isRecording {
+                        Image(systemName: "video.fill")
+                            .font(.caption)
+                            .foregroundStyle(.white)
+                            .padding(5)
+                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
+                            .padding(6)
+                    }
+                }
+                .help(model.isRecording ? "Drag the recording into another app" : "Drag the image into another app")
 
                 Button { card.close() } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -222,10 +241,24 @@ private struct QuickAccessView: View {
                 }
                 Button("Copy") { card.copy() }
                 Spacer(minLength: 0)
-                Button { card.edit() } label: { Image(systemName: "pencil.tip.crop.circle") }
-                    .help("Edit")
-                Button { card.pin() } label: { Image(systemName: "pin") }
-                    .help("Pin")
+                if model.isRecording {
+                    Button { card.edit() } label: { Image(systemName: "timeline.selection") }
+                        .help("Edit")
+                    Menu {
+                        Button("Convert to GIF") { card.convertToGIF() }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("More")
+                } else {
+                    Button { card.edit() } label: { Image(systemName: "pencil.tip.crop.circle") }
+                        .help("Edit")
+                    Button { card.pin() } label: { Image(systemName: "pin") }
+                        .help("Pin")
+                }
                 Button { card.save() } label: { Image(systemName: "square.and.arrow.down") }
                     .help("Save\u{2026}")
             }

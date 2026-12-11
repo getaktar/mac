@@ -25,6 +25,10 @@ extension KeyboardShortcuts.Name {
     /// The same, then the link is pasted. Unset by default.
     static let captureUploadAndPaste = Self("captureUploadAndPaste")
 
+    /// Starts a screen recording (the overlay in record mode), or stops
+    /// the one running (docs/screen-recording.md). Unset by default.
+    static let recordScreen = Self("recordScreen")
+
     /// Reads the QR codes in a selected area of the screen; see
     /// `QRCodeReader`. Unset by default.
     static let readQRCode = Self("readQRCode")

@@ -17,6 +17,8 @@ private enum LibrarySource: Hashable {
     /// The Library's own lists (docs/library.md): History filtered to
     /// starred uploads, a collection or a tag; galleries; statistics.
     case starred
+    /// Links that stopped working (docs/checks-and-extras.md, part 2).
+    case brokenLinks
     case collection(UUID)
     case tag(UUID)
     case galleries
@@ -25,7 +27,7 @@ private enum LibrarySource: Hashable {
     /// The History list, filtered or not.
     var showsHistory: Bool {
         switch self {
-        case .history, .starred, .collection, .tag: true
+        case .history, .starred, .brokenLinks, .collection, .tag: true
         default: false
         }
     }
@@ -198,6 +200,12 @@ struct LibraryView: View {
 
     // MARK: - Source list
 
+    /// Broken links still in the list.
+    private var brokenCount: Int {
+        let broken = appState.linkHealth.brokenIDs
+        return records.filter { broken.contains($0.id) }.count
+    }
+
     private var sourceList: some View {
         let library = appState.repository.library
         let snapshot = library.snapshot
@@ -209,6 +217,9 @@ struct LibraryView: View {
                 Label("Starred", systemImage: "star")
                     .badge(records.filter(\.isStarred).count)
                     .tag(LibrarySource.starred)
+                Label("Broken Links", systemImage: "link.badge.plus")
+                    .badge(brokenCount)
+                    .tag(LibrarySource.brokenLinks)
                 Label("Requests", systemImage: "tray.and.arrow.down")
                     .tag(LibrarySource.requests)
                 if appState.destinationStore.destinations.contains(where: \.usesTrash) {
@@ -303,6 +314,12 @@ struct LibraryView: View {
             if case .bucket(let id) = source, !destinations.contains(where: { $0.id == id }) {
                 source = .history
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LibraryNavigator.notification)) { notification in
+            // Show in Aktar from Finder (docs/checks-and-extras.md, part 5).
+            guard let id = notification.object as? UUID else { return }
+            source = .history
+            selectedIDs = [id]
         }
         .onChange(of: source) { _, new in
             // Another filter: the selection starts over.
@@ -472,7 +489,8 @@ struct LibraryView: View {
             subtitle: rowSubtitle(record),
             tags: snapshot.tags(of: record.id),
             snippet: textSnippet(for: record),
-            notHere: isNotHere(record)
+            notHere: isNotHere(record),
+            linkHealth: appState.linkHealth.entry(for: record.id)
         )
         .contextMenu { contextMenuContent(for: record) }
         // Drag to a collection in the sidebar: the selection when the row
@@ -491,6 +509,7 @@ struct LibraryView: View {
         let label: String
         switch source {
         case .starred: label = String(localized: "Starred")
+        case .brokenLinks: label = String(localized: "Broken Links")
         case .tag(let id): label = String(localized: "Tag: \(snapshot.tag(id)?.name ?? "")")
         case .collection(let id): label = String(localized: "Collection: \(snapshot.collection(id)?.name ?? "")")
         default: return nil
@@ -514,6 +533,7 @@ struct LibraryView: View {
     private var emptyFilterText: String {
         switch source {
         case .starred: String(localized: "Nothing starred yet. Press S to star the selected uploads.")
+        case .brokenLinks: String(localized: "No broken links. Aktar checks the links of the last 90 days once a day; Check Links Now checks them right away.")
         case .tag: String(localized: "No uploads with this tag.")
         case .collection: String(localized: "This collection is empty. Drag uploads here, or use Add to Collection.")
         default: String(localized: "No uploads")
@@ -532,6 +552,15 @@ struct LibraryView: View {
             .help("Search help")
             .popover(isPresented: $showsSearchHelp) { SearchHelpView() }
             Spacer()
+            if source == .brokenLinks {
+                Button(appState.linkHealth.isRunning
+                       ? String(localized: "Checking \(appState.linkHealth.progress.done) of \(appState.linkHealth.progress.total)\u{2026}")
+                       : String(localized: "Check Links Now")) {
+                    Task { await appState.linkHealth.run() }
+                }
+                .disabled(appState.linkHealth.isRunning)
+                .font(.caption)
+            }
             if !availableWatchedFolders.isEmpty {
                 Menu(sourceFilterLabel) {
                     Button("All Sources") { sourceFilter = nil }
@@ -617,9 +646,29 @@ struct LibraryView: View {
             Button("Copy \(targets.count) as Markdown") {
                 ClipboardService.copy(targets.map { markdown(for: $0) }.joined(separator: "\n"))
             }
+            let images = targets.filter { $0.mimeType.hasPrefix("image/") && $0.mimeType != "image/svg+xml" && !$0.isEncrypted }
+            if (CombineLayout.minImages...CombineLayout.maxImages).contains(images.count) {
+                Button("Combine \(images.count) Images\u{2026}") {
+                    CombineWindowController.showRecords(images, appState: appState)
+                }
+            }
             Divider()
             LibraryBulkMenu(actions: actions, ids: targets.map(\.id), collectionFilter: collectionFilter)
         } else {
+            if let health = appState.linkHealth.entry(for: record.id), health.isBroken {
+                Section(LinkHealth.label(health.state, reason: health.reason)) {
+                    if appState.destinationStore.canAddressByKey(record), !isNotHere(record) {
+                        Button("Re-upload\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                    }
+                    RecordTemporaryLinkMenu(record: record, title: "Copy New Link")
+                    Button("Remove from History", role: .destructive) {
+                        appState.uploadManager.removeFromHistory(record)
+                        appState.linkHealth.forget(record.id)
+                        selectedIDs.remove(record.id)
+                    }
+                }
+                Divider()
+            }
             RecordShortLinkMenuItems(record: record)
             Button("Copy Markdown") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown)) }
             Button("Copy HTML") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .html)) }
@@ -643,6 +692,9 @@ struct LibraryView: View {
                     // docs/capture-editor.md: saving replaces the file at its key.
                     if CaptureCenter.shared.canEditAgain(record) {
                         Button("Edit Again\u{2026}") { CaptureCenter.shared.editAgain(record) }
+                    }
+                    if GIFTasks.canConvert(record) {
+                        Button("Convert to GIF") { GIFTasks.shared.convertAndUpload(record, appState: appState) }
                     }
                 }
                 PageLinkMenuItem(record: record)
@@ -782,6 +834,9 @@ struct LibraryView: View {
         switch source {
         case .starred:
             result = result.filter(\.isStarred)
+        case .brokenLinks:
+            let broken = appState.linkHealth.brokenIDs
+            result = result.filter { broken.contains($0.id) }
         case .tag(let id):
             let members = Set(snapshot.memberships(.tag, groupID: id))
             result = result.filter { members.contains($0.id) }
@@ -1010,6 +1065,8 @@ private struct LibraryRowView: View {
     var snippet: AttributedString?
     /// Synced from a destination that isn't on this Mac.
     var notHere = false
+    /// Its link's last check (docs/checks-and-extras.md, part 2).
+    var linkHealth: LinkHealthMonitor.Entry? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -1023,6 +1080,14 @@ private struct LibraryRowView: View {
                         .help(record.localFilename)
                     if record.isStarred {
                         Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                    }
+                    if let linkHealth, linkHealth.isBroken {
+                        Image(systemName: "exclamationmark.circle.fill").font(.caption2).foregroundStyle(.red)
+                            .help(LinkHealth.label(linkHealth.state, reason: linkHealth.reason))
+                            .accessibilityLabel(LinkHealth.label(linkHealth.state, reason: linkHealth.reason))
+                    } else if linkHealth?.state == .expiring {
+                        Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.orange)
+                            .help(LinkHealth.label(.expiring, reason: nil))
                     }
                     if let note = record.note, !note.isEmpty {
                         Image(systemName: "note.text").font(.caption2).foregroundStyle(.secondary)
@@ -2000,6 +2065,9 @@ private struct UploadDetailView: View {
                         Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
                         if CaptureCenter.shared.canEditAgain(record) {
                             Button("Edit Again\u{2026}") { CaptureCenter.shared.editAgain(record) }
+                        }
+                        if GIFTasks.canConvert(record) {
+                            Button("Convert to GIF") { GIFTasks.shared.convertAndUpload(record, appState: appState) }
                         }
                     }
                     PageLinkMenuItem(record: record)

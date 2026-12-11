@@ -21,103 +21,103 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar verwendet die Kamera, um den QR-Code eines Ziels zu scannen, das du von deinem anderen Gerät teilst."
+            "value" : "Aktar verwendet die Kamera, um den QR-Code eines Ziels zu scannen, das du von deinem anderen Gerät teilst. Und für die Kamerablase in Bildschirmaufnahmen, wenn du sie einschaltest."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar uses the camera to scan the QR code of a destination shared from your other device."
+            "value" : "Aktar uses the camera to scan the QR code of a destination shared from your other device. And for the webcam bubble in screen recordings, when you turn it on."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar usa la cámara para escanear el código QR de un destino compartido desde tu otro dispositivo."
+            "value" : "Aktar usa la cámara para escanear el código QR de un destino compartido desde tu otro dispositivo. Y para la burbuja de la cámara en las grabaciones de pantalla, cuando la activas."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar utilise la caméra pour scanner le code QR d’une destination partagée depuis votre autre appareil."
+            "value" : "Aktar utilise la caméra pour scanner le code QR d’une destination partagée depuis votre autre appareil. Et pour la bulle de la caméra dans les enregistrements d’écran, si vous l’activez."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar menggunakan kamera untuk memindai kode QR tujuan yang dibagikan dari perangkat Anda yang lain."
+            "value" : "Aktar menggunakan kamera untuk memindai kode QR tujuan yang dibagikan dari perangkat Anda yang lain. Juga untuk gelembung webcam di rekaman layar, jika Anda mengaktifkannya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar usa la fotocamera per scansionare il codice QR di una destinazione condivisa dall’altro tuo dispositivo."
+            "value" : "Aktar usa la fotocamera per scansionare il codice QR di una destinazione condivisa dall’altro tuo dispositivo. E per la bolla della videocamera nelle registrazioni dello schermo, quando la attivi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktarは、もう一方のデバイスから共有された保存先のQRコードを読み取るためにカメラを使用します。"
+            "value" : "Aktarは、もう一方のデバイスから共有された保存先のQRコードを読み取るためにカメラを使用します。また、画面録画でWebカメラの表示をオンにしたときにも使用します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar는 다른 기기에서 공유된 대상의 QR 코드를 스캔하기 위해 카메라를 사용합니다."
+            "value" : "Aktar는 다른 기기에서 공유된 대상의 QR 코드를 스캔하기 위해 카메라를 사용합니다. 화면 녹화에서 웹캠 말풍선을 켜면 그때에도 사용합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar gebruikt de camera om de QR-code te scannen van een bestemming die vanaf je andere apparaat wordt gedeeld."
+            "value" : "Aktar gebruikt de camera om de QR-code te scannen van een bestemming die vanaf je andere apparaat wordt gedeeld. En voor de camerabubbel in schermopnamen, als je die aanzet."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar używa kamery do skanowania kodu QR miejsca docelowego udostępnionego z innego urządzenia."
+            "value" : "Aktar używa kamery do skanowania kodu QR miejsca docelowego udostępnionego z innego urządzenia. Oraz do bąbla z kamery w nagraniach ekranu, gdy go włączysz."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Aktar usa a câmera para escanear o QR code de um destino compartilhado do seu outro dispositivo."
+            "value" : "O Aktar usa a câmera para escanear o QR code de um destino compartilhado do seu outro dispositivo. E para a bolha da câmera nas gravações de tela, quando você a ativa."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar использует камеру для сканирования QR-кода места назначения, отправленного с другого вашего устройства."
+            "value" : "Aktar использует камеру для сканирования QR-кода места назначения, отправленного с другого вашего устройства. А также для кружка с веб-камерой в записях экрана, если вы его включите."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar, diğer cihazından paylaşılan bir hedefin QR kodunu taramak için kamerayı kullanır."
+            "value" : "Aktar, diğer cihazından paylaşılan bir hedefin QR kodunu taramak için kamerayı kullanır. Ayrıca açtığınızda ekran kayıtlarındaki kamera baloncuğu için."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar використовує камеру, щоб сканувати QR-код цілі, якою ви поділилися з іншого пристрою."
+            "value" : "Aktar використовує камеру, щоб сканувати QR-код цілі, якою ви поділилися з іншого пристрою. А також для кружечка з вебкамерою в записах екрана, якщо ви його ввімкнете."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar dùng camera để quét mã QR của một đích được chia sẻ từ thiết bị khác của bạn."
+            "value" : "Aktar dùng camera để quét mã QR của một đích được chia sẻ từ thiết bị khác của bạn. Và cho bong bóng webcam trong bản ghi màn hình, khi bạn bật nó."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar 使用相机扫描从你的另一台设备共享的目标二维码。"
+            "value" : "Aktar 使用相机扫描从你的另一台设备共享的目标二维码。在屏幕录制中打开摄像头气泡时也会使用相机。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar 會使用相機掃描從你另一部裝置分享的目的地 QR Code。"
+            "value" : "Aktar 會使用相機掃描從你另一部裝置分享的目的地 QR Code。在螢幕錄製中開啟攝影機泡泡時也會使用相機。"
           }
         }
       }
@@ -134,6 +134,114 @@
         }
       },
       "shouldTranslate" : false
+    },
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Shown when macOS asks for camera access, which Aktar uses to scan a destination's transfer QR code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar nimmt dein Mikrofon in eine Bildschirmaufnahme auf, wenn du es für Aufnahmen einschaltest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar records your microphone into a screen recording when you turn it on for recordings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar graba tu micrófono en una grabación de pantalla cuando lo activas para las grabaciones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar enregistre votre micro dans un enregistrement de l’écran lorsque vous l’activez pour les enregistrements."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar merekam mikrofon Anda ke dalam rekaman layar saat Anda menyalakannya untuk rekaman."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar registra il microfono in una registrazione dello schermo quando lo attivi per le registrazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画でマイクをオンにすると、Aktar はマイクの音を画面収録に録音します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "녹화에서 마이크를 켜면 Aktar가 마이크 소리를 화면 녹화에 녹음합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar neemt je microfoon op in een schermopname als je hem voor opnamen aanzet."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar nagrywa mikrofon do nagrania ekranu, gdy włączysz go dla nagrań."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Aktar grava seu microfone em uma gravação de tela quando você o ativa para as gravações."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar записывает звук микрофона в запись экрана, если вы включили микрофон для записей."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kayıtlar için açtığınızda Aktar mikrofonunuzu ekran kaydına kaydeder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar записує звук мікрофона в запис екрана, якщо ви ввімкнули мікрофон для записів."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar ghi âm micrô của bạn vào bản ghi màn hình khi bạn bật micrô cho bản ghi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当你为录制打开麦克风时，Aktar 会将麦克风的声音录入屏幕录制中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "當你為錄製開啟麥克風時，Aktar 會將麥克風的聲音錄入螢幕錄製中。"
+          }
+        }
+      }
     },
     "NSSpeechRecognitionUsageDescription" : {
       "comment" : "Shown when macOS asks for speech recognition, which Aktar uses on the device to make captions for uploaded videos and audio.",

@@ -8,6 +8,8 @@ import AppKit
 final class EditorCanvasView: NSView, NSTextViewDelegate {
     let model: EditorModel
     let image: CGImage
+    /// Combine's layers, by `src`.
+    var layers: [String: CGImage] = [:]
     /// Canvas points per canvas pixel; nil fits the window.
     private(set) var zoom: CGFloat?
     private var pan = CGVector.zero
@@ -17,12 +19,32 @@ final class EditorCanvasView: NSView, NSTextViewDelegate {
     private var textView: NSTextView?
     /// Told when the zoom changes, for the zoom label.
     var onZoomChange: ((CGFloat) -> Void)?
+    /// Image files dropped on the canvas: Combine (docs/checks-and-extras.md,
+    /// part 4).
+    var onDropImages: (([URL]) -> Void)?
 
     init(model: EditorModel, image: CGImage) {
         self.model = model
         self.image = image
         super.init(frame: .zero)
+        registerForDraggedTypes([.fileURL])
         observe()
+    }
+
+    private func droppedImages(_ info: NSDraggingInfo) -> [URL] {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return urls.filter { CaptureImageFiles.isImage($0.lastPathComponent) }
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        onDropImages != nil && !model.isReadOnly && !droppedImages(sender).isEmpty ? .copy : []
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = droppedImages(sender)
+        guard !urls.isEmpty, let onDropImages else { return false }
+        onDropImages(urls)
+        return true
     }
 
     @available(*, unavailable)
@@ -151,8 +173,10 @@ final class EditorCanvasView: NSView, NSTextViewDelegate {
         if isCropping {
             document.crop = nil
             document.backdrop = nil
+            document.border = nil
+            document.shadow = nil
         }
-        rendered = CaptureRenderer.render(document, image: image, scale: scale, skipping: skipping)
+        rendered = CaptureRenderer.render(document, image: image, scale: scale, skipping: skipping, layers: layers)
         renderedFor = (model.document, isCropping, scale, skipping)
         return rendered
     }

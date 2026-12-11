@@ -91,6 +91,15 @@ final class UploadManager {
 
     /// The "Delete after" choice that actually applies to `destination`:
     /// none until its bucket has Aktar's lifecycle rule for that duration.
+    /// The "Delete after" days a new upload to `destination` gets (nil:
+    /// kept), as `enqueue` decides it, for a key made before the upload
+    /// starts (a recording uploaded while it runs).
+    func jobExpiryDays(for destination: DestinationConfig) -> Int? {
+        guard ExpiryRuleStore.shared.isActive(destination.id) else { return nil }
+        let days = expiryDays(for: destination)
+        return ExpiryRuleStore.shared.durations(destination.id).contains(days) ? days : nil
+    }
+
     func effectiveExpiryDays(for destination: DestinationConfig?) -> Int {
         guard let destination else { return 0 }
         let days = expiryDays(for: destination)
@@ -207,6 +216,22 @@ final class UploadManager {
         upload(grouped, to: destination)
     }
 
+    /// Split's parts (docs/checks-and-extras.md, part 4) as one group: a
+    /// gallery where the destination makes share pages, their links
+    /// together otherwise.
+    func uploadGallery(_ inputs: [UploadInput], name: String) {
+        guard !inputs.isEmpty, let destination = stepsDestination else { return }
+        let groupID = UUID()
+        openGroups[groupID] = [:]
+        if destination.writesSharePages { galleryEntries[groupID] = [:] }
+        let grouped = inputs.enumerated().map { index, input in
+            var input = input
+            input.group = UploadGroup(id: groupID, name: name, index: index, count: inputs.count, isGallery: destination.writesSharePages)
+            return input
+        }
+        upload(grouped, to: destination)
+    }
+
     private func startUpload(_ inputs: [UploadInput], to destination: DestinationConfig?, expiryDays: Int?, paste: PasteRequest?, clipboardBefore: CapturedClipboard?) {
         let action = inputs.contains { $0.watch == nil && $0.request == nil } ? newAction(paste: paste) : nil
         if let action, let clipboardBefore {
@@ -276,6 +301,7 @@ final class UploadManager {
         }
         let rulesActive = ExpiryRuleStore.shared.isActive(destination.id)
         let days = rulesActive ? expiryDays ?? self.expiryDays(for: destination) : 0
+        // Keep in step with `jobExpiryDays(for:)`.
         let prompted = askPasswords(groupedForSharing(expandingFolders(inputs, for: destination), destination: destination), for: destination)
         let newJobs = prompted.map { input, password in
             let jobDays: Int? = if let key = input.objectKey {
@@ -285,6 +311,7 @@ final class UploadManager {
             }
             let job = UploadJob(input: input, destination: destination, expiryDays: jobDays)
             job.password = password
+            job.multipartSession = input.multipartSession
             if let action, input.watch == nil, input.request == nil {
                 job.actionID = action.id
                 action.jobIDs.append(job.id)
@@ -385,7 +412,7 @@ final class UploadManager {
                 return [zipped]
             case .keepStructure:
                 do {
-                    let entries = try FolderUpload.files(in: input.fileURL)
+                    let entries = try FolderUpload.files(in: input.fileURL, excluding: input.leftOutPaths)
                     let prefix = FolderUpload.keyPrefix(template: destination.objectPathTemplate, folderName: name)
                     let groupID = UUID()
                     openGroups[groupID] = [:]
@@ -753,7 +780,7 @@ final class UploadManager {
                 var zipped: URL?
                 if FolderUpload.isFolder(fileURL) {
                     let folder = fileURL
-                    zipped = try await FolderUpload.zip(folder, imageMetadata: policy)
+                    zipped = try await FolderUpload.zip(folder, imageMetadata: policy, excluding: job.input.leftOutPaths)
                     fileURL = zipped ?? fileURL
                 }
                 defer { if let zipped { FolderUpload.removeZip(zipped) } }
@@ -800,6 +827,29 @@ final class UploadManager {
                     fileURL = processed.url
                     filename = processed.filename
                 }
+                // Videos to MP4, AIFF / CAF to WAV (docs/screen-recording.md,
+                // part 3), not for a replace (it keeps the key and so the
+                // format), a ZIP or a recording partly sent already. When
+                // it can't be converted the original goes up, with a notice.
+                var converted: ImageProcessor.Output?
+                if processed == nil, zipped == nil, job.input.replacing == nil, job.input.objectKey == nil,
+                   job.input.multipartSession == nil,
+                   destination.videoProcessing != nil || destination.audioProcessing != nil {
+                    let source = fileURL
+                    let sourceName = filename
+                    do {
+                        converted = try await MediaConverter.convert(source, filename: sourceName, video: destination.videoProcessing, audio: destination.audioProcessing)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        NotificationService.notify(title: error.localizedDescription, body: sourceName)
+                    }
+                }
+                defer { if let converted { ImageProcessor.removeCopy(converted.url) } }
+                if let converted {
+                    fileURL = converted.url
+                    filename = converted.filename
+                }
                 let typedFile = fileURL
                 let contentType = try await offMain { ContentTypeResolver.uploadContentType(for: typedFile) }
 
@@ -808,6 +858,10 @@ final class UploadManager {
                 // as it is.
                 let unprocessed = fileURL
                 let stripped: URL? = if processed != nil {
+                    nil
+                } else if job.input.multipartSession != nil {
+                    // A screen recording Aktar wrote (no location in it),
+                    // partly sent already: its bytes must stay as they are.
                     nil
                 } else if VideoMetadataStripper.isVideo(unprocessed) {
                     try await VideoMetadataStripper.strippedCopy(of: unprocessed, policy: policy)
@@ -835,7 +889,7 @@ final class UploadManager {
                 // this upload goes, whatever else is in the bucket.
                 let pinnedKey = job.earlyLink?.objectKey
                 let canReuse = pinnedKey == nil && reuseDuplicates && job.input.objectKey == nil && (job.input.group?.isDrop ?? true) && zipped == nil
-                    && !encrypting && job.input.replacing == nil
+                    && !encrypting && job.input.replacing == nil && job.input.multipartSession == nil
                 let isCopy = uploadURL != job.input.fileURL
                 let wantsMD5 = !encrypting && generatesKey && pinnedKey == nil && ObjectKeyGenerator.usesMD5(template)
                 // A watched folder's file is hashed once: here, in this pass,
@@ -852,7 +906,7 @@ final class UploadManager {
 
                 // A new format means a new extension, also for an exact key
                 // (the bucket browser) and a file in a folder.
-                let extensionChanged = processed != nil
+                let extensionChanged = (processed != nil || converted != nil)
                     && (originalName as NSString).pathExtension != (filename as NSString).pathExtension
                 func withNewExtension(_ key: String) -> String {
                     guard extensionChanged else { return key }
@@ -979,7 +1033,9 @@ final class UploadManager {
                         guard case .uploading = job.state else { return }
                         job.state = .uploading(progress: progress)
                     }
-                    if fileSize > S3Provider.multipartThreshold, let s3 = provider.s3(for: \.multipart) {
+                    // A recording uploaded while it ran (docs/screen-recording.md,
+                    // part 2) continues its parts whatever its size.
+                    if fileSize > S3Provider.multipartThreshold || session != nil, let s3 = provider.s3(for: \.multipart) {
                         try await MultipartUploader.upload(
                             provider: s3,
                             fileURL: uploadURL,
@@ -1006,7 +1062,7 @@ final class UploadManager {
 
                 var session: MultipartSession?
                 var identity: MultipartFileIdentity?
-                if !encrypting, fileSize > S3Provider.multipartThreshold, destination.capabilities.multipart {
+                if !encrypting, fileSize > S3Provider.multipartThreshold || job.multipartSession != nil, destination.capabilities.multipart {
                     let keyBasis = generatesKey ? [template, filename, watch?.subpath ?? ""].joined(separator: "\u{0}") : nil
                     let fileIdentity = MultipartFileIdentity(fileURL: uploadURL, size: fileSize, contentHash: hashes.sha256, keyBasis: keyBasis)
                     identity = fileIdentity
@@ -1278,8 +1334,10 @@ final class UploadManager {
             found = await store.session(destinationID: destination.id, bucket: destination.bucket, identity: identity)
         }
         guard let session = found else { return nil }
-        if session.isStale || session.bucket != destination.bucket {
-            Self.abort(session, destination: destination)
+        if session.isStale || session.bucket != destination.bucket || session.destinationID != destination.id {
+            // Aborted where it was started (a recording's, when the
+            // destination changed while it ran).
+            Self.abort(session, destination: destinationStore.destination(id: session.destinationID) ?? destination)
             job.multipartSession = nil
             return nil
         }
@@ -1321,7 +1379,7 @@ final class UploadManager {
 
     /// The key `template` gives. A file from a watched folder that keeps its
     /// subfolders goes under them, also when the template has no {subpath}.
-    private static func generatedKey(template: String, filename: String, hashes: ContentHashes, watch: WatchUploadContext?) -> String {
+    static func generatedKey(template: String, filename: String, hashes: ContentHashes, watch: WatchUploadContext?) -> String {
         let key = ObjectKeyGenerator.generate(
             template: template,
             originalFilename: filename,
@@ -1358,6 +1416,8 @@ final class UploadManager {
     /// Nothing was uploaded: the link of `record` is copied, and history
     /// keeps that one entry.
     private func finishReused(job: UploadJob, record: UploadRecord, destination: DestinationConfig, link: URL, shortening: ShortLinkService.Attempt) {
+        // This file has that link too (Finder badges).
+        repository.onRecorded?(record, job.input.fileURL)
         TempFiles.removeIfOwned(job.input.fileURL)
         job.reused = true
         job.recordID = record.id

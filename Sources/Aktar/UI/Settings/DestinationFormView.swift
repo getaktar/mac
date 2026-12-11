@@ -31,6 +31,8 @@ struct DestinationFormView: View {
     @State private var imageMetadata: ImageMetadataPolicy
     @State private var folderUpload: FolderUploadMode
     @State private var imageFormat: ImageProcessing.Format
+    @State private var videoFormat: VideoProcessing.Format
+    @State private var audioFormat: AudioProcessing.Format
     @State private var imageQuality: Int?
     @State private var imageMaxLongEdge: Int?
     /// docs/watermark.md: off, text or a logo kept on this Mac.
@@ -78,6 +80,11 @@ struct DestinationFormView: View {
     @State private var testResult: ConnectionResult?
     /// Why the test couldn't reach the bucket at all.
     @State private var testError: String?
+    /// Check Bucket (docs/checks-and-extras.md, part 3): the open sheet,
+    /// and whether a new destination's first good Test Connection offered it.
+    @State private var bucketCheck: BucketCheckRequest?
+    @State private var offersBucketCheck = false
+    @State private var offeredBucketCheck = false
     @State private var isTesting = false
     /// The durations whose rule the bucket has, as last checked here.
     @State private var expiryDurations: [Int]
@@ -152,6 +159,8 @@ struct DestinationFormView: View {
         _imageMetadata = State(initialValue: seed?.imageMetadata ?? .default)
         _folderUpload = State(initialValue: seed?.folderUpload ?? .default)
         _imageFormat = State(initialValue: seed?.imageProcessing?.format ?? .original)
+        _videoFormat = State(initialValue: seed?.videoProcessing?.format ?? .original)
+        _audioFormat = State(initialValue: seed?.audioProcessing?.format ?? .original)
         _imageQuality = State(initialValue: seed?.imageProcessing?.quality)
         _imageMaxLongEdge = State(initialValue: seed?.imageProcessing?.maxLongEdge)
         let watermark = seed?.imageProcessing?.watermark
@@ -352,6 +361,8 @@ struct DestinationFormView: View {
 
                 imageProcessingSection
 
+                mediaProcessingSection
+
                 thumbnailsSection
 
                 if capabilities.keys {
@@ -373,8 +384,23 @@ struct DestinationFormView: View {
                     certificateSection(certificateQuestion)
                 }
                 ConnectionTestSection(result: testResult, error: testError, kind: preset.kind)
+                if offersBucketCheck, testResult != nil {
+                    Section {
+                        HStack {
+                            Text("Check the bucket for public listing, open CORS rules and missing cleanup rules?")
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button("Check Bucket") { openBucketCheck() }
+                        }
+                    }
+                }
             }
             .formStyle(.grouped)
+            .sheet(item: $bucketCheck) { request in
+                BucketCheckView(config: request.config, credentials: request.credentials) {
+                    await setUpExpiryRules()
+                }
+            }
             .onChange(of: endpoint) { connectionEdited() }
             .onChange(of: region) { connectionEdited() }
             .onChange(of: bucket) { connectionEdited() }
@@ -386,6 +412,11 @@ struct DestinationFormView: View {
                     Task { await testConnection() }
                 }
                 .disabled(isTesting || !canTest)
+
+                if preset.kind == .s3 {
+                    Button("Check Bucket") { openBucketCheck() }
+                        .disabled(isTesting || !canCheckBucket)
+                }
 
                 Spacer()
 
@@ -1145,6 +1176,27 @@ struct DestinationFormView: View {
         }
     }
 
+    /// Videos to MP4 and AIFF / CAF to WAV (docs/screen-recording.md,
+    /// part 3).
+    private var mediaProcessingSection: some View {
+        Section {
+            Picker("Video", selection: $videoFormat) {
+                Text("Original").tag(VideoProcessing.Format.original)
+                Text("MP4 (H.264)").tag(VideoProcessing.Format.mp4)
+            }
+            Picker("Audio", selection: $audioFormat) {
+                Text("Original").tag(AudioProcessing.Format.original)
+                Text("WAV").tag(AudioProcessing.Format.wav)
+            }
+        } header: {
+            Text("Video and Audio")
+        } footer: {
+            Text("MOV, M4V and HEVC videos become MP4 files that play everywhere; MP4s with H.264 stay as they are. AIFF and CAF audio becomes WAV. Replacing a file keeps its format.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var thumbnailsSection: some View {
         Section {
             Picker("Thumbnails", selection: $thumbnailMode) {
@@ -1432,6 +1484,14 @@ struct DestinationFormView: View {
             && !accessKeyId.isEmpty && !secretAccessKey.isEmpty
     }
 
+    /// Check Bucket uses the saved keys where the fields are left empty.
+    private var canCheckBucket: Bool {
+        if canTest { return true }
+        let saved = existing?.kind == .s3 && existing?.preset == preset
+        return saved && !endpoint.isEmpty && !bucket.isEmpty && serverURLProblem == nil
+            && accessKeyId.isEmpty == secretAccessKey.isEmpty
+    }
+
     /// Typed but not an http(s) address with a host (and a valid port).
     private var isPublicBaseURLInvalid: Bool {
         !publicBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !PublicURLResolver.isValidBaseURL(publicBaseURL)
@@ -1483,6 +1543,8 @@ struct DestinationFormView: View {
             imageMetadata: imageMetadata,
             folderUpload: folderUpload,
             imageProcessing: currentImageProcessing,
+            videoProcessing: videoFormat == .original ? nil : VideoProcessing(format: videoFormat),
+            audioProcessing: audioFormat == .original ? nil : AudioProcessing(format: audioFormat),
             thumbnails: thumbnailMode,
             thumbnailPrefix: currentThumbnailPrefix,
             useFor: currentUseFor,
@@ -1681,6 +1743,15 @@ struct DestinationFormView: View {
         }
     }
 
+    private func openBucketCheck() {
+        offersBucketCheck = false
+        do {
+            bucketCheck = BucketCheckRequest(config: currentConfig(), credentials: try formCredentials())
+        } catch {
+            testError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
     private func testConnection() async {
         isTesting = true
         defer { isTesting = false }
@@ -1707,6 +1778,11 @@ struct DestinationFormView: View {
         do {
             testResult = try await provider.testConnection()
             testError = nil
+            // Offered once, after a new S3 destination's first good test.
+            if existing == nil, config.kind == .s3, !offeredBucketCheck {
+                offeredBucketCheck = true
+                offersBucketCheck = true
+            }
             hostKeyChange = nil
             if let hostKey = testResult?.sshHostKey { testedHostKey = hostKey }
             // What the server told: Nextcloud's user id, GitHub's default
@@ -1845,4 +1921,11 @@ extension Watermark.Position {
         case .center: String(localized: "Center")
         }
     }
+}
+
+/// What the Check Bucket sheet runs against: the form's settings and keys.
+struct BucketCheckRequest: Identifiable {
+    let id = UUID()
+    let config: DestinationConfig
+    let credentials: StorageCredentials
 }

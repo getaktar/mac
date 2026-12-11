@@ -12,9 +12,12 @@ final class CaptureOverlaySession {
     private var finished = false
     /// Kept while it's on screen (the views only hold it weakly).
     private static var current: CaptureOverlaySession?
+    /// Record mode (Record Screen, or V): the default action records.
+    private(set) var recordMode = false
 
-    static func run(stills: [AktarCapture.DisplayStill]) async -> AktarCapture.Outcome? {
+    static func run(stills: [AktarCapture.DisplayStill], recordMode: Bool = false) async -> AktarCapture.Outcome? {
         let session = CaptureOverlaySession()
+        session.recordMode = recordMode
         current = session
         return await withCheckedContinuation { continuation in
             session.continuation = continuation
@@ -59,6 +62,12 @@ final class CaptureOverlaySession {
 
     func cancel() { finish(nil) }
 
+    /// V: record mode on (or off), with the area kept.
+    func toggleRecordMode() {
+        recordMode.toggle()
+        for view in views { view.recordModeChanged() }
+    }
+
     /// R: the last area, on its display.
     func repeatLastArea() {
         guard let last = LastCaptureArea.load() else {
@@ -78,16 +87,25 @@ final class CaptureOverlaySession {
 
     /// The area (pixels of the view's still) with an action.
     func take(_ rect: CGRect, on view: OverlayView, action: AktarCapture.Action, remember: Bool) {
+        let action = recordMode && action == .defaultAction ? .record : action
         guard let image = view.still.image.cropping(to: rect) else {
             NSSound.beep()
             return
         }
         if remember { LastCaptureArea(display: view.still.identity, rect: rect).save() }
-        finish(AktarCapture.Outcome(image: image, action: action, screenFrame: view.screenFrame(for: rect), scale: Double(view.still.scale), displayID: view.still.displayID))
+        let full = rect.size == CGSize(width: view.still.image.width, height: view.still.image.height)
+        finish(AktarCapture.Outcome(image: image, action: action, screenFrame: view.screenFrame(for: rect), scale: Double(view.still.scale), displayID: view.still.displayID, pixelRect: rect, isFullDisplay: full))
     }
 
     /// A clicked window, on its own (else its rectangle of the still).
     func take(window: OverlayWindow, on view: OverlayView, action: AktarCapture.Action) {
+        let action = recordMode && action == .defaultAction ? .record : action
+        if action == .record {
+            // Recorded live, followed when it moves; no still needed.
+            let image = view.still.image.cropping(to: window.frame) ?? view.still.image
+            finish(AktarCapture.Outcome(image: image, action: .record, screenFrame: view.screenFrame(for: window.frame), scale: Double(view.still.scale), displayID: view.still.displayID, windowID: window.id))
+            return
+        }
         hideAll()
         Task {
             if let alone = await AktarCapture.captureWindow(window.id) {
@@ -197,6 +215,11 @@ final class OverlayView: NSView {
         needsDisplay = true
     }
 
+    func recordModeChanged() {
+        if selection.phase == .selected { showToolbar() }
+        needsDisplay = true
+    }
+
     func select(_ rect: CGRect) {
         selection.select(rect)
         showToolbar()
@@ -291,6 +314,7 @@ final class OverlayView: NSView {
         default:
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "f": takeFullScreen()
+            case "v": session?.toggleRecordMode()
             case "r": session?.repeatLastArea()
             case "c": copyColor()
             case "s":
@@ -361,7 +385,8 @@ final class OverlayView: NSView {
         let area = OverlayPixels.points(for: rect, scale: scale)
         let after = CaptureSettings.afterCapture
         let inSteps = StepSession.shared.isActive
-        var buttons: [NSButton] = []
+        let recordMode = session?.recordMode ?? false
+        var buttons: [NSView] = []
         func add(_ title: String, _ symbol: String, _ action: AktarCapture.Action, isDefault: Bool) {
             let button = NSButton(title: title, target: self, action: #selector(toolbarAction(_:)))
             button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
@@ -372,19 +397,30 @@ final class OverlayView: NSView {
             if isDefault { button.keyEquivalent = "\r" }
             buttons.append(button)
         }
-        if inSteps {
+        if recordMode {
+            add(String(localized: "Record"), "record.circle", .record, isDefault: true)
+            buttons.append(RecordingOptionsButton.make())
+            let screenshot = NSButton(title: String(localized: "Screenshot"), target: self, action: #selector(leaveRecordMode))
+            screenshot.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: nil)
+            screenshot.imagePosition = .imageLeading
+            screenshot.bezelStyle = .rounded
+            buttons.append(screenshot)
+        } else if inSteps {
             add(String(localized: "Add to Steps"), "list.number", .steps, isDefault: true)
         } else if after == .quickAccess {
             add(String(localized: "Done"), "checkmark", .defaultAction, isDefault: true)
         }
-        add(String(localized: "Upload"), "arrow.up.circle", .upload, isDefault: !inSteps && after == .upload)
-        add(String(localized: "Edit"), "pencil.tip.crop.circle", .edit, isDefault: !inSteps && after == .editor)
-        add(String(localized: "Copy"), "doc.on.doc", .copy, isDefault: false)
-        add(String(localized: "Save\u{2026}"), "square.and.arrow.down", .save, isDefault: false)
-        add(String(localized: "Pin"), "pin", .pin, isDefault: false)
-        add(String(localized: "Scroll"), "arrow.up.and.down.text.horizontal", .scroll, isDefault: false)
-        if !inSteps {
-            add(String(localized: "Steps"), "list.number", .steps, isDefault: false)
+        if !recordMode {
+            add(String(localized: "Upload"), "arrow.up.circle", .upload, isDefault: !inSteps && after == .upload)
+            add(String(localized: "Edit"), "pencil.tip.crop.circle", .edit, isDefault: !inSteps && after == .editor)
+            add(String(localized: "Copy"), "doc.on.doc", .copy, isDefault: false)
+            add(String(localized: "Save\u{2026}"), "square.and.arrow.down", .save, isDefault: false)
+            add(String(localized: "Pin"), "pin", .pin, isDefault: false)
+            add(String(localized: "Scroll"), "arrow.up.and.down.text.horizontal", .scroll, isDefault: false)
+            if !inSteps {
+                add(String(localized: "Steps"), "list.number", .steps, isDefault: false)
+            }
+            add(String(localized: "Record"), "record.circle", .record, isDefault: false)
         }
         let stack = NSStackView(views: buttons)
         stack.spacing = 6
@@ -415,8 +451,12 @@ final class OverlayView: NSView {
         toolbar = container
     }
 
-    private static let actions: [AktarCapture.Action] = [.upload, .edit, .copy, .save, .pin, .defaultAction, .scroll, .steps]
+    private static let actions: [AktarCapture.Action] = [.upload, .edit, .copy, .save, .pin, .defaultAction, .scroll, .steps, .record]
     private static func tag(for action: AktarCapture.Action) -> Int { actions.firstIndex(of: action) ?? 0 }
+
+    @objc private func leaveRecordMode() {
+        session?.toggleRecordMode()
+    }
 
     @objc private func toolbarAction(_ sender: NSButton) {
         guard let rect = selection.rect, Self.actions.indices.contains(sender.tag) else { return }
@@ -477,6 +517,9 @@ final class OverlayView: NSView {
 
         if let cursor, bounds.contains(cursor) {
             drawMagnifier(at: cursor, context: context)
+        }
+        if session?.recordMode == true {
+            drawLabel(String(localized: "Screen recording: pick an area or a window, or press F for the whole screen. V for a screenshot."), near: CGPoint(x: bounds.midX, y: 40), above: false, centered: true, context: context)
         }
         if let toast {
             drawLabel(toast, near: CGPoint(x: bounds.midX, y: 80), above: false, centered: true, large: true, context: context)

@@ -1,4 +1,5 @@
 import AppKit
+import FinderSync
 import KeyboardShortcuts
 import SwiftUI
 
@@ -143,6 +144,8 @@ private struct GeneralSettingsView: View {
     @AppStorage(UploadManager.instantLinksKey) private var instantLinks = true
     @AppStorage(CopiedLink.shiftDefaultsKey) private var shiftCopiedLink = CopiedLink.file.rawValue
     @AppStorage(TextRecognition.Format.settingKey) private var textFormat = TextRecognition.Format.plain.rawValue
+    /// docs/checks-and-extras.md, part 2.
+    @AppStorage(LinkHealthMonitor.defaultsKey) private var checksLinksDaily = true
     @State private var language = AppLanguage.override
     /// Refreshed when Aktar comes back to the front (after System Settings).
     @State private var canRecordScreen = ScreenCapture.hasPermission
@@ -222,7 +225,21 @@ private struct GeneralSettingsView: View {
                 }
             }
 
+            SettingsSection(title: "Shared links") {
+                SettingsCard {
+                    SettingsToggleRow(
+                        title: "Check shared links daily",
+                        subtitle: "Once a day, Aktar asks each link of the last 90 days whether it still works, and tells you when one stopped. Only the links themselves are contacted.",
+                        isOn: $checksLinksDaily
+                    )
+                }
+            }
+
+            FinderExtensionSection()
+
             CaptureSettingsSection()
+
+            RecordingSettingsSection()
 
             SettingsSection(title: "Keyboard shortcuts") {
                 SettingsCard {
@@ -254,6 +271,12 @@ private struct GeneralSettingsView: View {
                         name: .captureUploadAndPaste,
                         title: "Capture, upload and paste the link",
                         subtitle: "The same, then pastes the link where you were typing."
+                    )
+                    SettingsCardDivider()
+                    ShortcutRow(
+                        name: .recordScreen,
+                        title: "Record screen",
+                        subtitle: "Pick an area, a window or the whole screen and record it as an MP4. Press it again to stop."
                     )
                     SettingsCardDivider()
                     ShortcutRow(
@@ -849,5 +872,36 @@ private struct OutputOptionRow: View {
             .padding(12)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Finder badges and menu (docs/checks-and-extras.md, part 5): the
+/// extension is off until the user turns it on in System Settings.
+private struct FinderExtensionSection: View {
+    @State private var enabled = FIFinderSyncController.isExtensionEnabled
+
+    var body: some View {
+        SettingsSection(title: "Finder") {
+            SettingsCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Badges and menu in Finder")
+                        Text(enabled
+                             ? "On: uploaded files show a badge, and right-clicking them copies their link."
+                             : "Off: turn on Aktar under Finder in System Settings to see which files were uploaded and copy their links from Finder.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(enabled ? "Manage\u{2026}" : "Turn On\u{2026}") {
+                        FIFinderSyncController.showExtensionManagementInterface()
+                    }
+                }
+                .padding(12)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            enabled = FIFinderSyncController.isExtensionEnabled
+        }
     }
 }

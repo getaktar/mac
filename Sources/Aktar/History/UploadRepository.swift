@@ -30,6 +30,9 @@ final class UploadRepository {
     /// Told when a record leaves history for good, so its text in the image
     /// index goes too (docs/library.md, "Privacy").
     var onRecordRemoved: ((UUID) -> Void)?
+    /// Told of every new record with the file the upload was made from
+    /// (the Finder extension's index, docs/checks-and-extras.md, part 5).
+    var onRecorded: ((UploadRecord, URL) -> Void)?
 
     @discardableResult
     /// `uploadedFileURL` is the file that was actually sent when it isn't
@@ -56,6 +59,7 @@ final class UploadRepository {
         record.captureId = input.captureID?.uuidString
         modelContext.insert(record)
         try? modelContext.save()
+        onRecorded?(record, input.fileURL)
         if let thumbnail {
             ThumbnailStore.shared.store(thumbnail, for: record.id)
         } else if destination.thumbnailMode != .off {

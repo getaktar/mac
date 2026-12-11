@@ -60,6 +60,8 @@ enum SensitiveInfo {
     /// How the sheet and the notification name what was found.
     enum Category: Int, CaseIterable, Comparable, Sendable {
         case apiKey, token, privateKey, email, card, iban, phone
+        /// A PDF's Author or XMP creator (docs/checks-and-extras.md, part 1).
+        case authorName
 
         static func < (a: Category, b: Category) -> Bool { a.rawValue < b.rawValue }
 
@@ -80,6 +82,8 @@ enum SensitiveInfo {
             case (.iban, false): String(localized: "\(count) IBANs")
             case (.phone, true): String(localized: "1 phone number")
             case (.phone, false): String(localized: "\(count) phone numbers")
+            case (.authorName, true): String(localized: "1 author name")
+            case (.authorName, false): String(localized: "\(count) author names")
             }
         }
     }

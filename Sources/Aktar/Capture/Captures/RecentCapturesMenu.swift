@@ -17,6 +17,12 @@ struct RecentCapturesMenu: View {
             }
             if !center.recent.isEmpty {
                 Divider()
+                if center.recent.filter({ !$0.isRecording }).count >= CombineLayout.minImages, let appState = center.appState {
+                    Button("Combine Captures\u{2026}") {
+                        NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
+                        CombineWindowController.showRecentCaptures(appState: appState)
+                    }
+                }
                 Button("Show Captures Folder") {
                     NSWorkspace.shared.activateFileViewerSelecting([center.folder.root])
                 }
@@ -40,7 +46,11 @@ private struct RecentCaptureItem: View {
             }
             Button("Copy") { CaptureCenter.shared.copy(capture.id) }
             Button("Edit\u{2026}") { close { CaptureCenter.shared.edit(capture.id) } }
-            Button("Pin") { close { CaptureCenter.shared.pin(capture.id) } }
+            if capture.isRecording {
+                Button("Convert to GIF") { close { CaptureCenter.shared.convertToGIF(capture.id) } }
+            } else {
+                Button("Pin") { close { CaptureCenter.shared.pin(capture.id) } }
+            }
             Button("Save\u{2026}") { close { CaptureCenter.shared.saveAs(capture.id) } }
             Button("Show Quick Access") { close { QuickAccessController.shared.show(captureID: capture.id) } }
         } label: {
@@ -52,7 +62,8 @@ private struct RecentCaptureItem: View {
     }
 
     private func label(uploaded: Bool) -> String {
-        let time = capture.createdAt.formatted(date: .abbreviated, time: .shortened)
+        var time = capture.createdAt.formatted(date: .abbreviated, time: .shortened)
+        if capture.isRecording { time = String(localized: "\(time), screen recording") }
         return uploaded ? String(localized: "\(time), uploaded") : time
     }
 

@@ -107,6 +107,9 @@ struct MenuBarView: View {
                     Task { await QRCodeReader.readFromScreen() }
                 }
                 Divider()
+                Button(RecordingSession.isRecording ? "Stop Recording" : "Record Screen\u{2026}") {
+                    appState.recordScreen()
+                }
                 if CaptureTool.current == .aktar {
                     Button("Scrolling Capture\u{2026}") {
                         AktarCapture.start(paste: nil, appState: appState, intent: .scrolling)
@@ -378,6 +381,8 @@ struct MenuBarView: View {
                     Button("Browse") { chooseFile() }
                     Button("Capture") { appState.capture(paste: false) }
                         .help("Select an area to upload, or press Space to pick a window")
+                    Button(RecordingSession.isRecording ? "Stop" : "Record") { appState.recordScreen() }
+                        .help("Record an area, a window or the whole screen")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -424,10 +429,11 @@ struct MenuBarView: View {
             }
 
             let queue = queueSummary
-            if queue.rows.isEmpty && queue.watchedWaiting == 0 && recentRecords.isEmpty {
+            if queue.rows.isEmpty && queue.watchedWaiting == 0 && recentRecords.isEmpty && GIFTasks.shared.items.isEmpty {
                 emptyRecentState
             } else {
                 LazyVStack(alignment: .leading, spacing: 8) {
+                    GIFTaskRows()
                     ForEach(queue.rows) { job in
                         JobRowView(job: job)
                     }

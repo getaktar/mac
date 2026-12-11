@@ -21,6 +21,12 @@ final class AppState {
     let transcripts: TranscriptQueue
     /// History sync (docs/history-sync.md).
     let sync: SyncService
+    /// Link health (docs/checks-and-extras.md, part 2).
+    let linkHealth: LinkHealthMonitor
+    /// Finder badges and menu (docs/checks-and-extras.md, part 5).
+    let finderIndex: FinderIndexWriter
+    /// Widgets (docs/checks-and-extras.md, part 6).
+    let widgets: WidgetSnapshotWriter
     let updater = AppUpdater()
     /// The Settings tab to show next, by `SettingsTab` raw value; Settings
     /// switches to it and clears it.
@@ -42,10 +48,14 @@ final class AppState {
         uploadManager.transcripts = transcripts
         let textIndex = textIndex
         let transcripts = transcripts
+        let finderIndex = FinderIndexWriter(repository: repository, uploadManager: uploadManager, destinations: destinationStore, watchService: watchService)
+        self.finderIndex = finderIndex
         repository.onRecordRemoved = { id in
             textIndex.recordRemoved(id)
             transcripts.recordRemoved(id)
+            finderIndex.removed(id)
         }
+        repository.onRecorded = { record, url in finderIndex.recorded(record, fileURL: url) }
         sync = SyncService(repository: repository, destinationStore: destinationStore)
         // Records whose destination is here under another id (matched by
         // fingerprint) resolve to it; see DestinationStore.destination(for:).
@@ -57,6 +67,11 @@ final class AppState {
         repository.library.purgeTombstones()
         textIndex.start()
         transcripts.start()
+        linkHealth = LinkHealthMonitor(repository: repository, destinations: destinationStore)
+        linkHealth.start()
+        finderIndex.start()
+        widgets = WidgetSnapshotWriter(repository: repository, destinations: destinationStore)
+        widgets.start()
         NotificationService.requestAuthorizationIfNeeded()
         KeyboardShortcuts.onKeyDown(for: .uploadFromClipboard) { [weak self] in
             Task { @MainActor in self?.uploadFromClipboard() }
@@ -72,6 +87,9 @@ final class AppState {
         }
         KeyboardShortcuts.onKeyDown(for: .captureUploadAndPaste) { [weak self] in
             Task { @MainActor in self?.capture(paste: true) }
+        }
+        KeyboardShortcuts.onKeyDown(for: .recordScreen) { [weak self] in
+            Task { @MainActor in self?.recordScreen() }
         }
         KeyboardShortcuts.onKeyDown(for: .readQRCode) {
             Task { @MainActor in await QRCodeReader.readFromScreen() }
@@ -253,6 +271,13 @@ final class AppState {
         }
         let canPaste = paste && PasteService.ensurePermission()
         uploadManager.upload(inputs, paste: canPaste ? target : nil)
+    }
+
+    /// Record Screen: Aktar's overlay in record mode, whatever "Capture
+    /// with" says (the other tools don't record); stops a recording that
+    /// runs.
+    func recordScreen() {
+        AktarCapture.start(paste: nil, appState: self, intent: .recording)
     }
 
     /// Capture: the screenshot tool picked in Settings (macOS's own by

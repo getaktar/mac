@@ -189,7 +189,7 @@ final class LocalHTTPServer: @unchecked Sendable {
             return (.answer(.error(401, "Missing or invalid API token.")), nil, true)
         }
         tokens.touch(id: match.id)
-        if let refusal = Self.accessRefusal(method: head.method, access: match.access) {
+        if let refusal = Self.accessRefusal(method: head.method, path: head.path, access: match.access) {
             return (.answer(refusal), match, true)
         }
         if head.headers["transfer-encoding"] != nil {
@@ -201,9 +201,11 @@ final class LocalHTTPServer: @unchecked Sendable {
         return (.allowed, match, true)
     }
 
-    /// A read-only token may only read: `GET` and `HEAD`.
-    static func accessRefusal(method: String, access: APIToken.Access) -> HTTPResponse? {
+    /// A read-only token may only read: `GET` and `HEAD`, and text
+    /// recognition, which changes nothing (docs/screen-recording.md, part 4).
+    static func accessRefusal(method: String, path: String = "", access: APIToken.Access) -> HTTPResponse? {
         guard access == .read, !["GET", "HEAD"].contains(method) else { return nil }
+        if method == "POST", path == "/v1/text-recognition" { return nil }
         return .error(403, "This token can only read.")
     }
 

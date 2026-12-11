@@ -32,6 +32,9 @@ import SwiftData
 /// the file (up to 25 MB); `generate=0` only returns one that's at hand, for
 /// asking about many files at once.
 ///     GET    /v1/watched-folders
+///
+/// Screenshots, recordings, text recognition, galleries, share pages,
+/// file requests and stats: LocalAPIRouter+Capture.swift.
 ///     POST   /v1/watched-folders/pause                         {"minutes"} (omitted or null: until resumed)
 ///     POST   /v1/watched-folders/resume
 ///     POST   /v1/watched-folders/{id}                          {"enabled"}
@@ -53,7 +56,7 @@ import SwiftData
 final class LocalAPIRouter {
     static let apiVersion = 1
 
-    private let appState: AppState
+    let appState: AppState
     private let tokens: APITokenRegistry?
 
     init(appState: AppState, tokens: APITokenRegistry? = nil) {
@@ -65,6 +68,7 @@ final class LocalAPIRouter {
         let parts = request.path.split(separator: "/").map(String.init)
         guard parts.first == "v1" else { return .error(404, "Not found.") }
         let route = Array(parts.dropFirst())
+        if let answered = await handleCaptureRoutes(request, route: route) { return answered }
 
         switch (request.method, route.count) {
         case ("GET", 1) where route[0] == "status":
@@ -107,6 +111,9 @@ final class LocalAPIRouter {
         case (_, 3...) where route[0] == "destinations":
             guard let destination = destination(id: route[1]) else {
                 return .error(404, "No destination with that ID.")
+            }
+            if request.method == "GET", route.count == 3, route[2] == "check" {
+                return await checkBucket(destination)
             }
             return await handleBucket(request, destination: destination, route: Array(route.dropFirst(2)))
         default:
@@ -530,7 +537,7 @@ final class LocalAPIRouter {
     /// The staged copy of the file is deleted once the request returns, so
     /// a failed job can't be retried from the panel; the caller (Raycast)
     /// shows the error instead.
-    private func respond(_ result: UploadWaitResult, status: Int) -> HTTPResponse {
+    func respond(_ result: UploadWaitResult, status: Int) -> HTTPResponse {
         switch result {
         case .succeeded(let record, let reused, let shortLinkError):
             // `reused`: nothing was uploaded, the same file was already
@@ -541,6 +548,39 @@ final class LocalAPIRouter {
         case .cancelled:
             return .error(409, "The upload was cancelled in Aktar.")
         }
+    }
+
+    // MARK: - Check Bucket
+
+    /// docs/checks-and-extras.md, part 3: read-only checks of an
+    /// S3-compatible destination's bucket (docs/bucket-check-vectors.json,
+    /// "apiShape").
+    private func checkBucket(_ destination: DestinationConfig) async -> HTTPResponse {
+        guard destination.kind == .s3 else {
+            return .json(400, BucketCheckErrorDTO(
+                error: "This destination isn't S3-compatible, so it has no bucket to check.", code: "not-s3"))
+        }
+        let credentials: StorageCredentials
+        do {
+            credentials = try KeychainService.load(for: destination.id)
+        } catch {
+            return failure(error)
+        }
+        let results = await BucketCheckRunner.run(S3Provider(config: destination, credentials: credentials))
+        return .json(200, BucketCheckDTO(destinationId: destination.id.uuidString, destinationName: destination.name,
+                                         checkedAt: .now, results: results))
+    }
+
+    struct BucketCheckDTO: Encodable {
+        let destinationId: String
+        let destinationName: String
+        let checkedAt: Date
+        let results: [BucketCheck.Result]
+    }
+
+    struct BucketCheckErrorDTO: Encodable {
+        let error: String
+        let code: String
     }
 
     // MARK: - Bucket browsing
@@ -765,7 +805,7 @@ final class LocalAPIRouter {
         appState.destinationStore.isAvailable(record) ? nil : .error(409, "This upload's destination isn't on this device.")
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, from request: HTTPRequest) throws -> T {
+    func decode<T: Decodable>(_ type: T.Type, from request: HTTPRequest) throws -> T {
         try JSONDecoder().decode(type, from: request.body)
     }
 

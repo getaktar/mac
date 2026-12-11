@@ -21,6 +21,9 @@ enum AktarCapture {
         /// Steps: starts a step session with it, or adds it to the one
         /// running.
         case steps
+        /// Record: a screen recording of the area, window or display
+        /// (docs/screen-recording.md).
+        case record
     }
 
     struct Outcome {
@@ -31,12 +34,20 @@ enum AktarCapture {
         let scale: Double
         /// The display it's on, for a scrolling capture.
         var displayID: CGDirectDisplayID? = nil
+        /// For a recording: the area in pixels of the display's still
+        /// (nil for a window), the window clicked, and whether it's the
+        /// whole display.
+        var pixelRect: CGRect? = nil
+        var windowID: CGWindowID? = nil
+        var isFullDisplay = false
     }
 
     /// What the overlay is opened for: from the More menu's Scrolling
     /// Capture, taking an area starts scrolling.
     enum Intent {
         case capture, scrolling
+        /// Record Screen: the overlay opens in record mode.
+        case recording
     }
 
     private(set) static var intent: Intent = .capture
@@ -57,6 +68,11 @@ enum AktarCapture {
     /// `paste`: Capture, upload and paste; used when the action uploads.
     static func start(paste: PasteRequest?, appState: AppState, intent: Intent = .capture) {
         guard !isRunning else { return }
+        if intent == .recording, let current = RecordingSession.current {
+            // The Record Screen shortcut again stops.
+            current.stop()
+            return
+        }
         self.intent = intent
         // From the panel: Aktar is in front only because the panel opened,
         // so give the screen back to the app that was there (else the
@@ -81,11 +97,40 @@ enum AktarCapture {
                 showFailure()
                 return
             }
-            guard var outcome = await CaptureOverlaySession.run(stills: stills) else { return }
+            guard var outcome = await CaptureOverlaySession.run(stills: stills, recordMode: self.intent == .recording) else {
+                self.intent = .capture
+                return
+            }
             if self.intent == .scrolling, outcome.action == .defaultAction { outcome = Outcome(image: outcome.image, action: .scroll, screenFrame: outcome.screenFrame, scale: outcome.scale, displayID: outcome.displayID) }
             self.intent = .capture
+            if outcome.action == .record {
+                await startRecording(outcome, paste: paste, appState: appState)
+                return
+            }
             deliver(outcome, paste: paste)
         }
+    }
+
+    /// Record in the overlay's toolbar (or record mode's default).
+    private static func startRecording(_ outcome: Outcome, paste: PasteRequest?, appState: AppState) async {
+        let target: RecordingTarget
+        if let windowID = outcome.windowID {
+            target = .window(windowID)
+        } else if let displayID = outcome.displayID {
+            if outcome.isFullDisplay {
+                target = .display(displayID)
+            } else {
+                let scale = outcome.scale > 0 ? outcome.scale : 1
+                let pixels = outcome.pixelRect ?? .zero
+                target = .area(displayID, CGRect(x: pixels.minX / scale, y: pixels.minY / scale, width: pixels.width / scale, height: pixels.height / scale))
+            }
+        } else {
+            NSSound.beep()
+            return
+        }
+        // Let the overlay leave the screen before the first frame.
+        try? await Task.sleep(for: .milliseconds(150))
+        await RecordingSession.start(target: target, paste: paste, appState: appState)
     }
 
     /// A finished capture (from the overlay or a scrolling capture) into
@@ -135,7 +180,7 @@ enum AktarCapture {
             CaptureCenter.saveAs(outcome.image, suggestedName: CaptureImageFiles.filename(for: capture.createdAt))
         case .pin:
             PinWindowController.show(image: outcome.image, captureID: id, scale: outcome.scale, at: outcome.screenFrame)
-        case .defaultAction, .scroll, .steps:
+        case .defaultAction, .scroll, .steps, .record:
             break
         }
     }

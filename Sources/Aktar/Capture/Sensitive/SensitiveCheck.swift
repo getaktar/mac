@@ -11,15 +11,15 @@ import Vision
 @MainActor
 enum SensitiveCheck {
     nonisolated static let timeout: Duration = .seconds(3)
+    /// PDFs, ZIPs and folders take longer to read (docs/checks-and-extras.md,
+    /// part 1): a batch with one of them gets this long instead.
+    nonisolated static let longTimeout: Duration = .seconds(10)
     nonisolated static let maxImagePixels = 50_000_000
     nonisolated static let maxTextBytes = 1_000_000
 
     static var isEnabled: Bool { CaptureSettings.checksSensitiveInfo }
 
-    enum Target: Sendable {
-        case image
-        case text
-    }
+    typealias Target = SensitiveFiles.Target
 
     /// What was found in one file.
     struct Finding: Sendable {
@@ -30,6 +30,16 @@ enum SensitiveCheck {
         /// Text: the text and its matches, for masking.
         let text: String?
         let matches: [SensitiveInfo.Match]
+        /// PDFs, ZIPs and folders: what was found where.
+        var items: [SensitiveFiles.Item] = []
+
+        /// What the notification says after "Aktar found".
+        func summary(filename: String) -> String {
+            switch target {
+            case .image, .text: SensitiveInfo.summary(kinds)
+            case .pdf, .zip, .folder: SensitiveFiles.contents(items)
+            }
+        }
     }
 
     // MARK: - Which uploads
@@ -45,25 +55,8 @@ enum SensitiveCheck {
             && input.replacing == nil && input.remote == nil && target(for: input.fileURL) != nil
     }
 
-    /// Images up to 50 megapixels; `text/*`, JSON, YAML and `.env` files up
-    /// to 1 MB.
     nonisolated static func target(for url: URL) -> Target? {
-        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentTypeKey]),
-              values.isRegularFile == true else { return nil }
-        let name = url.lastPathComponent.lowercased()
-        let type = values.contentType ?? UTType(filenameExtension: url.pathExtension)
-        if let type, type.conforms(to: .image) {
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                  let width = properties[kCGImagePropertyPixelWidth] as? Int,
-                  let height = properties[kCGImagePropertyPixelHeight] as? Int,
-                  width * height <= maxImagePixels else { return nil }
-            return .image
-        }
-        let isText = type.map { $0.conforms(to: .text) || $0.conforms(to: .json) || $0.conforms(to: .yaml) } ?? false
-        let isEnv = name == ".env" || name.hasPrefix(".env.") || name.hasSuffix(".env")
-        guard isText || isEnv, (values.fileSize ?? .max) <= maxTextBytes else { return nil }
-        return .text
+        SensitiveFiles.target(for: url)
     }
 
     // MARK: - Looking
@@ -73,13 +66,21 @@ enum SensitiveCheck {
         switch target(for: url) {
         case .image: return scanImage(url)
         case .text: return scanText(url)
+        case .pdf: return scanFile(.pdf, SensitiveFiles.scanPDF(url))
+        case .zip: return scanFile(.zip, SensitiveFiles.scanZIP(url))
+        case .folder: return scanFile(.folder, SensitiveFiles.scanFolder(url))
         case nil: return nil
         }
     }
 
+    nonisolated private static func scanFile(_ target: Target, _ items: [SensitiveFiles.Item]?) -> Finding? {
+        guard let items, !items.isEmpty else { return nil }
+        return Finding(target: target, kinds: items.flatMap(\.kinds), boxes: [], text: nil, matches: [], items: items)
+    }
+
     nonisolated static func scanText(_ url: URL) -> Finding? {
-        guard let data = try? Data(contentsOf: url), data.count <= maxTextBytes else { return nil }
-        let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+        guard let data = try? Data(contentsOf: url), data.count <= maxTextBytes,
+              let text = SensitiveFiles.text(of: data) else { return nil }
         let matches = SensitiveInfo.matches(in: text)
         guard !matches.isEmpty else { return nil }
         return Finding(target: .text, kinds: matches.map(\.kind), boxes: [], text: text, matches: matches)
@@ -118,15 +119,17 @@ enum SensitiveCheck {
         return Finding(target: .image, kinds: kinds, boxes: boxes, text: nil, matches: [])
     }
 
-    /// The scans of every file at once, given 3 seconds in all; a file not
-    /// done by then counts as clean.
+    /// The scans of every file at once, given 3 seconds in all (10 when
+    /// there's a PDF, ZIP or folder); a file not done by then counts as
+    /// clean.
     static func scanAll(_ urls: [URL]) async -> [URL: Finding] {
-        await withTaskGroup(of: (URL, Finding?)?.self) { group in
+        let limit = urls.contains { target(for: $0)?.isSlow == true } ? longTimeout : timeout
+        return await withTaskGroup(of: (URL, Finding?)?.self) { group in
             for url in urls {
                 group.addTask { (url, await Task.detached(priority: .userInitiated) { scan(url) }.value) }
             }
             group.addTask {
-                try? await Task.sleep(for: timeout)
+                try? await Task.sleep(for: limit)
                 return nil
             }
             var found: [URL: Finding] = [:]
@@ -194,6 +197,25 @@ enum SensitiveCheck {
             default:
                 return nil
             }
+        case .pdf, .zip, .folder:
+            alert.messageText = SensitiveFiles.summary(filename: input.originalFilename, items: finding.items) + "."
+            alert.icon = NSWorkspace.shared.icon(forFile: input.fileURL.path)
+            // A folder is zipped by Aktar, so files can be left out of it.
+            let leavesOut = finding.target == .folder
+            if leavesOut { alert.addButton(withTitle: String(localized: "Leave Out These Files")) }
+            alert.addButton(withTitle: String(localized: "Upload As Is"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            let response = alert.runModal()
+            switch (leavesOut, response) {
+            case (true, .alertFirstButtonReturn):
+                var trimmed = skipping(input)
+                trimmed.leftOutPaths = SensitiveFiles.leftOutPaths(finding.items)
+                return trimmed
+            case (true, .alertSecondButtonReturn), (false, .alertFirstButtonReturn):
+                return skipping(input)
+            default:
+                return nil
+            }
         case .text:
             alert.messageText = String(localized: "This text has \(summary).")
             alert.addButton(withTitle: String(localized: "Mask and Upload"))
@@ -238,7 +260,7 @@ enum SensitiveCheck {
             ?? CaptureDocument(width: original.width, height: original.height, scale: CaptureImageIO.scale(of: capture.originalURL))
         SensitiveRedaction.addPixelation(over: finding.boxes, to: &document, exported: exported)
         document.touch()
-        guard let rendered = CaptureRenderer.render(document, image: original),
+        guard let rendered = CaptureRenderer.render(document, image: original, layers: folder.layers(capture.id, document: document)),
               let png = CaptureImageIO.data(rendered, scale: document.imageScale) else { return nil }
         do {
             try folder.save(document: document, rendered: png, for: capture.id)
@@ -295,7 +317,7 @@ enum SensitiveCheck {
             let findings = await scanAll(files.map(\.url))
             for file in files {
                 guard let finding = findings[file.url] else { continue }
-                NotificationService.notifySensitiveInfo(filename: file.name, summary: SensitiveInfo.summary(finding.kinds))
+                NotificationService.notifySensitiveInfo(filename: file.name, summary: finding.summary(filename: file.name))
             }
         }
     }

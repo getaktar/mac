@@ -61,7 +61,7 @@ enum FolderUpload {
     /// or a repository along. Packages inside it are listed as single
     /// items, and get zipped when they're uploaded. `limit` is nil when
     /// they all go into one ZIP anyway.
-    static func files(in folder: URL, limit: Int? = maxFiles) throws -> [Entry] {
+    static func files(in folder: URL, limit: Int? = maxFiles, excluding: Set<String> = []) throws -> [Entry] {
         let name = folder.lastPathComponent
         let keys: [URLResourceKey] = [.isRegularFileKey, .isPackageKey]
         guard let enumerator = FileManager.default.enumerator(
@@ -77,7 +77,9 @@ enum FolderUpload {
             guard values?.isRegularFile == true || values?.isPackage == true else { continue }
             let path = url.standardizedFileURL.path
             guard path.hasPrefix(root + "/") else { continue }
-            entries.append(Entry(fileURL: url, relativePath: String(path.dropFirst(root.count + 1))))
+            let relativePath = String(path.dropFirst(root.count + 1))
+            guard !excluding.contains(relativePath) else { continue }
+            entries.append(Entry(fileURL: url, relativePath: relativePath))
             if let limit, entries.count > limit { throw FolderUploadError.tooManyFiles(name, limit) }
         }
         guard !entries.isEmpty else { throw FolderUploadError.empty(name) }
@@ -108,7 +110,7 @@ enum FolderUpload {
     /// `imageMetadata` removes, the same as ones uploaded on their own; one that can't be
     /// cleaned stops the ZIP rather than share where it was taken.
     @concurrent
-    static func zip(_ folder: URL, imageMetadata: ImageMetadataPolicy) async throws -> URL {
+    static func zip(_ folder: URL, imageMetadata: ImageMetadataPolicy, excluding: Set<String> = []) async throws -> URL {
         let name = folder.lastPathComponent
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AktarZip", isDirectory: true)
@@ -120,7 +122,7 @@ enum FolderUpload {
         if (try? folder.resourceValues(forKeys: [.isPackageKey]))?.isPackage != true {
             source = directory.appendingPathComponent("staged", isDirectory: true).appendingPathComponent(name, isDirectory: true)
             do {
-                for entry in try files(in: folder, limit: nil) {
+                for entry in try files(in: folder, limit: nil, excluding: excluding) {
                     try Task.checkCancellation()
                     let target = source.appendingPathComponent(entry.relativePath)
                     try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)

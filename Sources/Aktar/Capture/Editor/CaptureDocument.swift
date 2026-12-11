@@ -98,6 +98,38 @@ struct CaptureDocument: Equatable, Sendable {
         set { fields["backdrop"] = newValue.map { .object($0.fields) } ?? .null }
     }
 
+    /// A border around the content (docs/checks-and-extras.md, part 4).
+    /// Absent unless set, as the desktop app writes it.
+    var border: CaptureBorder? {
+        get { fields["border"]?.objectValue.map(CaptureBorder.init(fields:)) }
+        set {
+            if let newValue { fields["border"] = .object(newValue.fields) } else { fields.removeValue(forKey: "border") }
+        }
+    }
+
+    /// A drop shadow without a backdrop (a backdrop has its own; this one
+    /// isn't drawn then).
+    var shadow: CaptureShadow? {
+        get { fields["shadow"]?.objectValue.map(CaptureShadow.init(fields:)) }
+        set {
+            if let newValue { fields["shadow"] = .object(newValue.fields) } else { fields.removeValue(forKey: "shadow") }
+        }
+    }
+
+    /// The layer files of `image` items (Combine): `layers/<name>`.
+    var layerSources: [String] {
+        items.filter { $0.kind == .image }.map { $0.string("src") ?? "" }.filter(Self.isLayerSource)
+    }
+
+    /// A layer's `src`: `layers/` and a plain file name, so it never points
+    /// out of the capture's folder.
+    static func isLayerSource(_ src: String) -> Bool {
+        guard src.hasPrefix("layers/") else { return false }
+        let name = src.dropFirst("layers/".count)
+        return !name.isEmpty && name.count <= 64 && !name.hasPrefix(".")
+            && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == ".") }
+    }
+
     var updatedAt: String? { fields["updatedAt"]?.stringValue }
 
     mutating func touch(_ now: Date = .now) {
@@ -150,19 +182,29 @@ struct CaptureDocument: Equatable, Sendable {
         var contentY: Int
         /// The part of the image that's shown, in image pixels.
         var content: CGRect
+        /// An outside border's width: the frame around the content.
+        var outsideBorder: Int = 0
     }
 
-    var canvas: Canvas { Self.canvas(content: crop ?? imageRect, backdrop: backdrop) }
+    var canvas: Canvas { Self.canvas(content: crop ?? imageRect, backdrop: backdrop, border: border, shadow: shadow) }
 
     /// docs/capture-editor-vectors.json, "notes": the canvas is the content,
     /// grown by the padding on every side, then grown along one side to the
     /// aspect ratio; round(x) = floor(x + 0.5); the content is centred,
     /// floored.
-    static func canvas(content: CGRect, backdrop: Backdrop?) -> Canvas {
-        let contentWidth = Int(content.width.rounded())
-        let contentHeight = Int(content.height.rounded())
+    ///
+    /// docs/checks-and-extras.md, part 4: an outside border makes the
+    /// content (the frame) 2 x its width bigger, the image inside it;
+    /// without a backdrop, a shadow adds its margins around the frame.
+    /// `contentX`, `contentY` is where the image itself sits.
+    static func canvas(content: CGRect, backdrop: Backdrop?, border: CaptureBorder? = nil, shadow: CaptureShadow? = nil) -> Canvas {
+        let outside = border.map { $0.position == .outside ? $0.pixels : 0 } ?? 0
+        let contentWidth = Int(content.width.rounded()) + 2 * outside
+        let contentHeight = Int(content.height.rounded()) + 2 * outside
         guard let backdrop else {
-            return Canvas(width: contentWidth, height: contentHeight, contentX: 0, contentY: 0, content: content)
+            let margins = shadow?.margins ?? (left: 0, top: 0, right: 0, bottom: 0)
+            return Canvas(width: contentWidth + margins.left + margins.right, height: contentHeight + margins.top + margins.bottom,
+                          contentX: margins.left + outside, contentY: margins.top + outside, content: content, outsideBorder: outside)
         }
         let padding = backdrop.padding
         var width = contentWidth + 2 * padding
@@ -175,9 +217,9 @@ struct CaptureDocument: Equatable, Sendable {
                 height = Int((Double(width) / ratio + 0.5).rounded(.down))
             }
         }
-        let x = Int((Double(width - contentWidth) / 2).rounded(.down))
-        let y = Int((Double(height - contentHeight) / 2).rounded(.down))
-        return Canvas(width: width, height: height, contentX: x, contentY: y, content: content)
+        let x = Int((Double(width - contentWidth) / 2).rounded(.down)) + outside
+        let y = Int((Double(height - contentHeight) / 2).rounded(.down)) + outside
+        return Canvas(width: width, height: height, contentX: x, contentY: y, content: content, outsideBorder: outside)
     }
 
     // MARK: - Helpers
@@ -202,6 +244,106 @@ struct CaptureDocument: Equatable, Sendable {
 
     static func rectValue(_ rect: CGRect) -> SyncJSON {
         .object(["x": number(rect.minX), "y": number(rect.minY), "width": number(rect.width), "height": number(rect.height)])
+    }
+}
+
+// MARK: - Border and shadow
+
+/// `{ "width": 8, "color": "#000000", "position": "inside"|"outside",
+/// "cornerRadius": 0 }` (docs/checks-and-extras.md, part 4). With a
+/// backdrop, the backdrop's corner radius is used; `cornerRadius` is for a
+/// border without one.
+struct CaptureBorder: Equatable, Sendable {
+    enum Position: String, CaseIterable, Sendable {
+        case inside, outside
+    }
+
+    static let maxWidth = 40.0
+
+    var fields: [String: SyncJSON]
+
+    init(fields: [String: SyncJSON]) {
+        self.fields = fields
+    }
+
+    init(width: Double = 8, color: String = "#000000", position: Position = .outside, cornerRadius: Double = 0) {
+        fields = [
+            "width": CaptureDocument.number(width),
+            "color": .string(color),
+            "position": .string(position.rawValue),
+            "cornerRadius": CaptureDocument.number(cornerRadius),
+        ]
+    }
+
+    var width: Double {
+        get { fields["width"]?.numberValue ?? 8 }
+        set { fields["width"] = CaptureDocument.number(min(max(newValue, 1), Self.maxWidth)) }
+    }
+
+    /// The width in whole pixels, 1 to 40.
+    var pixels: Int { Int((min(max(width, 1), Self.maxWidth) + 0.5).rounded(.down)) }
+
+    var color: String {
+        get { fields["color"]?.stringValue ?? "#000000" }
+        set { fields["color"] = .string(newValue) }
+    }
+
+    var position: Position {
+        get { fields["position"]?.stringValue == "outside" ? .outside : .inside }
+        set { fields["position"] = .string(newValue.rawValue) }
+    }
+
+    /// 0 to 40 px.
+    var cornerRadius: Double {
+        get { min(max(fields["cornerRadius"]?.numberValue ?? 0, 0), 40) }
+        set { fields["cornerRadius"] = CaptureDocument.number(min(max(newValue, 0), 40)) }
+    }
+}
+
+/// `{ "offsetX": 0, "offsetY": 12, "blur": 40, "opacity": 0.4 }`: the
+/// canvas grows by the blur (minus the offset) on each side.
+struct CaptureShadow: Equatable, Sendable {
+    var fields: [String: SyncJSON]
+
+    init(fields: [String: SyncJSON]) {
+        self.fields = fields
+    }
+
+    init(offsetX: Double = 0, offsetY: Double = 12, blur: Double = 30, opacity: Double = 0.4) {
+        fields = [
+            "offsetX": CaptureDocument.number(offsetX),
+            "offsetY": CaptureDocument.number(offsetY),
+            "blur": CaptureDocument.number(blur),
+            "opacity": CaptureDocument.number(opacity),
+        ]
+    }
+
+    var offsetX: Double {
+        get { fields["offsetX"]?.numberValue ?? 0 }
+        set { fields["offsetX"] = CaptureDocument.number(newValue.rounded()) }
+    }
+
+    var offsetY: Double {
+        get { fields["offsetY"]?.numberValue ?? 0 }
+        set { fields["offsetY"] = CaptureDocument.number(newValue.rounded()) }
+    }
+
+    var blur: Double {
+        get { fields["blur"]?.numberValue ?? 0 }
+        set { fields["blur"] = CaptureDocument.number(max(newValue, 0).rounded()) }
+    }
+
+    var opacity: Double {
+        get { min(max(fields["opacity"]?.numberValue ?? 0.4, 0), 1) }
+        set { fields["opacity"] = CaptureDocument.number((min(max(newValue, 0), 1) * 100).rounded() / 100) }
+    }
+
+    private static func round(_ value: Double) -> Int { Int((value + 0.5).rounded(.down)) }
+
+    /// The room it needs on the left, top, right and bottom.
+    var margins: (left: Int, top: Int, right: Int, bottom: Int) {
+        let blur = Self.round(max(self.blur, 0)), x = Self.round(offsetX), y = Self.round(offsetY)
+        return (max(blur - x, 0), max(blur - y, 0), max(blur + x, 0), max(blur + y, 0))
     }
 }
 
@@ -310,6 +452,10 @@ struct Backdrop: Equatable, Sendable {
 struct CaptureItem: Equatable, Sendable, Identifiable {
     enum Kind: String, CaseIterable, Sendable {
         case arrow, line, rect, ellipse, pen, highlight, text, step, blur, pixelate, stamp
+        /// A layer: one of the images Combine put together, its file in the
+        /// capture's `layers` folder (`src`; docs/checks-and-extras.md,
+        /// part 4).
+        case image
 
         var idPrefix: String {
             switch self {
@@ -324,6 +470,7 @@ struct CaptureItem: Equatable, Sendable, Identifiable {
             case .blur: "b"
             case .pixelate: "x"
             case .stamp: "k"
+            case .image: "i"
             }
         }
 
@@ -332,7 +479,7 @@ struct CaptureItem: Equatable, Sendable, Identifiable {
         /// Items with `points`.
         var isPath: Bool { self == .pen || self == .highlight }
         /// Items with `x`, `y`, `width`, `height`.
-        var isBox: Bool { self == .rect || self == .ellipse || self == .blur || self == .pixelate }
+        var isBox: Bool { self == .rect || self == .ellipse || self == .blur || self == .pixelate || self == .image }
         /// Items placed by their centre and `size`.
         var isMarker: Bool { self == .step || self == .stamp }
     }
@@ -523,7 +670,7 @@ struct CaptureItem: Equatable, Sendable, Identifiable {
             let all = points
             guard let first = all.first else { return .null }
             return all.dropFirst().reduce(CGRect(origin: first, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
-        case .rect, .ellipse, .blur, .pixelate:
+        case .rect, .ellipse, .blur, .pixelate, .image:
             return box
         case .text:
             return CGRect(origin: CGPoint(x: number("x") ?? 0, y: number("y") ?? 0), size: textSize)
@@ -543,7 +690,7 @@ struct CaptureItem: Equatable, Sendable, Identifiable {
             if let to = point("to") { item.setPoint("to", CGPoint(x: to.x + delta.dx, y: to.y + delta.dy)) }
         case .pen, .highlight:
             item.points = points.map { CGPoint(x: $0.x + delta.dx, y: $0.y + delta.dy) }
-        case .rect, .ellipse, .blur, .pixelate, .text, .step, .stamp:
+        case .rect, .ellipse, .blur, .pixelate, .image, .text, .step, .stamp:
             item.setNumber("x", (number("x") ?? 0) + delta.dx)
             item.setNumber("y", (number("y") ?? 0) + delta.dy)
         }
@@ -579,7 +726,7 @@ struct CaptureItem: Equatable, Sendable, Identifiable {
             let dx = (point.x - rect.midX) / rx, dy = (point.y - rect.midY) / ry
             let d = sqrt(dx * dx + dy * dy)
             return abs(d - 1) * min(rx, ry) <= slack
-        case .blur, .pixelate, .text, .step, .stamp:
+        case .blur, .pixelate, .image, .text, .step, .stamp:
             return bounds(textSize: textSize).insetBy(dx: -tolerance, dy: -tolerance).contains(point)
         }
     }

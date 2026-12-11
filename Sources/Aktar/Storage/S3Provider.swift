@@ -431,6 +431,43 @@ final class S3Provider: StorageBackend, Sendable {
         return inUse
     }
 
+    // MARK: - Check Bucket (docs/checks-and-extras.md, part 3)
+
+    /// A signed GET of the bucket with `query` (`policy`, `cors`,
+    /// `lifecycle`, `versioning`, `encryption`, `object-lock`): its status
+    /// (nil without an answer) and body. Read only.
+    func bucketGET(query: String) async -> (status: Int?, body: String) {
+        guard let url = try? bucketURL(query: query),
+              let (status, body) = try? await lifecycleRequest(url: url, method: .GET) else { return (nil, "") }
+        return (status, body)
+    }
+
+    /// An unsigned listing of one key, as anyone on the internet could
+    /// ask for it.
+    func anonymousListing() async -> (status: Int?, body: String) {
+        guard let url = try? bucketURL(query: "list-type=2&max-keys=1") else { return (nil, "") }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        do {
+            let (data, response) = try await Self.controlSession.data(for: request)
+            return ((response as? HTTPURLResponse)?.statusCode, String(decoding: data.prefix(64 * 1024), as: UTF8.self))
+        } catch {
+            return (nil, "")
+        }
+    }
+
+    /// Check Bucket's Add Rule: Aktar's rule aborting unfinished multipart
+    /// uploads after 7 days, every other rule kept.
+    func addAbortMultipartRule() async throws {
+        let url = try bucketURL(query: "lifecycle")
+        let existing = try await lifecycleRules(url: url) ?? []
+        let xml = BucketCheck.mergedWithAbortRule(existing)
+        let (putStatus, putBody) = try await lifecycleRequest(url: url, method: .PUT, body: Data(xml.utf8))
+        guard (200..<300).contains(putStatus) else {
+            throw Self.lifecycleError(status: putStatus, body: putBody, bucket: config.bucket)
+        }
+    }
+
     /// The bucket's lifecycle rules, or nil when it has none. Anything that
     /// doesn't read as a complete lifecycle configuration stops here, before
     /// a write could replace the bucket's own rules.

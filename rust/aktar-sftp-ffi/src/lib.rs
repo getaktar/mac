@@ -1,6 +1,7 @@
 //! Swift's way into Aktar's Rust cores, through UniFFI: the SFTP and SCP
-//! core (`aktar_sftp_core`) and the FTP and FTPS core (`aktar_ftp_core`),
-//! exact copies of getaktar/desktop's crates/sftp-core and crates/ftp-core.
+//! core (`aktar_sftp_core`), the FTP and FTPS core (`aktar_ftp_core`) and
+//! the GIF encoder (`aktar_gif_core`, `GifWriter`), exact copies of
+//! getaktar/desktop's crates/sftp-core, crates/ftp-core and crates/gif-core.
 //! Each client and its operations are async methods, the pure helpers
 //! (paths, keys, host keys) functions, and the cores' errors `SftpError`
 //! (SFTP and SCP) and `FtpError` (FTP and FTPS), which the app words itself
@@ -20,6 +21,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use aktar_ftp_core as ftp;
+use aktar_gif_core as gif;
 use aktar_sftp_core as core;
 use aktar_sftp_core::scp;
 
@@ -1089,4 +1091,146 @@ pub async fn ftp_close_idle_connections() {
         Ok(())
     })
     .await;
+}
+
+// MARK: - GIF (docs/recording-tools.md, part 1)
+
+/// gif-core's `GifError`, field for field; the app words it
+/// (Capture/Recording/GIFMaker.swift).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+pub enum GifFfiError {
+    InvalidSize { width: u32, height: u32 },
+    FrameTooSmall { expected: u64, actual: u64 },
+    NoFrames,
+    TooLarge { limit_bytes: u64 },
+    Cancelled,
+    Io { message: String },
+    /// `finish` or a frame after the writer was finished.
+    Finished,
+}
+
+impl std::fmt::Display for GifFfiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for GifFfiError {}
+
+impl From<gif::GifError> for GifFfiError {
+    fn from(error: gif::GifError) -> Self {
+        match error {
+            gif::GifError::InvalidSize { width, height } => GifFfiError::InvalidSize { width, height },
+            gif::GifError::FrameTooSmall { expected, actual } => GifFfiError::FrameTooSmall { expected, actual },
+            gif::GifError::NoFrames => GifFfiError::NoFrames,
+            gif::GifError::TooLarge { limit_bytes } => GifFfiError::TooLarge { limit_bytes },
+            gif::GifError::Cancelled => GifFfiError::Cancelled,
+            gif::GifError::Io { message } => GifFfiError::Io { message },
+        }
+    }
+}
+
+/// gif-core's `GifOptions`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct GifSettings {
+    pub fps: u32,
+    /// 0 for the source's width; never upscaled.
+    pub max_width: u32,
+    /// High: a palette per frame with dithering; else Standard.
+    pub high_quality: bool,
+    pub loop_forever: bool,
+    /// 0 for no cap.
+    pub max_bytes: u64,
+}
+
+/// gif-core's `GifSummary`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct GifResult {
+    pub width: u32,
+    pub height: u32,
+    pub frames: u32,
+    pub duration_ms: u64,
+    pub bytes: u64,
+}
+
+/// One GIF being written: frames go in from one thread at a time;
+/// `cancel` works from any thread, also during `add_frame`.
+#[derive(uniffi::Object)]
+pub struct GifWriter {
+    encoder: Mutex<Option<gif::GifEncoder>>,
+    cancel: gif::CancelFlag,
+    width: u32,
+    height: u32,
+}
+
+#[uniffi::export]
+impl GifWriter {
+    /// Creates (or replaces) the file at `path` for BGRA (`bgra`) or RGBA
+    /// frames of `width` x `height` pixels.
+    #[uniffi::constructor]
+    pub fn new(path: String, width: u32, height: u32, bgra: bool, settings: GifSettings) -> Result<Arc<Self>, GifFfiError> {
+        let options = gif::GifOptions {
+            fps: settings.fps,
+            max_width: settings.max_width,
+            quality: if settings.high_quality { gif::Quality::High } else { gif::Quality::Standard },
+            loop_forever: settings.loop_forever,
+            max_bytes: settings.max_bytes,
+        };
+        let format = if bgra { gif::PixelFormat::Bgra } else { gif::PixelFormat::Rgba };
+        let encoder = gif::GifEncoder::create(PathBuf::from(path), width, height, format, options)?;
+        Ok(Arc::new(GifWriter {
+            cancel: encoder.cancel_flag(),
+            width: encoder.output_width(),
+            height: encoder.output_height(),
+            encoder: Mutex::new(Some(encoder)),
+        }))
+    }
+
+    /// The GIF's size in pixels.
+    pub fn output_width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn output_height(&self) -> u32 {
+        self.height
+    }
+
+    /// Whether a frame at `timestamp_ms` would be used (ask before
+    /// converting it).
+    pub fn wants_frame(&self, timestamp_ms: u64) -> bool {
+        let guard = self.encoder.lock().unwrap_or_else(|e| e.into_inner());
+        guard.as_ref().is_some_and(|encoder| encoder.wants_frame(timestamp_ms))
+    }
+
+    /// Adds a frame shown from `timestamp_ms`; whether it was used.
+    pub fn add_frame(&self, pixels: Vec<u8>, bytes_per_row: u32, timestamp_ms: u64) -> Result<bool, GifFfiError> {
+        let mut guard = self.encoder.lock().unwrap_or_else(|e| e.into_inner());
+        let encoder = guard.as_mut().ok_or(GifFfiError::Finished)?;
+        Ok(encoder.add_frame(&pixels, bytes_per_row, timestamp_ms)?)
+    }
+
+    /// Writes the last frame up to `end_ms` and closes the file.
+    pub fn finish(&self, end_ms: u64) -> Result<GifResult, GifFfiError> {
+        let encoder = self.encoder.lock().unwrap_or_else(|e| e.into_inner()).take().ok_or(GifFfiError::Finished)?;
+        let summary = encoder.finish(end_ms)?;
+        Ok(GifResult {
+            width: summary.width,
+            height: summary.height,
+            frames: summary.frames,
+            duration_ms: summary.duration_ms,
+            bytes: summary.bytes,
+        })
+    }
+
+    /// Stops it; the partial file is removed.
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+    }
+}
+
+/// The GIF's size for a source and a maximum width (0: the source's).
+#[uniffi::export]
+pub fn gif_output_size(width: u32, height: u32, max_width: u32) -> Vec<u32> {
+    let (w, h) = gif::output_size(width, height, max_width);
+    vec![w, h]
 }

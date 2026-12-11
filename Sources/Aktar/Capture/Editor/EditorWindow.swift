@@ -65,6 +65,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         window.minSize = CGSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
         super.init(window: window)
+        canvas.layers = CaptureCenter.shared.folder.layers(captureID, document: document)
+        canvas.onDropImages = { [weak self] urls in self?.combine(with: urls) }
         model.measureText = { CaptureRenderer.textSize($0) }
         window.delegate = self
         let actions = EditorActions(controller: self)
@@ -112,7 +114,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     @discardableResult
     func save() -> CGImage? {
         canvas.commitText()
-        guard let rendered = CaptureRenderer.render(model.document, image: image) else {
+        guard let rendered = CaptureRenderer.render(model.document, image: image, layers: canvas.layers) else {
             NSSound.beep()
             return nil
         }
@@ -187,6 +189,35 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         window?.performClose(nil)
     }
 
+    // MARK: - Split and Combine (docs/checks-and-extras.md, part 4)
+
+    private var exportName: String {
+        guard let capture = CaptureCenter.shared.folder.capture(captureID) else { return "Screenshot" }
+        return (CaptureImageFiles.filename(for: capture.createdAt) as NSString).deletingPathExtension
+    }
+
+    /// The image as it exports now, cut into parts.
+    func split() {
+        guard let appState, let rendered = save() else { return }
+        SplitWindowController.show(image: rendered, name: exportName, scale: model.document.imageScale, appState: appState)
+    }
+
+    /// The image as it exports now with picked image files.
+    func combineWithFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image]
+        panel.prompt = String(localized: "Combine")
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        combine(with: panel.urls)
+    }
+
+    /// Image files dropped on the canvas.
+    func combine(with files: [URL]) {
+        guard let appState, let rendered = save() else { return }
+        CombineWindowController.showEditor(current: rendered, name: exportName, files: files, appState: appState)
+    }
+
     // MARK: - Closing
 
     private var closing = false
@@ -232,6 +263,8 @@ struct EditorActions {
     func saveAs() { controller?.saveAs() }
     func pin() { controller?.pin() }
     func cancel() { controller?.cancel() }
+    func split() { controller?.split() }
+    func combineWithFiles() { controller?.combineWithFiles() }
 }
 
 // MARK: - SwiftUI around the canvas
@@ -296,9 +329,19 @@ struct EditorView: View {
             Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
                 .help("Redo")
                 .disabled(!model.canRedo)
+            Menu {
+                Button("Split\u{2026}") { actions.split() }
+                Button("Combine with Images\u{2026}") { actions.combineWithFiles() }
+            } label: {
+                Image(systemName: "square.split.2x2")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Image")
+            .disabled(model.isReadOnly)
             Toggle(isOn: $showsBackdrop) { Image(systemName: "square.on.square.dashed") }
                 .toggleStyle(.button)
-                .help("Backdrop")
+                .help("Backdrop, border and shadow")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 12)
@@ -534,8 +577,87 @@ private struct BackdropPanel: View {
                     }
                 }
             }
+            BorderShadowSection(model: model)
         }
         .formStyle(.grouped)
         .disabled(model.isReadOnly)
+    }
+}
+
+/// Border, and a shadow without a backdrop (docs/checks-and-extras.md,
+/// part 4).
+private struct BorderShadowSection: View {
+    @Bindable var model: EditorModel
+
+    private var border: CaptureBorder { model.document.border ?? CaptureBorder() }
+    private var shadow: CaptureShadow { model.document.shadow ?? CaptureShadow() }
+
+    private func updateBorder(coalescing: Bool = true, _ change: (inout CaptureBorder) -> Void) {
+        var next = border
+        change(&next)
+        model.setBorder(next, coalescing: coalescing)
+    }
+
+    private func updateShadow(coalescing: Bool = true, _ change: (inout CaptureShadow) -> Void) {
+        var next = shadow
+        change(&next)
+        model.setShadow(next, coalescing: coalescing)
+    }
+
+    var body: some View {
+        Section("Border") {
+            Toggle("Border", isOn: Binding(get: { model.document.border != nil },
+                                          set: { on in model.setBorder(on ? CaptureBorder() : nil) }))
+            if let current = model.document.border {
+                LabeledContent("Width") {
+                    HStack {
+                        Slider(value: Binding(get: { current.width }, set: { value in updateBorder { $0.width = value.rounded() } }), in: 1...CaptureBorder.maxWidth)
+                        Text(verbatim: "\(current.pixels) px").monospacedDigit().frame(width: 44, alignment: .trailing)
+                    }
+                }
+                ColorPicker("Color", selection: Binding(
+                    get: { Color(nsColor: CaptureColor.nsColor(current.color) ?? .black) },
+                    set: { color in updateBorder { $0.color = CaptureColor.hex(NSColor(color)) } }
+                ), supportsOpacity: false)
+                Picker("Position", selection: Binding(get: { current.position }, set: { value in updateBorder(coalescing: false) { $0.position = value } })) {
+                    Text("Inside").tag(CaptureBorder.Position.inside)
+                    Text("Outside").tag(CaptureBorder.Position.outside)
+                }
+                .pickerStyle(.segmented)
+                if model.document.backdrop == nil {
+                    LabeledContent("Corner radius") {
+                        Slider(value: Binding(get: { current.cornerRadius }, set: { value in updateBorder { $0.cornerRadius = value.rounded() } }), in: 0...40)
+                    }
+                } else {
+                    Text("Uses the backdrop\u{2019}s corner radius.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        Section("Shadow") {
+            if model.document.backdrop != nil {
+                Text("The backdrop has its own shadow, above.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Toggle("Shadow", isOn: Binding(get: { model.document.shadow != nil },
+                                              set: { on in model.setShadow(on ? CaptureShadow() : nil) }))
+                if let current = model.document.shadow {
+                    LabeledContent("Offset X") {
+                        Slider(value: Binding(get: { current.offsetX }, set: { value in updateShadow { $0.offsetX = value } }), in: -60...60)
+                    }
+                    LabeledContent("Offset Y") {
+                        Slider(value: Binding(get: { current.offsetY }, set: { value in updateShadow { $0.offsetY = value } }), in: -60...60)
+                    }
+                    LabeledContent("Blur") {
+                        Slider(value: Binding(get: { current.blur }, set: { value in updateShadow { $0.blur = value } }), in: 0...100)
+                    }
+                    LabeledContent("Opacity") {
+                        Slider(value: Binding(get: { current.opacity }, set: { value in updateShadow { $0.opacity = value } }), in: 0...1)
+                    }
+                }
+            }
+        }
     }
 }

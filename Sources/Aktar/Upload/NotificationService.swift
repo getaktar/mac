@@ -149,6 +149,15 @@ enum NotificationService {
 
     static let openLibraryKey = "openLibrary"
 
+    /// A plain notification (screen recordings: started through the local
+    /// API, stopped by itself).
+    static func notify(title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        post(content)
+    }
+
     /// A file was written over an upload; its link stays the same.
     static func notifyReplaced(filename: String) {
         let content = UNMutableNotificationContent()
@@ -357,6 +366,20 @@ enum NotificationService {
         content.subtitle = filename
         content.body = String(localized: "Aktar found \(summary) in it. Check the upload if that wasn\u{2019}t meant to be shared.")
         post(content)
+    }
+
+    /// Link health found links that stopped working in this run
+    /// (docs/checks-and-extras.md, part 2).
+    static func notifyBrokenLinks(count: Int, firstName: String) {
+        let content = UNMutableNotificationContent()
+        if count == 1 {
+            content.title = String(localized: "A shared link stopped working")
+            content.body = String(localized: "The link to \(firstName) doesn\u{2019}t work anymore. See Broken Links in the Library.")
+        } else {
+            content.title = String(localized: "\(count) shared links stopped working")
+            content.body = String(localized: "See Broken Links in the Library for what happened and how to fix it.")
+        }
+        post(content, identifier: "link-health")
     }
 
     /// A scrolling capture ended on its own (docs/capture-editor.md,

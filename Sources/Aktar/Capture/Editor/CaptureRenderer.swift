@@ -136,14 +136,18 @@ enum CaptureRenderer {
     ])
 
     /// The export: the canvas at `scale` (1 = image pixels).
-    static func render(_ document: CaptureDocument, image: CGImage, scale: Double = 1, skipping skippedID: String? = nil) -> CGImage? {
-        guard let content = renderContent(document, image: image, scale: scale, skipping: skippedID) else { return nil }
-        guard let backdrop = document.backdrop else { return content }
-        return renderBackdrop(backdrop, canvas: document.canvas, content: content, scale: scale)
+    /// `layers`: the images of `image` items by their `src` (Combine).
+    static func render(_ document: CaptureDocument, image: CGImage, scale: Double = 1, skipping skippedID: String? = nil, layers: [String: CGImage] = [:]) -> CGImage? {
+        guard let content = renderContent(document, image: image, scale: scale, skipping: skippedID, layers: layers) else { return nil }
+        if let backdrop = document.backdrop {
+            return renderBackdrop(backdrop, canvas: document.canvas, content: content, scale: scale, border: document.border)
+        }
+        guard document.border != nil || document.shadow != nil else { return content }
+        return renderFrame(canvas: document.canvas, content: content, scale: scale, border: document.border, shadow: document.shadow)
     }
 
     /// The crop with the items on it, without the backdrop.
-    static func renderContent(_ document: CaptureDocument, image: CGImage, scale: Double = 1, skipping skippedID: String? = nil) -> CGImage? {
+    static func renderContent(_ document: CaptureDocument, image: CGImage, scale: Double = 1, skipping skippedID: String? = nil, layers: [String: CGImage] = [:]) -> CGImage? {
         let crop = document.crop ?? document.imageRect
         let width = Int((crop.width * scale).rounded()), height = Int((crop.height * scale).rounded())
         guard width > 0, height > 0, let context = CaptureImageIO.context(width: width, height: height) else { return nil }
@@ -155,6 +159,11 @@ enum CaptureRenderer {
         drawFlipped(image, in: CGRect(x: 0, y: 0, width: document.imageWidth, height: document.imageHeight), context: context)
         context.interpolationQuality = .high
         for item in document.drawnItems where item.id != skippedID {
+            if item.kind == .image {
+                // A layer (Combine): its image in its box.
+                if let layer = layers[item.string("src") ?? ""] { drawFlipped(layer, in: item.box, context: context) }
+                continue
+            }
             draw(item, in: context, scale: scale, crop: crop, deviceHeight: height)
         }
         return context.makeImage()
@@ -217,6 +226,9 @@ enum CaptureRenderer {
         case .blur, .pixelate:
             let block = max(item.number("block") ?? pixelBlock, 1)
             replacePatch(item.box, pixelate: kind == .pixelate, block: block, context: context, scale: scale, crop: crop, deviceHeight: deviceHeight)
+        case .image:
+            // Drawn by `renderContent`, which has the layers.
+            break
         }
     }
 
@@ -409,7 +421,7 @@ enum CaptureRenderer {
 
     // MARK: - Backdrop
 
-    static func renderBackdrop(_ backdrop: Backdrop, canvas: CaptureDocument.Canvas, content: CGImage, scale: Double) -> CGImage? {
+    static func renderBackdrop(_ backdrop: Backdrop, canvas: CaptureDocument.Canvas, content: CGImage, scale: Double, border: CaptureBorder? = nil) -> CGImage? {
         let width = Int((Double(canvas.width) * scale).rounded()), height = Int((Double(canvas.height) * scale).rounded())
         guard let context = CaptureImageIO.context(width: width, height: height) else { return nil }
         let full = CGRect(x: 0, y: 0, width: width, height: height)
@@ -442,22 +454,69 @@ enum CaptureRenderer {
                 }
             }
         }
-        let radius = Double(backdrop.cornerRadius) * scale
-        let path = CGPath(roundedRect: contentRect, cornerWidth: min(radius, contentRect.width / 2), cornerHeight: min(radius, contentRect.height / 2), transform: nil)
-        if backdrop.shadow {
+        let shadow = backdrop.shadow ? (offset: CGSize(width: 0, height: -12 * scale), blur: 40 * scale, opacity: 0.4) : nil
+        drawFramed(content, in: contentRect, context: context, scale: scale, radius: Double(backdrop.cornerRadius) * scale,
+                   outside: Double(canvas.outsideBorder) * scale, border: border, shadow: shadow)
+        return context.makeImage()
+    }
+
+    /// docs/checks-and-extras.md, part 4: the content with a border and/or
+    /// a shadow and no backdrop, on a transparent canvas.
+    static func renderFrame(canvas: CaptureDocument.Canvas, content: CGImage, scale: Double, border: CaptureBorder?, shadow: CaptureShadow?) -> CGImage? {
+        let width = Int((Double(canvas.width) * scale).rounded()), height = Int((Double(canvas.height) * scale).rounded())
+        guard let context = CaptureImageIO.context(width: width, height: height) else { return nil }
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        let contentRect = CGRect(
+            x: Double(canvas.contentX) * scale,
+            y: Double(height) - (Double(canvas.contentY) * scale) - Double(content.height),
+            width: Double(content.width), height: Double(content.height)
+        )
+        // The document's offsets are y down; device space is y up.
+        let drop = shadow.map { (offset: CGSize(width: $0.offsetX * scale, height: -$0.offsetY * scale), blur: $0.blur * scale, opacity: $0.opacity) }
+        drawFramed(content, in: contentRect, context: context, scale: scale, radius: (border?.cornerRadius ?? 0) * scale,
+                   outside: Double(canvas.outsideBorder) * scale, border: border, shadow: drop)
+        return context.makeImage()
+    }
+
+    /// The frame (the content, grown by an outside border) with its
+    /// shadow, the border, then the content clipped to its corners.
+    private static func drawFramed(_ content: CGImage, in contentRect: CGRect, context: CGContext, scale: Double, radius: Double,
+                                   outside: Double, border: CaptureBorder?, shadow: (offset: CGSize, blur: Double, opacity: Double)?) {
+        let frameRect = contentRect.insetBy(dx: -outside, dy: -outside)
+        func rounded(_ rect: CGRect, _ r: Double) -> CGPath {
+            let r = max(min(r, rect.width / 2, rect.height / 2), 0)
+            return CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
+        }
+        let framePath = rounded(frameRect, radius)
+        if let shadow {
             context.saveGState()
-            context.setShadow(offset: CGSize(width: 0, height: -12 * scale), blur: 40 * scale, color: CGColor(gray: 0, alpha: 0.4))
-            context.addPath(path)
+            context.setShadow(offset: shadow.offset, blur: shadow.blur, color: CGColor(gray: 0, alpha: shadow.opacity))
+            context.addPath(framePath)
             context.setFillColor(CGColor(gray: 0, alpha: 1))
             context.fillPath()
             context.restoreGState()
         }
+        let color = border.flatMap { CaptureColor.cgColor($0.color) } ?? CGColor(gray: 0, alpha: 1)
+        if outside > 0 {
+            context.saveGState()
+            context.addPath(framePath)
+            context.setFillColor(color)
+            context.fillPath()
+            context.restoreGState()
+        }
+        let contentPath = outside > 0 ? rounded(contentRect, radius - outside) : framePath
         context.saveGState()
-        context.addPath(path)
+        context.addPath(contentPath)
         context.clip()
         context.draw(content, in: contentRect)
+        if let border, border.position == .inside {
+            // Twice the width, clipped: the inner half shows.
+            context.addPath(contentPath)
+            context.setStrokeColor(color)
+            context.setLineWidth(Double(border.pixels) * 2 * scale)
+            context.strokePath()
+        }
         context.restoreGState()
-        return context.makeImage()
     }
 
     /// CSS angles: 0 points up, 90 right, 135 to the bottom right; the line

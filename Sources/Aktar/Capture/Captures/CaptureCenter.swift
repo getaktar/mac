@@ -87,10 +87,18 @@ final class CaptureCenter {
 
     /// Uploads the capture as it looks now, named like every capture.
     /// `checked`: reviewed after the sensitive info check, not asked again.
-    func upload(_ id: UUID, paste: PasteRequest? = nil, checked: Bool = false) {
+    /// `multipartSession`: a recording's parts already sent while it ran.
+    func upload(_ id: UUID, paste: PasteRequest? = nil, checked: Bool = false, multipartSession: MultipartSession? = nil) {
         guard let appState, let capture = folder.capture(id) else { return }
-        guard var input = Self.uploadInput(from: capture.currentImageURL, captureID: id, date: capture.createdAt) else { return }
+        let input: UploadInput?
+        if capture.isRecording {
+            input = Self.uploadInput(from: capture.outputURL, captureID: id, filename: Self.outputFilename(capture))
+        } else {
+            input = Self.uploadInput(from: capture.currentImageURL, captureID: id, date: capture.createdAt)
+        }
+        guard var input else { return }
         input.skipsSensitiveCheck = checked
+        input.multipartSession = multipartSession
         let canPaste = paste != nil && PasteService.ensurePermission()
         appState.uploadManager.upload([input], paste: canPaste ? paste : nil)
     }
@@ -98,7 +106,12 @@ final class CaptureCenter {
     /// A temporary copy (deleted after the upload), so editing the capture
     /// again can't change the file on its way up.
     static func uploadInput(from source: URL, captureID: UUID?, date: Date) -> UploadInput? {
-        let filename = CaptureImageFiles.filename(for: date)
+        uploadInput(from: source, captureID: captureID, filename: CaptureImageFiles.filename(for: date))
+    }
+
+    /// A temporary copy under `filename` (an APFS clone, so a long
+    /// recording costs no time or space).
+    static func uploadInput(from source: URL, captureID: UUID?, filename: String) -> UploadInput? {
         guard let folder = try? TempFiles.newFolder(in: TempFiles.clipboard) else { return nil }
         let url = folder.appendingPathComponent(filename)
         do {
@@ -113,6 +126,13 @@ final class CaptureCenter {
     }
 
     func copy(_ id: UUID) {
+        if let capture = folder.capture(id), capture.isRecording {
+            // The file itself, as Finder's Copy does.
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.writeObjects([capture.outputURL as NSURL])
+            return
+        }
         guard let image = currentImage(id) else { return }
         Self.copy(image)
     }
@@ -128,6 +148,10 @@ final class CaptureCenter {
     }
 
     func saveAs(_ id: UUID) {
+        if let capture = folder.capture(id), capture.isRecording {
+            Self.saveRecording(capture)
+            return
+        }
         guard let capture = folder.capture(id), let image = currentImage(id) else { return }
         Self.saveAs(image, suggestedName: CaptureImageFiles.filename(for: capture.createdAt, fileExtension: "png"))
     }
@@ -158,6 +182,58 @@ final class CaptureCenter {
         _ = handler
     }
 
+    /// A recording's upload name: `Screen Recording <date>.mp4`, or `.gif`
+    /// when it was recorded as a GIF.
+    static func outputFilename(_ capture: CapturesFolder.Capture) -> String {
+        let name = RecordingMath.filename(for: capture.createdAt)
+        return capture.hasGIF ? GIFOptions.filename(forVideo: name) : name
+    }
+
+    /// Save As for a recording: a copy of the MP4 (as edited), or of its
+    /// GIF when it was recorded as one (unless `video`).
+    static func saveRecording(_ capture: CapturesFolder.Capture, video: Bool = false) {
+        let gif = capture.hasGIF && !video
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSSavePanel()
+        let name = RecordingMath.filename(for: capture.createdAt)
+        panel.nameFieldStringValue = gif ? GIFOptions.filename(forVideo: name) : name
+        panel.allowedContentTypes = [gif ? .gif : .mpeg4Movie]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try FileManager.default.copyItem(at: gif ? capture.gifURL : capture.currentVideoURL, to: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    // MARK: - GIF (docs/recording-tools.md, part 1)
+
+    /// Convert to GIF: the recording as it is now, uploaded as a new
+    /// upload; the recording stays.
+    func convertToGIF(_ id: UUID) {
+        guard let appState, let capture = folder.capture(id), capture.isRecording else { return }
+        let name = GIFOptions.filename(forVideo: RecordingMath.filename(for: capture.createdAt))
+        Task { _ = await GIFTasks.shared.convertAndUpload(video: capture.currentVideoURL, name: name, appState: appState) }
+    }
+
+    /// Record as GIF: the capture's `recording.gif`, made from its video
+    /// as it is now (again after a trim).
+    func makeCaptureGIF(_ id: UUID) async throws {
+        guard let capture = folder.capture(id), capture.isRecording else { throw CocoaError(.fileNoSuchFile) }
+        let temporary = capture.folder.appendingPathComponent("making-\(UUID().uuidString).gif")
+        do {
+            _ = try await GIFTasks.shared.make(video: capture.currentVideoURL, name: GIFOptions.filename(forVideo: RecordingMath.filename(for: capture.createdAt)), to: temporary)
+            try? FileManager.default.removeItem(at: capture.gifURL)
+            try FileManager.default.moveItem(at: temporary, to: capture.gifURL)
+            refresh()
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+    }
+
     @MainActor
     private final class FormatHandler: NSObject {
         weak var panel: NSSavePanel?
@@ -174,15 +250,20 @@ final class CaptureCenter {
 
     /// `frame`: where it was on screen (Cocoa coordinates), else centred.
     func pin(_ id: UUID, at frame: CGRect? = nil) {
-        guard let capture = folder.capture(id), let image = currentImage(id) else { return }
+        guard let capture = folder.capture(id), !capture.isRecording, let image = currentImage(id) else { return }
         PinWindowController.show(image: image, captureID: capture.id, scale: scale(id), at: frame)
     }
 
     /// Opens the editor; with `record`, saving replaces that upload.
     /// `sensitiveReviewed`: opened from the sensitive info sheet, so its
     /// Upload isn't checked again.
+    /// A recording opens the trim editor (docs/recording-tools.md, part 3).
     func edit(_ id: UUID, replacing record: UploadRecord? = nil, sensitiveReviewed: Bool = false) {
         guard let appState else { return }
+        if folder.capture(id)?.isRecording == true {
+            TrimEditorController.open(captureID: id, replacing: record, appState: appState)
+            return
+        }
         EditorWindowController.open(captureID: id, replacing: record, sensitiveReviewed: sensitiveReviewed, appState: appState)
     }
 
@@ -207,6 +288,7 @@ final class CaptureCenter {
         case .quickAccess:
             QuickAccessController.shared.show(captureID: id)
         case .editor:
+            // A recording opens the trim editor.
             edit(id)
         }
     }

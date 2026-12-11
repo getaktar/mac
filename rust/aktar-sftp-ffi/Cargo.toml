@@ -1,11 +1,12 @@
 [package]
 name = "aktar-sftp-ffi"
 version = "0.1.0"
-description = "Swift bindings (UniFFI) for Aktar's SFTP/SCP and FTP/FTPS cores"
+description = "Swift bindings (UniFFI) for Aktar's SFTP/SCP and FTP/FTPS cores and its GIF encoder"
 authors = ["Mert Topuz"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.89"
+# gif-core's quantette needs 1.90.
+rust-version = "1.90"
 publish = false
 
 [lib]
@@ -17,5 +18,6 @@ crate-type = ["staticlib"]
 [dependencies]
 aktar-sftp-core = { path = "../sftp-core" }
 aktar-ftp-core = { path = "../ftp-core" }
+aktar-gif-core = { path = "../gif-core" }
 uniffi = "0.33"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }

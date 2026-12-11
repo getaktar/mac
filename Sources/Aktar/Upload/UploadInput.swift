@@ -67,6 +67,13 @@ struct UploadInput: Sendable {
     /// Already checked for sensitive info, or reviewed in the editor after
     /// the check (docs/capture-editor.md, "Sensitive info"): not asked again.
     var skipsSensitiveCheck = false
+    /// A folder's files left out after the sensitive info check's **Leave
+    /// Out These Files** (docs/checks-and-extras.md, part 1), by their
+    /// path inside the folder.
+    var leftOutPaths: Set<String> = []
+    /// A screen recording's parts sent while it ran
+    /// (docs/screen-recording.md, part 2): the job continues this session.
+    var multipartSession: MultipartSession? = nil
 
     /// The same upload with another file (a blurred or masked copy).
     func withFile(_ url: URL, filename: String) -> UploadInput {

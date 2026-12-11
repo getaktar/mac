@@ -30,7 +30,9 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Aktar uses the camera to scan the QR code of a destination shared from your other device.</string>
+	<string>Aktar uses the camera to scan the QR code of a destination shared from your other device. And for the webcam bubble in screen recordings, when you turn it on.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Aktar records your microphone into a screen recording when you turn it on for recordings.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>
@@ -69,7 +71,7 @@
 		</dict>
 	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Aktar makes captions for the videos and audio you upload. Speech is recognized on this Mac only: Aktar doesn&apos;t send the audio to Apple or anyone else.</string>
+	<string>Aktar makes captions for the videos and audio you upload. Speech is recognized on this Mac only: Aktar doesn't send the audio to Apple or anyone else.</string>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUFeedURL</key>

@@ -299,6 +299,15 @@ final class EditorModel {
         perform(coalescing: coalescing ? "backdrop" : nil) { $0.backdrop = backdrop }
     }
 
+    /// docs/checks-and-extras.md, part 4.
+    func setBorder(_ border: CaptureBorder?, coalescing: Bool = false) {
+        perform(coalescing: coalescing ? "border" : nil) { $0.border = border }
+    }
+
+    func setShadow(_ shadow: CaptureShadow?, coalescing: Bool = false) {
+        perform(coalescing: coalescing ? "shadow" : nil) { $0.shadow = shadow }
+    }
+
     // MARK: - Sizes from the style
 
     static func stepSize(width: Double) -> Double {

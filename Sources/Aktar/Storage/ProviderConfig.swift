@@ -125,6 +125,11 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     /// Conversion, recompression and resizing of photos before they're
     /// uploaded here; nil leaves them as they are.
     var imageProcessing: ImageProcessing?
+    /// Videos converted to MP4 before they're uploaded here; nil leaves
+    /// them as they are (docs/screen-recording.md, part 3).
+    var videoProcessing: VideoProcessing? = nil
+    /// AIFF / AIFC / CAF converted to WAV; nil leaves them as they are.
+    var audioProcessing: AudioProcessing? = nil
     /// Where thumbnails of uploads here are kept; nil is
     /// `ThumbnailMode.default` (on this Mac). See `thumbnailMode`.
     var thumbnails: ThumbnailMode?
@@ -248,6 +253,8 @@ extension DestinationConfig {
         imageMetadata = container.lenient(ImageMetadataPolicy.self, .imageMetadata)
         folderUpload = container.lenient(FolderUploadMode.self, .folderUpload)
         imageProcessing = container.lenient(ImageProcessing.self, .imageProcessing)
+        videoProcessing = container.lenient(VideoProcessing.self, .videoProcessing).flatMap { $0.isOff ? nil : $0 }
+        audioProcessing = container.lenient(AudioProcessing.self, .audioProcessing).flatMap { $0.isOff ? nil : $0 }
         thumbnails = container.lenient(ThumbnailMode.self, .thumbnails)
         thumbnailPrefix = container.lenient(String.self, .thumbnailPrefix)
         useFor = container.lenient(FileRouting.self, .useFor)
