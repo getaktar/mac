@@ -38,11 +38,9 @@ final class RecordingControls: NSObject, NSMenuDelegate {
         model.elapsed = session.elapsed
         model.isPaused = session.state == .paused
         if let button = statusItem?.button {
-            button.attributedTitle = NSAttributedString(
-                string: " " + RecordingMath.elapsedLabel(session.elapsed),
-                attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)]
-            )
-            button.image = Self.dot(paused: session.state == .paused)
+            button.title = ""
+            button.image = Self.pill(RecordingMath.elapsedLabel(session.elapsed), paused: session.state == .paused)
+            button.setAccessibilityLabel(String(localized: "Aktar is recording the screen"))
         }
     }
 
@@ -69,9 +67,18 @@ final class RecordingControls: NSObject, NSMenuDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         let view = NSView(frame: CGRect(origin: .zero, size: frame.size))
         view.wantsLayer = true
-        view.layer?.borderColor = NSColor.systemRed.withAlphaComponent(0.85).cgColor
-        view.layer?.borderWidth = width
-        view.layer?.cornerRadius = 2
+        // A dashed white line with a dark one under it, seen on light
+        // and dark screens alike.
+        for (color, dashes) in [(NSColor.black.withAlphaComponent(0.55), nil), (NSColor.white, [6, 4] as [NSNumber]?)] {
+            let line = CAShapeLayer()
+            line.frame = view.bounds
+            line.path = CGPath(rect: view.bounds.insetBy(dx: width / 2, dy: width / 2), transform: nil)
+            line.fillColor = nil
+            line.strokeColor = color.cgColor
+            line.lineWidth = width
+            line.lineDashPattern = dashes
+            view.layer?.addSublayer(line)
+        }
         panel.contentView = view
         panel.orderFrontRegardless()
         border = panel
@@ -128,16 +135,40 @@ final class RecordingControls: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         guard let session else { return }
-        func add(_ title: String, _ action: Selector) {
+        @discardableResult
+        func add(_ title: String, _ symbol: String, _ action: Selector) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            menu.addItem(item)
+            return item
+        }
+        // "Recording · 0:42 · MP4"
+        var header = [session.state == .paused ? String(localized: "Paused") : String(localized: "Recording"), RecordingMath.elapsedLabel(session.elapsed)]
+        header.append(session.options.format == .gif ? "GIF" : "MP4")
+        menu.addItem(NSMenuItem.sectionHeader(title: header.joined(separator: " \u{00B7} ")))
+        add(String(localized: "Stop Recording"), "stop.fill", #selector(stopAction))
+        if session.state == .paused {
+            add(String(localized: "Resume"), "play.fill", #selector(pauseAction))
+        } else {
+            add(String(localized: "Pause"), "pause.fill", #selector(pauseAction))
+        }
+        add(String(localized: "Restart"), "arrow.counterclockwise", #selector(restartAction))
+        let cancel = add(String(localized: "Cancel Recording"), "xmark", #selector(cancelAction))
+        cancel.attributedTitle = NSAttributedString(string: cancel.title, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)])
+        // What the video shows, set before recording.
+        let effects: [(String, Bool)] = [
+            (String(localized: "Show clicks"), session.options.showsClicks),
+            (String(localized: "Show keystrokes"), session.options.showsKeys),
+            (String(localized: "Camera bubble"), session.options.webcamID != nil),
+        ]
+        menu.addItem(.separator())
+        for (title, on) in effects {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.state = on ? .on : .off
+            item.isEnabled = false
             menu.addItem(item)
         }
-        add(String(localized: "Stop Recording"), #selector(stopAction))
-        add(session.state == .paused ? String(localized: "Resume") : String(localized: "Pause"), #selector(pauseAction))
-        add(String(localized: "Restart"), #selector(restartAction))
-        menu.addItem(.separator())
-        add(String(localized: "Cancel Recording"), #selector(cancelAction))
     }
 
     @objc private func stopAction() { session?.stop() }
@@ -145,11 +176,21 @@ final class RecordingControls: NSObject, NSMenuDelegate {
     @objc private func restartAction() { session?.restart() }
     @objc private func cancelAction() { session?.cancel() }
 
-    private static func dot(paused: Bool) -> NSImage {
-        let size = CGSize(width: 10, height: 10)
+    /// The menu bar's red pill: a white dot and the time (orange while
+    /// paused).
+    private static func pill(_ time: String, paused: Bool) -> NSImage {
+        let text = NSAttributedString(string: time, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
+            .foregroundColor: NSColor.white,
+        ])
+        let textSize = text.size()
+        let size = CGSize(width: ceil(textSize.width) + 24, height: 18)
         let image = NSImage(size: size, flipped: false) { rect in
             (paused ? NSColor.systemOrange : NSColor.systemRed).setFill()
-            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+            NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+            NSColor.white.setFill()
+            NSBezierPath(ovalIn: CGRect(x: 7, y: rect.midY - 3.5, width: 7, height: 7)).fill()
+            text.draw(at: CGPoint(x: 18, y: rect.midY - textSize.height / 2))
             return true
         }
         image.isTemplate = false

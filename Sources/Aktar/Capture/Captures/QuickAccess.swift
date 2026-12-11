@@ -191,82 +191,127 @@ final class QuickAccessPanel: NSPanel {
 private struct QuickAccessView: View {
     let model: QuickAccessModel
     let card: QuickAccessCard
+    @State private var hovering = false
 
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                Group {
-                    if let thumbnail = model.thumbnail {
-                        Image(nsImage: thumbnail)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                    } else {
-                        Image(systemName: "photo")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: 130)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                // Dragged out as the PNG (or MP4) file.
-                .onDrag { NSItemProvider(contentsOf: model.fileURL) ?? NSItemProvider() }
-                .overlay(alignment: .bottomLeading) {
-                    if model.isRecording {
-                        Image(systemName: "video.fill")
-                            .font(.caption)
-                            .foregroundStyle(.white)
-                            .padding(5)
-                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
-                            .padding(6)
-                    }
-                }
-                .help(model.isRecording ? "Drag the recording into another app" : "Drag the image into another app")
-
-                Button { card.close() } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .black.opacity(0.6))
-                }
-                .buttonStyle(.plain)
-                .padding(4)
-                .help("Close")
+        ZStack {
+            thumbnail
+            if hovering {
+                Color.black.opacity(0.45)
+                    .allowsHitTesting(false)
+                centerActions
+                cornerActions
             }
-            HStack(spacing: 6) {
-                if model.recordID != nil {
-                    Button("Copy Link") { card.copyLink() }
-                } else {
-                    Button(model.isUploading ? LocalizedStringKey("Uploading\u{2026}") : LocalizedStringKey("Upload")) { card.upload() }
-                        .disabled(model.isUploading)
-                }
-                Button("Copy") { card.copy() }
-                Spacer(minLength: 0)
+        }
+        .frame(width: card.size.width, height: card.size.height)
+        .background(Color.black.opacity(0.85))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .onHover { inside in
+            hovering = inside
+            card.setHovered(inside)
+        }
+    }
+
+    private var thumbnail: some View {
+        Group {
+            if let thumbnail = model.thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                Image(systemName: model.isRecording ? "video" : "photo")
+                    .font(.largeTitle)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: card.size.width, height: card.size.height)
+        .clipped()
+        // Dragged out as the PNG (or MP4) file.
+        .onDrag { NSItemProvider(contentsOf: model.fileURL) ?? NSItemProvider() }
+        .overlay(alignment: .bottomLeading) {
+            if model.isRecording && !hovering {
+                Image(systemName: "video.fill")
+                    .font(.caption)
+                    .foregroundStyle(.white)
+                    .padding(5)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
+                    .padding(8)
+            }
+        }
+        .help(model.isRecording ? "Drag the recording into another app" : "Drag the image into another app")
+    }
+
+    private var centerActions: some View {
+        VStack(spacing: 8) {
+            if model.recordID != nil {
+                pill("Copy Link", symbol: "link", primary: true) { card.copyLink() }
+            } else {
+                pill(model.isUploading ? "Uploading\u{2026}" : "Upload", symbol: "arrow.up", primary: true) { card.upload() }
+                    .disabled(model.isUploading)
+            }
+            pill("Copy", symbol: nil, primary: false) { card.copy() }
+        }
+    }
+
+    private var cornerActions: some View {
+        VStack {
+            HStack {
+                corner("xmark", help: "Close") { card.close() }
+                Spacer()
+                corner(model.isRecording ? "timeline.selection" : "pencil", help: "Edit") { card.edit() }
+            }
+            Spacer()
+            HStack {
+                corner("square.and.arrow.down", help: "Save\u{2026}") { card.save() }
+                Spacer()
                 if model.isRecording {
-                    Button { card.edit() } label: { Image(systemName: "timeline.selection") }
-                        .help("Edit")
                     Menu {
                         Button("Convert to GIF") { card.convertToGIF() }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        cornerLabel("ellipsis")
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("More")
                 } else {
-                    Button { card.edit() } label: { Image(systemName: "pencil.tip.crop.circle") }
-                        .help("Edit")
-                    Button { card.pin() } label: { Image(systemName: "pin") }
-                        .help("Pin")
+                    corner("pin", help: "Pin") { card.pin() }
                 }
-                Button { card.save() } label: { Image(systemName: "square.and.arrow.down") }
-                    .help("Save\u{2026}")
             }
-            .controlSize(.small)
         }
-        .padding(10)
-        .frame(width: card.size.width, height: card.size.height)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .onHover { card.setHovered($0) }
+        .padding(8)
+    }
+
+    private func pill(_ title: LocalizedStringKey, symbol: String?, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let symbol { Image(systemName: symbol).fontWeight(.semibold) }
+                Text(title).fontWeight(primary ? .semibold : .regular)
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(.white)
+            .frame(width: 124, height: 30)
+            .background(primary ? AktarColor.signal : Color.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func corner(_ symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) { cornerLabel(symbol) }
+            .buttonStyle(.plain)
+            .help(help)
+    }
+
+    private func cornerLabel(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 26, height: 26)
+            .background(Color.black.opacity(0.7), in: Circle())
+            .contentShape(Circle())
     }
 }

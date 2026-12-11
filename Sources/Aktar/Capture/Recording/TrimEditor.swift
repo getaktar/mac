@@ -55,16 +55,20 @@ final class TrimEditorController: NSWindowController, NSWindowDelegate {
         self.appState = appState
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 960, height: 680),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
         window.title = String(localized: "Edit Recording")
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named: .darkAqua)
         window.minSize = CGSize(width: 720, height: 520)
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
         let actions = TrimEditorActions(controller: self)
-        window.contentView = NSHostingView(rootView: TrimEditorView(model: model, actions: actions, isReplacing: record != nil))
+        let name = record?.localFilename ?? CaptureCenter.shared.folder.capture(captureID)?.recordingURL.lastPathComponent ?? ""
+        window.contentView = NSHostingView(rootView: TrimEditorView(model: model, actions: actions, isReplacing: record != nil, filename: name))
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleKey(event) == true ? nil : event
         }
@@ -578,19 +582,23 @@ struct TrimEditorView: View {
     @Bindable var model: TrimEditorModel
     let actions: TrimEditorActions
     let isReplacing: Bool
+    let filename: String
 
     var body: some View {
         VStack(spacing: 0) {
+            header
+            Divider()
             TrimPlayerView(player: model.player)
                 .background(Color.black)
+                .overlay(alignment: .bottom) { transport }
             Divider()
-            controls
+            legend
             TrimTimeline(model: model)
                 .frame(height: 104)
-                .padding(.horizontal, 12)
-            Divider()
-            bottomBar
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
         }
+        .background(Color(white: 0.15))
         .overlay {
             if let progress = model.exportProgress {
                 exportOverlay(progress)
@@ -603,101 +611,152 @@ struct TrimEditorView: View {
         return RecordingMath.elapsedLabel(now) + " / " + RecordingMath.elapsedLabel(model.edits.outputDuration)
     }
 
-    private var controls: some View {
+    /// Title and the file, then Undo, Redo, Cut, Mute Range, Speed, and
+    /// Cancel, GIF, Save, Copy and Upload on the right.
+    private var header: some View {
         HStack(spacing: 10) {
-            Button { model.togglePlay() } label: {
-                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                    .frame(width: 20)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Edit Recording")
+                    .font(.headline)
+                Text(verbatim: [filename, RecordingMath.elapsedLabel(model.duration)].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .help(model.isPlaying ? "Pause (Space)" : "Play (Space)")
-            Text(verbatim: timeLabel)
-                .font(.system(.body, design: .monospaced))
-                .frame(minWidth: 100, alignment: .leading)
-            Divider().frame(height: 18)
-            Button { model.markIn() } label: { Image(systemName: "chevron.left.to.line") }
-                .help("Set In (I)")
-            Button { model.markOut() } label: { Image(systemName: "chevron.right.to.line") }
-                .help("Set Out (O)")
-            selectionButtons
-            Spacer()
-            Toggle(isOn: Binding(get: { model.edits.muted }, set: { model.setMuted($0) })) {
-                Image(systemName: model.edits.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-            }
-            .toggleStyle(.button)
-            .disabled(model.peaks.isEmpty) // no sound track (or not read yet)
-            .help("Mute the Whole Video")
-            Picker("Speed", selection: Binding(get: { model.edits.speed }, set: { model.setSpeed($0) })) {
-                ForEach(VideoEdits.speeds, id: \.self) { speed in
-                    Text(verbatim: Self.speedLabel(speed)).tag(speed)
+            .padding(.leading, 70) // the window buttons
+            Spacer(minLength: 12)
+            Group {
+                Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                    .help("Undo")
+                    .disabled(!model.canUndo)
+                Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
+                    .help("Redo")
+                    .disabled(!model.canRedo)
+                Divider().frame(height: 18)
+                selectionButtons
+                Picker("Speed", selection: Binding(get: { model.edits.speed }, set: { model.setSpeed($0) })) {
+                    ForEach(VideoEdits.speeds, id: \.self) { speed in
+                        Text(verbatim: Self.speedLabel(speed)).tag(speed)
+                    }
                 }
+                .labelsHidden()
+                .fixedSize()
+                .help("Speed")
+                Divider().frame(height: 18)
             }
-            .labelsHidden()
-            .fixedSize()
-            .help("Speed")
-            Divider().frame(height: 18)
-            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                .help("Undo")
-                .disabled(!model.canUndo)
-            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
-                .help("Redo")
-                .disabled(!model.canRedo)
-            Divider().frame(height: 18)
-            Button { model.zoomOut() } label: { Image(systemName: "minus.magnifyingglass") }
-                .help("Zoom Out")
-                .disabled(model.zoom <= 1)
-            Button { model.zoomIn() } label: { Image(systemName: "plus.magnifyingglass") }
-                .help("Zoom In")
-                .disabled(model.zoom >= 16)
+            .buttonStyle(.borderless)
+            Button("Cancel") { actions.cancel() }
+                .keyboardShortcut(.cancelAction)
+            Group {
+                Button { actions.exportGIF() } label: { Image(systemName: "photo.stack") }
+                    .help("Export as GIF\u{2026}")
+                Button { actions.saveAs() } label: { Image(systemName: "square.and.arrow.down") }
+                    .help("Save As\u{2026}")
+                Button { actions.copy() } label: { Image(systemName: "doc.on.doc") }
+                    .help("Copy")
+            }
+            .buttonStyle(.borderless)
+            Button {
+                actions.upload()
+            } label: {
+                Label(isReplacing ? LocalizedStringKey("Save and Replace") : LocalizedStringKey("Upload"), systemImage: "arrow.up")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(AktarColor.signal)
+            .keyboardShortcut(.defaultAction)
+            .disabled(model.edits.keptRanges.isEmpty)
         }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .controlSize(.large)
+        .padding(.horizontal, 14)
+        .frame(height: 52)
     }
 
     @ViewBuilder
     private var selectionButtons: some View {
         if model.selectedCut != nil {
-            Button("Restore") { model.restoreSelectedCut() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-        } else if model.selection != nil {
-            Button("Cut") { model.deleteSelection() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Cut the selected range (Delete)")
-            Button(model.selectionIsMuted ? LocalizedStringKey("Unmute Range") : LocalizedStringKey("Mute Range")) { model.muteSelection() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Mute or unmute the selected range (M)")
-                .disabled(model.peaks.isEmpty)
+            Button { model.restoreSelectedCut() } label: { Label("Restore", systemImage: "arrow.uturn.backward.circle") }
         } else {
-            Text("Drag on the timeline to select a range.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Button { model.deleteSelection() } label: { Label("Cut", systemImage: "scissors") }
+                .help("Cut the selected range (Delete)")
+                .disabled(model.selection == nil)
+            Button { model.muteSelection() } label: {
+                Label(model.selectionIsMuted ? LocalizedStringKey("Unmute Range") : LocalizedStringKey("Mute Range"), systemImage: model.selectionIsMuted ? "speaker.wave.2" : "speaker.slash")
+            }
+            .help("Mute or unmute the selected range (M)")
+            .disabled(model.selection == nil || model.peaks.isEmpty)
         }
+    }
+
+    /// Over the video: a frame back, play, a frame on.
+    private var transport: some View {
+        HStack(spacing: 18) {
+            Button { model.step(-1) } label: { Image(systemName: "backward.frame") }
+                .help("Previous Frame")
+            Button { model.togglePlay() } label: {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 18))
+                    .frame(width: 22)
+            }
+            .help(model.isPlaying ? "Pause (Space)" : "Play (Space)")
+            Button { model.step(1) } label: { Image(systemName: "forward.frame") }
+                .help("Next Frame")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .frame(height: 40)
+        .background(.black.opacity(0.6), in: Capsule())
+        .padding(.bottom, 14)
+    }
+
+    /// The time, what the marks mean, the smaller tools and the keys.
+    private var legend: some View {
+        HStack(spacing: 14) {
+            Text(verbatim: timeLabel)
+                .font(.system(.body, design: .monospaced))
+            HStack(spacing: 5) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color.secondary.opacity(0.5))
+                    .frame(width: 12, height: 12)
+                Text("Cut \u{00B7} click to restore")
+            }
+            HStack(spacing: 5) {
+                Capsule().fill(Color.red.opacity(0.8)).frame(width: 16, height: 3)
+                Text("Muted")
+            }
+            Group {
+                Button { model.markIn() } label: { Image(systemName: "chevron.left.to.line") }
+                    .help("Set In (I)")
+                Button { model.markOut() } label: { Image(systemName: "chevron.right.to.line") }
+                    .help("Set Out (O)")
+                Toggle(isOn: Binding(get: { model.edits.muted }, set: { model.setMuted($0) })) {
+                    Image(systemName: model.edits.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                }
+                .toggleStyle(.button)
+                .disabled(model.peaks.isEmpty) // no sound track (or not read yet)
+                .help("Mute the Whole Video")
+                Button { model.zoomOut() } label: { Image(systemName: "minus.magnifyingglass") }
+                    .help("Zoom Out")
+                    .disabled(model.zoom <= 1)
+                Button { model.zoomIn() } label: { Image(systemName: "plus.magnifyingglass") }
+                    .help("Zoom In")
+                    .disabled(model.zoom >= 16)
+            }
+            .buttonStyle(.borderless)
+            Spacer(minLength: 8)
+            Text("Drag the yellow ends to trim \u{00B7} select a range, then Cut or Mute \u{00B7} Space plays")
+                .lineLimit(1)
+                .truncationMode(.head)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     static func speedLabel(_ speed: Double) -> String {
-        speed == speed.rounded() ? "\(Int(speed))x" : "\(speed)x"
-    }
-
-    private var bottomBar: some View {
-        HStack(spacing: 8) {
-            Text("Space plays, arrows step a frame, I and O set a range, Delete cuts it.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("Cancel") { actions.cancel() }
-                .keyboardShortcut(.cancelAction)
-            Button("Export as GIF\u{2026}") { actions.exportGIF() }
-            Button("Save As\u{2026}") { actions.saveAs() }
-            Button("Copy") { actions.copy() }
-            Button(isReplacing ? LocalizedStringKey("Save and Replace") : LocalizedStringKey("Upload")) { actions.upload() }
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.edits.keptRanges.isEmpty)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        let number = speed == speed.rounded() ? "\(Int(speed))" : "\(speed)"
+        return String(localized: "Speed \(number)\u{00D7}")
     }
 
     private func exportOverlay(_ progress: Double) -> some View {
@@ -712,6 +771,20 @@ struct TrimEditorView: View {
             .padding(20)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         }
+    }
+}
+
+/// Diagonal stripes over a cut range.
+private struct CutHatch: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        var x = rect.minX - rect.height
+        while x < rect.maxX {
+            path.move(to: CGPoint(x: x, y: rect.maxY))
+            path.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+            x += 16
+        }
+        return path
     }
 }
 
@@ -804,9 +877,10 @@ private struct TimelineContent: View {
         let allMuted = model.edits.muted
         let total = duration
         return Canvas { context, size in
+            // Muted: a red line under the range.
             for span in muted {
-                let rect = CGRect(x: CGFloat(span.start / total) * size.width, y: 0, width: CGFloat(span.duration / total) * size.width, height: size.height)
-                context.fill(Path(rect), with: .color(.orange.opacity(0.25)))
+                let rect = CGRect(x: CGFloat(span.start / total) * size.width, y: size.height - 3, width: CGFloat(span.duration / total) * size.width, height: 3)
+                context.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(.red.opacity(0.85)))
             }
             guard !peaks.isEmpty else { return }
             let step = size.width / CGFloat(peaks.count)
@@ -815,7 +889,7 @@ private struct TimelineContent: View {
                 let h = max(1, CGFloat(peak) * size.height)
                 path.addRect(CGRect(x: CGFloat(index) * step, y: (size.height - h) / 2, width: max(step, 0.5), height: h))
             }
-            context.fill(path, with: .color(allMuted ? .secondary.opacity(0.35) : .accentColor.opacity(0.8)))
+            context.fill(path, with: .color(allMuted ? .secondary.opacity(0.35) : AktarColor.signal.opacity(0.85)))
         }
         .frame(width: width, height: height - stripHeight - 2)
         .background(Color.secondary.opacity(0.1))
@@ -840,8 +914,8 @@ private struct TimelineContent: View {
     private func cutView(_ cut: TimeSpan) -> some View {
         Rectangle()
             .fill(Color.black.opacity(0.6))
-            .overlay(Rectangle().strokeBorder(Color.red.opacity(0.8), lineWidth: 1))
-            .overlay(Image(systemName: "scissors").foregroundStyle(.white.opacity(0.8)))
+            .overlay(CutHatch().stroke(Color.white.opacity(0.12), lineWidth: 6).clipped())
+            .overlay(HStack { Color.red.frame(width: 1); Spacer(); Color.red.frame(width: 1) })
             .frame(width: max(2, x(cut.end) - x(cut.start)), height: height)
             .offset(x: x(cut.start))
     }

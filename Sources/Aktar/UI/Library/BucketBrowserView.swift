@@ -562,6 +562,7 @@ private struct ObjectRow: View {
             BucketObjectThumbnail(model: model, object: object, size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: object.name)
+                    .font(.system(.body, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(object.key)
@@ -717,9 +718,26 @@ private struct BucketObjectDetailView: View {
                                 tooltip: date.formatted(date: .complete, time: .standard)
                             )
                         }
+                        if let type = UTType(filenameExtension: (object.name as NSString).pathExtension)?.preferredMIMEType {
+                            DetailRow(label: "Type", value: type)
+                        }
                         DetailRow(label: "Object key", value: object.key)
                     }
                 }
+                HStack(spacing: 8) {
+                    Button("Rename or Move\u{2026}") {
+                        moveTarget = object.key
+                        isMoving = true
+                    }
+                    Spacer()
+                    Button(role: .destructive) {
+                        isConfirmingDeletion = true
+                    } label: {
+                        Label("Delete Remote File\u{2026}", systemImage: "trash")
+                    }
+                    .tint(.red)
+                }
+                .controlSize(.large)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(24)
@@ -732,7 +750,10 @@ private struct BucketObjectDetailView: View {
                     copyURL()
                 } label: {
                     Label(justCopiedURL ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy URL"), systemImage: justCopiedURL ? "checkmark" : "doc.on.doc")
+                        .labelStyle(.titleAndIcon)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(AktarColor.signal)
                 Menu {
                     BucketObjectMenuItems(model: model, object: object) {
                         moveTarget = object.key

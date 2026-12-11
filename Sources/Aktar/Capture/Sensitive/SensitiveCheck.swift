@@ -32,6 +32,14 @@ enum SensitiveCheck {
         let matches: [SensitiveInfo.Match]
         /// PDFs, ZIPs and folders: what was found where.
         var items: [SensitiveFiles.Item] = []
+        /// Images: each box's match, its middle left out.
+        var previews: [String] = []
+
+        /// Only the image boxes at `indices`.
+        func keeping(_ indices: Set<Int>) -> Finding {
+            let order = boxes.indices.filter(indices.contains)
+            return Finding(target: target, kinds: order.map { kinds[$0] }, boxes: order.map { boxes[$0] }, text: text, matches: matches, items: items, previews: order.map { previews.indices.contains($0) ? previews[$0] : "" })
+        }
 
         /// What the notification says after "Aktar found".
         func summary(filename: String) -> String {
@@ -99,6 +107,7 @@ enum SensitiveCheck {
         guard (try? handler.perform([request])) != nil else { return nil }
         var kinds: [SensitiveInfo.Kind] = []
         var boxes: [CGRect] = []
+        var previews: [String] = []
         for observation in request.results ?? [] {
             guard let candidate = observation.topCandidates(1).first else { continue }
             let line = candidate.string
@@ -106,6 +115,7 @@ enum SensitiveCheck {
             // ranges are the line's.
             for match in SensitiveInfo.matches(in: SensitiveInfo.joiningLabelWords(line)) {
                 kinds.append(match.kind)
+                previews.append(SensitiveInfo.preview((line as NSString).substring(with: match.range)))
                 let normalized: CGRect
                 if let range = Range(match.range, in: line), let box = try? candidate.boundingBox(for: range) {
                     normalized = box.boundingBox
@@ -116,7 +126,7 @@ enum SensitiveCheck {
             }
         }
         guard !kinds.isEmpty else { return nil }
-        return Finding(target: .image, kinds: kinds, boxes: boxes, text: nil, matches: [])
+        return Finding(target: .image, kinds: kinds, boxes: boxes, text: nil, matches: [], previews: previews)
     }
 
     /// The scans of every file at once, given 3 seconds in all (10 when
@@ -174,27 +184,19 @@ enum SensitiveCheck {
         alert.informativeText = String(localized: "\(input.originalFilename) is about to be uploaded. Found on this Mac; nothing was sent anywhere.")
         switch finding.target {
         case .image:
-            alert.messageText = String(localized: "This image shows \(summary).")
-            if let thumbnail = CaptureImageIO.thumbnail(input.fileURL, maxPixels: 256) {
-                alert.icon = NSImage(cgImage: thumbnail, size: .zero)
-            }
-            alert.addButton(withTitle: String(localized: "Blur and Upload"))
-            alert.addButton(withTitle: String(localized: "Review in Editor"))
-            alert.addButton(withTitle: String(localized: "Upload As Is"))
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            switch alert.runModal() {
-            case .alertFirstButtonReturn:
-                guard let blurred = blur(input, finding) else {
+            switch SensitiveImageReview.run(input: input, finding: finding) {
+            case .blur(let indices):
+                guard let blurred = blur(input, finding.keeping(indices)) else {
                     NSSound.beep()
                     return nil
                 }
                 return blurred
-            case .alertSecondButtonReturn:
+            case .editor:
                 if let id = prepare(input, finding)?.id { CaptureCenter.shared.edit(id, sensitiveReviewed: true) }
                 return nil
-            case .alertThirdButtonReturn:
+            case .uploadAnyway:
                 return skipping(input)
-            default:
+            case .cancel:
                 return nil
             }
         case .pdf, .zip, .folder:

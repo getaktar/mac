@@ -168,6 +168,7 @@ final class StepSession {
                             styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.title = String(localized: "Steps")
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -220,20 +221,30 @@ private struct StepListView: View {
                     .onMove { session.move(from: $0, to: $1) }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
             }
+            Button {
+                session.captureNext()
+            } label: {
+                Label("Capture Step", systemImage: "plus")
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .foregroundStyle(.secondary)
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(.tertiary))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(10)
             Divider()
             HStack {
-                Button {
-                    session.captureNext()
-                } label: {
-                    Label("Capture", systemImage: "plus.viewfinder")
-                }
-                Spacer()
                 Button("Discard") { session.discard() }
-                Button("Finish\u{2026}") { session.finish() }
+                Spacer()
+                Button("Upload Guide\u{2026}") { session.finish() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(AktarColor.signal)
                     .keyboardShortcut(.defaultAction)
                     .disabled(session.steps.isEmpty)
             }
+            .controlSize(.large)
             .padding(10)
         }
     }
@@ -250,11 +261,11 @@ private struct StepRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(verbatim: "\(number).")
+            Text(verbatim: "\(number)")
                 .font(.caption.bold())
                 .foregroundStyle(.white)
                 .frame(minWidth: 22, minHeight: 22)
-                .background(Circle().fill(Color.accentColor))
+                .background(Circle().fill(AktarColor.signal))
             Group {
                 if let thumbnail {
                     Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fit)

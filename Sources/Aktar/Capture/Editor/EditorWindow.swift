@@ -62,7 +62,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered, defer: false
         )
         window.title = String(localized: "Edit Capture")
-        window.minSize = CGSize(width: 760, height: 480)
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.minSize = CGSize(width: 860, height: 520)
         window.isReleasedWhenClosed = false
         super.init(window: window)
         canvas.layers = CaptureCenter.shared.folder.layers(captureID, document: document)
@@ -281,6 +284,8 @@ struct EditorView: View {
         VStack(spacing: 0) {
             toolBar
             Divider()
+            StyleRow(model: model, canvas: canvas, zoom: zoom, showsBackdrop: $showsBackdrop)
+            Divider()
             HStack(spacing: 0) {
                 CanvasHost(canvas: canvas, zoom: $zoom)
                 if showsBackdrop {
@@ -292,92 +297,158 @@ struct EditorView: View {
             Divider()
             bottomBar
         }
-        .padding(.top, 28)
+        .background(Color(white: 0.13))
         .ignoresSafeArea(edges: .top)
     }
 
     // Its own function: inline in toolBar, Xcode 26.3's type checker gave up.
     private func toolButton(_ tool: EditorTool) -> some View {
-        let selected: Color = model.tool == tool ? Color.accentColor.opacity(0.25) : Color.clear
+        let isOn = model.tool == tool
         let help: String = "\(tool.title) (\(String(tool.key).uppercased()))"
         return Button {
             model.tool = tool
             canvas.window?.makeFirstResponder(canvas)
         } label: {
             Image(systemName: tool.systemImage)
-                .frame(width: 26, height: 22)
+                .font(.system(size: 14))
+                .foregroundStyle(isOn ? Color.white : Color.primary)
+                .frame(width: 30, height: 28)
+                .background(isOn ? AktarColor.signal : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
-        .background(selected, in: RoundedRectangle(cornerRadius: 5))
+        .buttonStyle(.plain)
         .help(help)
         .disabled(model.isReadOnly)
     }
 
+    /// The tools in a pill in the title bar's middle; Undo and Redo on the
+    /// right.
     private var toolBar: some View {
-        HStack(spacing: 10) {
+        ZStack {
             HStack(spacing: 2) {
                 ForEach(EditorTool.allCases) { tool in
                     toolButton(tool)
+                    if tool == .highlight || tool == .pixelate {
+                        Divider().frame(height: 18).padding(.horizontal, 4)
+                    }
                 }
+                Divider().frame(height: 18).padding(.horizontal, 4)
+                Menu {
+                    Button("Split\u{2026}") { actions.split() }
+                    Button("Combine with Images\u{2026}") { actions.combineWithFiles() }
+                } label: {
+                    Image(systemName: "square.split.2x2")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Image")
+                .disabled(model.isReadOnly)
             }
-            Divider().frame(height: 20)
-            StyleBar(model: model)
-            Spacer()
-            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                .help("Undo")
-                .disabled(!model.canUndo)
-            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
-                .help("Redo")
-                .disabled(!model.canRedo)
-            Menu {
-                Button("Split\u{2026}") { actions.split() }
-                Button("Combine with Images\u{2026}") { actions.combineWithFiles() }
-            } label: {
-                Image(systemName: "square.split.2x2")
+            .padding(4)
+            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            HStack {
+                Spacer()
+                Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                    .help("Undo")
+                    .disabled(!model.canUndo)
+                Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
+                    .help("Redo")
+                    .disabled(!model.canRedo)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("Image")
-            .disabled(model.isReadOnly)
-            Toggle(isOn: $showsBackdrop) { Image(systemName: "square.on.square.dashed") }
-                .toggleStyle(.button)
-                .help("Backdrop, border and shadow")
+            .buttonStyle(.borderless)
+            .font(.system(size: 14))
+            .padding(.trailing, 16)
         }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .frame(height: 52)
+    }
+
+    /// "1392 × 808 · 2 steps · 1 blur · 1 pixelate"
+    private var summary: String {
+        let canvas = model.document.canvas
+        var parts = ["\(canvas.width) \u{00D7} \(canvas.height)"]
+        let items = model.document.items
+        let steps = items.filter { $0.kind == .step }.count
+        let blurs = items.filter { $0.kind == .blur }.count
+        let pixelates = items.filter { $0.kind == .pixelate }.count
+        if steps == 1 { parts.append(String(localized: "1 step")) } else if steps > 1 { parts.append(String(localized: "\(steps) steps")) }
+        if blurs == 1 { parts.append(String(localized: "1 blur")) } else if blurs > 1 { parts.append(String(localized: "\(blurs) blurs")) }
+        if pixelates == 1 { parts.append(String(localized: "1 pixelate")) } else if pixelates > 1 { parts.append(String(localized: "\(pixelates) pixelates")) }
+        return parts.joined(separator: " \u{00B7} ")
     }
 
     private var bottomBar: some View {
         HStack(spacing: 8) {
-            Button { canvas.zoomOut() } label: { Image(systemName: "minus.magnifyingglass") }
-                .buttonStyle(.borderless)
-                .help("Zoom Out")
-            Text(verbatim: "\(Int((zoom * 100).rounded()))%")
-                .monospacedDigit()
-                .frame(width: 48)
-            Button { canvas.zoomIn() } label: { Image(systemName: "plus.magnifyingglass") }
-                .buttonStyle(.borderless)
-                .help("Zoom In")
-            Button("Fit") { canvas.setZoom(nil) }
-                .buttonStyle(.borderless)
             if model.isReadOnly {
                 Text("Made by a newer version of Aktar: it can be copied or saved, not changed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else {
+                Text(verbatim: summary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
+            // Esc; the window's close button does the same.
             Button("Cancel") { actions.cancel() }
                 .keyboardShortcut(.cancelAction)
-            Button("Pin") { actions.pin() }
-            Button("Save As\u{2026}") { actions.saveAs() }
-            Button("Copy") { actions.copy() }
-            Button(isReplacing ? LocalizedStringKey("Save and Replace") : LocalizedStringKey("Upload")) { actions.upload() }
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.isReadOnly)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+            Button { actions.copy() } label: { Label("Copy", systemImage: "doc.on.doc") }
+            Button { actions.saveAs() } label: { Label("Save\u{2026}", systemImage: "square.and.arrow.down") }
+            Button { actions.pin() } label: { Label("Pin", systemImage: "pin") }
+            Button {
+                actions.upload()
+            } label: {
+                Label(isReplacing ? LocalizedStringKey("Save and Replace") : LocalizedStringKey("Upload"), systemImage: "arrow.up")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(AktarColor.signal)
+            .keyboardShortcut(.defaultAction)
+            .disabled(model.isReadOnly)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .controlSize(.large)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+}
+
+/// The second row: the style of the tool or selection, Backdrop, and the
+/// zoom on the right.
+private struct StyleRow: View {
+    @Bindable var model: EditorModel
+    let canvas: EditorCanvasView
+    let zoom: CGFloat
+    @Binding var showsBackdrop: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            StyleBar(model: model)
+            Divider().frame(height: 22)
+            Toggle(isOn: $showsBackdrop) {
+                Label("Backdrop", systemImage: "square.on.square.dashed")
+            }
+            .toggleStyle(.button)
+            .help("Backdrop, border and shadow")
+            Spacer()
+            Menu {
+                Button("Fit") { canvas.setZoom(nil) }
+                Button("50%" as String) { canvas.setZoom(0.5) }
+                Button("100%" as String) { canvas.setZoom(1) }
+                Button("200%" as String) { canvas.setZoom(2) }
+                Divider()
+                Button("Zoom In") { canvas.zoomIn() }
+                Button("Zoom Out") { canvas.zoomOut() }
+            } label: {
+                Text(verbatim: "\(Int((zoom * 100).rounded()))%")
+                    .monospacedDigit()
+            }
+            .fixedSize()
+            .help("Zoom")
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 48)
     }
 }
 
@@ -412,7 +483,7 @@ private struct StyleBar: View {
                     Circle()
                         .fill(Color(nsColor: CaptureColor.nsColor(hex) ?? .red))
                         .overlay(Circle().strokeBorder(Color.primary.opacity(model.style.color == hex ? 0.9 : 0.2), lineWidth: model.style.color == hex ? 2 : 1))
-                        .frame(width: 16, height: 16)
+                        .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
             }
@@ -424,15 +495,22 @@ private struct StyleBar: View {
             .help("Custom color")
 
             if kind != .text && kind != .stamp && kind != .blur && kind != .pixelate {
-                Picker("Width", selection: Binding(get: { model.style.width }, set: { value in set { $0.width = value } })) {
-                    ForEach(CaptureColor.widths, id: \.self) { width in
-                        Text(verbatim: "\(Int(width))").tag(width)
+                HStack(spacing: 2) {
+                    ForEach(Array(CaptureColor.widths.enumerated()), id: \.offset) { index, width in
+                        Button {
+                            set { $0.width = width }
+                        } label: {
+                            Capsule()
+                                .fill(Color.primary)
+                                .frame(width: 18, height: CGFloat(2 + index * 2))
+                                .frame(width: 30, height: 26)
+                                .background(model.style.width == width ? Color.white.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(Text(verbatim: "\(Int(width)) px"))
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 90)
-                .help("Width")
             }
             if kind == .rect || kind == .ellipse {
                 Toggle("Fill", isOn: Binding(get: { model.style.filled }, set: { value in set { $0.filled = value } }))

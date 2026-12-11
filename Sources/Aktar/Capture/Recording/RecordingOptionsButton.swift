@@ -1,19 +1,48 @@
 import AppKit
 
-/// The overlay toolbar's Options menu in record mode: frame rate, system
-/// audio, microphone, cursor, webcam, clicks, cursor highlight and keys,
+/// The overlay toolbar's controls in record mode: Camera, Microphone,
+/// System Audio and Effects, each a pull-down titled with what's chosen,
 /// the same values as Settings > Recording.
 @MainActor
 final class RecordingOptionsButton: NSObject, NSMenuDelegate {
-    private static var handlers: [RecordingOptionsButton] = []
+    enum Part {
+        case camera, microphone, effects
+    }
 
-    static func make() -> NSPopUpButton {
+    private static var handlers: [RecordingOptionsButton] = []
+    private let part: Part
+
+    private init(part: Part) {
+        self.part = part
+    }
+
+    /// Called once per toolbar, before the parts are made.
+    static func reset() { handlers = [] }
+
+    static func make(_ part: Part) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: true)
         button.bezelStyle = .rounded
-        let handler = RecordingOptionsButton()
-        handlers = [handler]
+        button.controlSize = .large
+        let handler = RecordingOptionsButton(part: part)
+        handlers.append(handler)
         button.menu?.delegate = handler
         handler.rebuild(button.menu!)
+        return button
+    }
+
+    /// System Audio: on or off; off and greyed for a GIF.
+    static func systemAudioToggle() -> NSButton {
+        let handler = RecordingOptionsButton(part: .effects)
+        handlers.append(handler)
+        let isGIF = RecordingSettings.format == .gif
+        let button = NSButton(title: String(localized: "System Audio"), target: handler, action: #selector(toggleSystemAudioButton(_:)))
+        button.setButtonType(.pushOnPushOff)
+        button.bezelStyle = .rounded
+        button.controlSize = .large
+        button.image = NSImage(systemSymbolName: "speaker.wave.2", accessibilityDescription: nil)
+        button.imagePosition = .imageLeading
+        button.state = RecordingSettings.systemAudio && !isGIF ? .on : .off
+        button.isEnabled = !isGIF
         return button
     }
 
@@ -21,13 +50,78 @@ final class RecordingOptionsButton: NSObject, NSMenuDelegate {
         rebuild(menu)
     }
 
+    /// After a pick, so the button's title shows it.
+    func menuDidClose(_ menu: NSMenu) {
+        DispatchQueue.main.async { [weak self, weak menu] in
+            if let self, let menu { self.rebuild(menu) }
+        }
+    }
+
     private func rebuild(_ menu: NSMenu) {
         menu.removeAllItems()
-        // A pull-down's first item is its title.
-        let title = NSMenuItem(title: String(localized: "Options"), action: nil, keyEquivalent: "")
-        title.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
-        menu.addItem(title)
+        switch part {
+        case .camera: buildCamera(menu)
+        case .microphone: buildMicrophone(menu)
+        case .effects: buildEffects(menu)
+        }
+    }
 
+    /// A pull-down's first item is its title.
+    private func addTitle(_ menu: NSMenu, _ title: String, _ symbol: String) {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        menu.addItem(item)
+    }
+
+    private func buildCamera(_ menu: NSMenu) {
+        let devices = CameraPermission.devices()
+        let current = devices.first { $0.uniqueID == RecordingSettings.webcamID }
+        addTitle(menu, current?.localizedName ?? String(localized: "No Camera"), current == nil ? "video.slash" : "web.camera")
+        let off = NSMenuItem(title: String(localized: "No Camera"), action: #selector(pickWebcam(_:)), keyEquivalent: "")
+        off.target = self
+        off.representedObject = ""
+        off.state = RecordingSettings.webcamID == nil ? .on : .off
+        menu.addItem(off)
+        menu.addItem(.separator())
+        for device in devices {
+            let item = NSMenuItem(title: device.localizedName, action: #selector(pickWebcam(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = device.uniqueID
+            item.state = RecordingSettings.webcamID == device.uniqueID ? .on : .off
+            menu.addItem(item)
+        }
+    }
+
+    private func buildMicrophone(_ menu: NSMenu) {
+        let isGIF = RecordingSettings.format == .gif
+        let devices = MicrophonePermission.devices()
+        let current = isGIF ? nil : devices.first { $0.uniqueID == RecordingSettings.microphoneID }
+        addTitle(menu, current?.localizedName ?? String(localized: "No Microphone"), current == nil ? "mic.slash" : "mic")
+        let off = NSMenuItem(title: String(localized: "No Microphone"), action: #selector(pickMicrophone(_:)), keyEquivalent: "")
+        off.target = self
+        off.representedObject = ""
+        off.state = current == nil ? .on : .off
+        menu.addItem(off)
+        menu.addItem(.separator())
+        for device in devices {
+            // Greyed out for a GIF: it has no sound.
+            let item = NSMenuItem(title: device.localizedName, action: isGIF ? nil : #selector(pickMicrophone(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = device.uniqueID
+            item.state = current?.uniqueID == device.uniqueID ? .on : .off
+            menu.addItem(item)
+        }
+    }
+
+    /// "Effects · 3": how many of clicks, cursor highlight and keys are on.
+    private func buildEffects(_ menu: NSMenu) {
+        let count = [RecordingSettings.showsClicks, RecordingSettings.highlightsCursor, RecordingSettings.showsKeys].filter { $0 }.count
+        addTitle(menu, count == 0 ? String(localized: "Effects") : String(localized: "Effects \u{00B7} \(count)"), "sparkles")
+        addToggle(menu, String(localized: "Show Clicks"), RecordingSettings.showsClicks, #selector(toggleClicks))
+        addToggle(menu, String(localized: "Highlight the Cursor"), RecordingSettings.highlightsCursor, #selector(toggleHighlight))
+        addToggle(menu, String(localized: "Show Keystrokes"), RecordingSettings.showsKeys, #selector(toggleKeys))
+        addToggle(menu, String(localized: "Show the Cursor"), RecordingSettings.showsCursor, #selector(toggleCursor))
+        menu.addItem(.separator())
         // Format: Video or GIF (docs/recording-tools.md, part 1).
         for format in RecordingSettings.Format.allCases {
             let item = NSMenuItem(title: format.title, action: #selector(pickFormat(_:)), keyEquivalent: "")
@@ -37,8 +131,6 @@ final class RecordingOptionsButton: NSObject, NSMenuDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        let isGIF = RecordingSettings.format == .gif
-
         let rates = RecordingMath.frameRates(refreshRate: Double(NSScreen.screens.map(\.maximumFramesPerSecond).max() ?? 60))
         for rate in rates {
             let item = NSMenuItem(title: String(localized: "\(rate) fps"), action: #selector(pickRate(_:)), keyEquivalent: "")
@@ -47,57 +139,10 @@ final class RecordingOptionsButton: NSObject, NSMenuDelegate {
             item.state = RecordingSettings.frameRate == rate ? .on : .off
             menu.addItem(item)
         }
-        menu.addItem(.separator())
-        let audio = NSMenuItem(title: String(localized: "System Audio"), action: #selector(toggleSystemAudio), keyEquivalent: "")
-        audio.target = isGIF ? nil : self
-        audio.action = isGIF ? nil : #selector(toggleSystemAudio)
-        audio.state = RecordingSettings.systemAudio && !isGIF ? .on : .off
-        menu.addItem(audio)
+    }
 
-        let microphones = NSMenuItem(title: String(localized: "Microphone"), action: nil, keyEquivalent: "")
-        let submenu = NSMenu()
-        let off = NSMenuItem(title: String(localized: "Off"), action: #selector(pickMicrophone(_:)), keyEquivalent: "")
-        off.target = self
-        off.representedObject = ""
-        off.state = RecordingSettings.microphoneID == nil ? .on : .off
-        submenu.addItem(off)
-        for device in MicrophonePermission.devices() {
-            let item = NSMenuItem(title: device.localizedName, action: #selector(pickMicrophone(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = device.uniqueID
-            item.state = RecordingSettings.microphoneID == device.uniqueID ? .on : .off
-            submenu.addItem(item)
-        }
-        // Greyed out for a GIF: it has no sound.
-        microphones.submenu = isGIF ? nil : submenu
-        menu.addItem(microphones)
-
-        let cursor = NSMenuItem(title: String(localized: "Show the Cursor"), action: #selector(toggleCursor), keyEquivalent: "")
-        cursor.target = self
-        cursor.state = RecordingSettings.showsCursor ? .on : .off
-        menu.addItem(cursor)
-
-        // Part 2 of docs/recording-tools.md.
-        menu.addItem(.separator())
-        let webcam = NSMenuItem(title: String(localized: "Webcam"), action: nil, keyEquivalent: "")
-        let cameras = NSMenu()
-        let noCamera = NSMenuItem(title: String(localized: "Off"), action: #selector(pickWebcam(_:)), keyEquivalent: "")
-        noCamera.target = self
-        noCamera.representedObject = ""
-        noCamera.state = RecordingSettings.webcamID == nil ? .on : .off
-        cameras.addItem(noCamera)
-        for device in CameraPermission.devices() {
-            let item = NSMenuItem(title: device.localizedName, action: #selector(pickWebcam(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = device.uniqueID
-            item.state = RecordingSettings.webcamID == device.uniqueID ? .on : .off
-            cameras.addItem(item)
-        }
-        webcam.submenu = cameras
-        menu.addItem(webcam)
-        addToggle(menu, String(localized: "Show Clicks"), RecordingSettings.showsClicks, #selector(toggleClicks))
-        addToggle(menu, String(localized: "Highlight the Cursor"), RecordingSettings.highlightsCursor, #selector(toggleHighlight))
-        addToggle(menu, String(localized: "Show Keystrokes"), RecordingSettings.showsKeys, #selector(toggleKeys))
+    @objc private func toggleSystemAudioButton(_ sender: NSButton) {
+        RecordingSettings.systemAudio = sender.state == .on
     }
 
     private func addToggle(_ menu: NSMenu, _ title: String, _ on: Bool, _ action: Selector) {
@@ -130,7 +175,6 @@ final class RecordingOptionsButton: NSObject, NSMenuDelegate {
     }
 
     @objc private func pickRate(_ sender: NSMenuItem) { RecordingSettings.frameRate = sender.tag }
-    @objc private func toggleSystemAudio() { RecordingSettings.systemAudio.toggle() }
     @objc private func toggleCursor() { RecordingSettings.showsCursor.toggle() }
 
     @objc private func pickMicrophone(_ sender: NSMenuItem) {

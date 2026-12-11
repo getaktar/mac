@@ -26,11 +26,17 @@ struct RequestFilesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Request Files")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Request Files")
+                    .font(.title2.weight(.bold))
+                Text("People open the link and upload straight into your bucket. No account needed on either side.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 4)
             if let created {
                 RequestCreatedView(request: created)
             } else {
@@ -46,13 +52,17 @@ struct RequestFilesView: View {
                 } else {
                     Button("Cancel") { onDone() }
                     Button("Create Link") { create(corsDoneByHand: false) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(AktarColor.signal)
                         .keyboardShortcut(.defaultAction)
                         .disabled(isCreating || destination == nil)
                 }
             }
+            .controlSize(.large)
             .padding()
         }
-        .frame(width: 460, height: 640)
+        .frame(width: 500, height: 680)
+        .background(SettingsColor.page)
         .onAppear {
             if let template { fill(from: template) }
             if destinationID == nil, let fallback = appState.destinationStore.defaultDestination, fallback.capabilities.fileRequests {
@@ -85,7 +95,18 @@ struct RequestFilesView: View {
 
     private var form: some View {
         Form {
-            Section {
+            Section("Request") {
+                TextField("Title", text: $title, prompt: Text("Optional"))
+                    .onChange(of: title) { _, value in
+                        if value.count > FileRequests.maxTitleLength { title = String(value.prefix(FileRequests.maxTitleLength)) }
+                    }
+                TextField("Message", text: $note, prompt: Text("Optional"), axis: .vertical)
+                    .lineLimit(2...6)
+                    .onChange(of: note) { _, value in
+                        if value.count > FileRequests.maxNoteLength { note = String(value.prefix(FileRequests.maxNoteLength)) }
+                    }
+            }
+            Section("Where files go") {
                 Picker("Destination", selection: $destinationID) {
                     ForEach(requestDestinations) { destination in
                         Text(verbatim: destination.name).tag(UUID?.some(destination.id))
@@ -97,18 +118,9 @@ struct RequestFilesView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                TextField("Title", text: $title, prompt: Text("Optional"))
-                    .onChange(of: title) { _, value in
-                        if value.count > FileRequests.maxTitleLength { title = String(value.prefix(FileRequests.maxTitleLength)) }
-                    }
-                TextField("Note", text: $note, prompt: Text("Optional"), axis: .vertical)
-                    .lineLimit(3...6)
-                    .onChange(of: note) { _, value in
-                        if value.count > FileRequests.maxNoteLength { note = String(value.prefix(FileRequests.maxNoteLength)) }
-                    }
             }
             Section {
-                Picker("Valid for", selection: $duration) {
+                Picker("Open until", selection: $duration) {
                     ForEach(FileRequests.durations, id: \.self) { seconds in
                         Text(FileRequests.durationLabel(seconds)).tag(seconds)
                     }
@@ -118,7 +130,7 @@ struct RequestFilesView: View {
                         Text(count == 1 ? String(localized: "1 file") : String(localized: "\(count) files")).tag(count)
                     }
                 }
-                Picker("Size limit per file", selection: $maxBytes) {
+                Picker("Max size per file", selection: $maxBytes) {
                     ForEach(FileRequests.sizeOptions, id: \.self) { bytes in
                         Text(FileRequests.sizeLabel(bytes)).tag(bytes)
                     }
@@ -126,6 +138,8 @@ struct RequestFilesView: View {
                 TextField("File types", text: $accept, prompt: Text("Any type, or e.g. png, jpg, pdf"))
                 TextField("Notify URL", text: $webhook, prompt: Text("Optional"))
                     .autocorrectionDisabled()
+            } header: {
+                Text("Limits")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Anyone with the link can send files until it expires.")
@@ -156,6 +170,7 @@ struct RequestFilesView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private func create(corsDoneByHand: Bool) {
@@ -223,6 +238,7 @@ private struct RequestCreatedView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 }
 

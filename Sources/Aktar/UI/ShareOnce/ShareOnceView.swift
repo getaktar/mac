@@ -25,11 +25,17 @@ struct ShareOnceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Share Text Once")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Share Text Once")
+                    .font(.title2.weight(.bold))
+                Text("For passwords and tokens. The page shows it once, then it\u{2019}s gone.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 4)
             if let created {
                 createdView(created)
             } else {
@@ -49,13 +55,17 @@ struct ShareOnceView: View {
                 } else {
                     Button("Cancel") { onDone() }
                     Button("Create Link") { create(corsDoneByHand: false) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(AktarColor.signal)
                         .keyboardShortcut(.defaultAction)
                         .disabled(isCreating || destination == nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .controlSize(.large)
             .padding()
         }
-        .frame(width: 460, height: 520)
+        .frame(width: 500, height: 560)
+        .background(SettingsColor.page)
         .onAppear {
             if destinationID == nil {
                 let fallback = appState.destinationStore.defaultDestination
@@ -73,7 +83,7 @@ struct ShareOnceView: View {
             } header: {
                 Text("Text")
             } footer: {
-                Text("The text is encrypted on this Mac. The page shows it once, then deletes it from your bucket. Link previews (Slack, iMessage) don\u{2019}t open it.")
+                Label("Encrypted on this Mac. The key lives only in the link after #, so your bucket stores unreadable data. Link previews (Slack, iMessage) don\u{2019}t open it.", systemImage: "lock")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -109,6 +119,7 @@ struct ShareOnceView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private func createdView(_ result: UploadManager.ShareOnceResult) -> some View {
@@ -149,6 +160,7 @@ struct ShareOnceView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private func create(corsDoneByHand: Bool) {

@@ -392,45 +392,58 @@ final class OverlayView: NSView {
             button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             button.imagePosition = .imageLeading
             button.bezelStyle = .rounded
-            button.controlSize = .regular
+            button.controlSize = .large
             button.tag = Self.tag(for: action)
+            if action == .upload || (action == .record && recordMode) {
+                button.bezelColor = action == .record ? .systemRed : NSColor(AktarColor.signal)
+                button.contentTintColor = .white
+            }
             if isDefault { button.keyEquivalent = "\r" }
             buttons.append(button)
         }
         if recordMode {
-            add(String(localized: "Record"), "record.circle", .record, isDefault: true)
-            buttons.append(RecordingOptionsButton.make())
             let screenshot = NSButton(title: String(localized: "Screenshot"), target: self, action: #selector(leaveRecordMode))
             screenshot.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: nil)
             screenshot.imagePosition = .imageLeading
             screenshot.bezelStyle = .rounded
+            screenshot.controlSize = .large
             buttons.append(screenshot)
+            RecordingOptionsButton.reset()
+            buttons.append(RecordingOptionsButton.make(.camera))
+            buttons.append(RecordingOptionsButton.make(.microphone))
+            buttons.append(RecordingOptionsButton.systemAudioToggle())
+            buttons.append(RecordingOptionsButton.make(.effects))
+            add(String(localized: "Record"), "record.circle.fill", .record, isDefault: true)
         } else if inSteps {
             add(String(localized: "Add to Steps"), "list.number", .steps, isDefault: true)
         } else if after == .quickAccess {
             add(String(localized: "Done"), "checkmark", .defaultAction, isDefault: true)
         }
         if !recordMode {
-            add(String(localized: "Upload"), "arrow.up.circle", .upload, isDefault: !inSteps && after == .upload)
-            add(String(localized: "Edit"), "pencil.tip.crop.circle", .edit, isDefault: !inSteps && after == .editor)
-            add(String(localized: "Copy"), "doc.on.doc", .copy, isDefault: false)
-            add(String(localized: "Save\u{2026}"), "square.and.arrow.down", .save, isDefault: false)
-            add(String(localized: "Pin"), "pin", .pin, isDefault: false)
-            add(String(localized: "Scroll"), "arrow.up.and.down.text.horizontal", .scroll, isDefault: false)
+            add(String(localized: "Record"), "record.circle", .record, isDefault: false)
             if !inSteps {
                 add(String(localized: "Steps"), "list.number", .steps, isDefault: false)
             }
-            add(String(localized: "Record"), "record.circle", .record, isDefault: false)
+            add(String(localized: "Scroll"), "arrow.up.and.down", .scroll, isDefault: false)
+            add(String(localized: "Pin"), "pin", .pin, isDefault: false)
+            add(String(localized: "Save\u{2026}"), "square.and.arrow.down", .save, isDefault: false)
+            add(String(localized: "Copy"), "doc.on.doc", .copy, isDefault: false)
+            add(String(localized: "Edit"), "pencil", .edit, isDefault: !inSteps && after == .editor)
+            // Upload is the main action, last like a dialog's default button.
+            add(String(localized: "Upload"), "arrow.up", .upload, isDefault: !inSteps && after == .upload)
         }
         let stack = NSStackView(views: buttons)
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        stack.spacing = 4
+        stack.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
         let container = NSVisualEffectView()
         container.material = .hudWindow
         container.state = .active
         container.blendingMode = .withinWindow
         container.wantsLayer = true
-        container.layer?.cornerRadius = 10
+        container.appearance = NSAppearance(named: .darkAqua)
+        container.layer?.cornerRadius = 12
+        container.layer?.borderWidth = 1
+        container.layer?.borderColor = NSColor.white.withAlphaComponent(0.12).cgColor
         container.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -521,6 +534,9 @@ final class OverlayView: NSView {
         if session?.recordMode == true {
             drawLabel(String(localized: "Screen recording: pick an area or a window, or press F for the whole screen. V for a screenshot."), near: CGPoint(x: bounds.midX, y: 40), above: false, centered: true, context: context)
         }
+        if !rulerMode, session?.recordMode != true {
+            drawKeyHints(context: context)
+        }
         if let toast {
             drawLabel(toast, near: CGPoint(x: bounds.midX, y: 80), above: false, centered: true, large: true, context: context)
         }
@@ -530,15 +546,13 @@ final class OverlayView: NSView {
         let pixel = OverlayPixels.pixel(for: cursor, scale: scale)
         let cell = Magnifier.zoom
         let side = CGFloat(Magnifier.gridSize) * cell
-        let infoHeight: CGFloat = 36
-        let frame = Magnifier.frame(cursor: cursor, size: CGSize(width: side, height: side + infoHeight), in: bounds)
+        let infoHeight: CGFloat = 40
+        let frame = Magnifier.frame(cursor: cursor, size: CGSize(width: side, height: side + infoHeight + 6), in: bounds)
         let grid = CGRect(x: frame.minX, y: frame.minY, width: side, height: side)
         context.saveGState()
-        let clip = CGPath(roundedRect: frame, cornerWidth: 8, cornerHeight: 8, transform: nil)
+        let clip = CGPath(ellipseIn: grid, transform: nil)
         context.addPath(clip)
         context.clip()
-        context.setFillColor(CGColor(gray: 0.1, alpha: 0.92))
-        context.fill(frame)
         for (index, cellPixel) in Magnifier.grid(around: pixel).enumerated() {
             let row = index / Magnifier.gridSize, column = index % Magnifier.gridSize
             let rect = CGRect(x: grid.minX + CGFloat(column) * cell, y: grid.minY + CGFloat(row) * cell, width: cell, height: cell)
@@ -548,27 +562,79 @@ final class OverlayView: NSView {
                 context.setFillColor(CGColor(gray: 0, alpha: 1))
             }
             context.fill(rect)
+            context.setStrokeColor(CGColor(gray: 0, alpha: 0.12))
+            context.setLineWidth(0.5)
+            context.stroke(rect)
         }
-        // Crosshair on the middle pixel.
+        // The middle pixel, outlined in red.
         let middle = CGRect(x: grid.minX + CGFloat(Magnifier.gridSize / 2) * cell, y: grid.minY + CGFloat(Magnifier.gridSize / 2) * cell, width: cell, height: cell)
-        context.setStrokeColor(CGColor(gray: 1, alpha: 0.9))
-        context.setLineWidth(1)
-        context.stroke(middle.insetBy(dx: -0.5, dy: -0.5))
-        context.setStrokeColor(CGColor(gray: 0, alpha: 0.9))
-        context.stroke(middle.insetBy(dx: -1.5, dy: -1.5))
+        context.setStrokeColor(CGColor(srgbRed: 1, green: 0.23, blue: 0.19, alpha: 1))
+        context.setLineWidth(1.5)
+        context.stroke(middle)
         context.restoreGState()
-        context.setStrokeColor(CGColor(gray: 1, alpha: 0.5))
+        context.setStrokeColor(CGColor(gray: 1, alpha: 0.95))
+        context.setLineWidth(3)
         context.addPath(clip)
         context.strokePath()
 
         let hex = sampler?.color(at: pixel)?.hex ?? ""
-        let lines = "\(Int(pixel.x)), \(Int(pixel.y))\n\(hex)"
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .medium),
+        let first = NSAttributedString(string: "\(hex) \u{00B7} \(Int(pixel.x)), \(Int(pixel.y))", attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
             .foregroundColor: NSColor.white,
+        ])
+        let second = NSAttributedString(string: String(localized: "C copies the color"), attributes: [
+            .font: NSFont.systemFont(ofSize: 10),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.75),
+        ])
+        let width = max(first.size().width, second.size().width) + 16
+        let box = CGRect(x: grid.midX - width / 2, y: grid.maxY + 6, width: width, height: infoHeight)
+        context.setFillColor(CGColor(gray: 0, alpha: 0.82))
+        context.addPath(CGPath(roundedRect: box, cornerWidth: 7, cornerHeight: 7, transform: nil))
+        context.fillPath()
+        first.draw(at: CGPoint(x: box.midX - first.size().width / 2, y: box.minY + 5))
+        second.draw(at: CGPoint(x: box.midX - second.size().width / 2, y: box.minY + 5 + first.size().height))
+    }
+
+    /// The keys along the bottom: Space Move, ⇧ Square, F Full screen,
+    /// C Copy color, M Measure, Esc Cancel.
+    private func drawKeyHints(context: CGContext) {
+        let hints: [(String, String)] = [
+            (String(localized: "Space"), String(localized: "Move")),
+            ("\u{21E7}", String(localized: "Square")),
+            ("F", String(localized: "Full screen")),
+            ("C", String(localized: "Copy color")),
+            ("M", String(localized: "Measure")),
+            ("Esc", String(localized: "Cancel")),
         ]
-        NSAttributedString(string: lines, attributes: attributes)
-            .draw(in: CGRect(x: frame.minX + 6, y: grid.maxY + 4, width: side - 12, height: infoHeight - 6))
+        let keyFont = NSFont.systemFont(ofSize: 11, weight: .medium)
+        let labelFont = NSFont.systemFont(ofSize: 12)
+        var pieces: [(key: NSAttributedString, label: NSAttributedString)] = []
+        var total: CGFloat = 0
+        for (key, label) in hints {
+            let k = NSAttributedString(string: key, attributes: [.font: keyFont, .foregroundColor: NSColor.white])
+            let l = NSAttributedString(string: label, attributes: [.font: labelFont, .foregroundColor: NSColor.white.withAlphaComponent(0.85)])
+            pieces.append((k, l))
+            total += k.size().width + 10 + 6 + l.size().width + 16
+        }
+        let height: CGFloat = 30
+        let box = CGRect(x: bounds.midX - (total + 12) / 2, y: bounds.maxY - height - 28, width: total + 12, height: height)
+        guard box.minX > 0 else { return }
+        context.setFillColor(CGColor(gray: 0.08, alpha: 0.88))
+        context.addPath(CGPath(roundedRect: box, cornerWidth: height / 2, cornerHeight: height / 2, transform: nil))
+        context.fillPath()
+        var x = box.minX + 12
+        for piece in pieces {
+            let keySize = piece.key.size()
+            let cap = CGRect(x: x, y: box.midY - 10, width: keySize.width + 10, height: 20)
+            context.setFillColor(CGColor(gray: 1, alpha: 0.16))
+            context.addPath(CGPath(roundedRect: cap, cornerWidth: 4, cornerHeight: 4, transform: nil))
+            context.fillPath()
+            piece.key.draw(at: CGPoint(x: cap.minX + 5, y: cap.midY - keySize.height / 2))
+            x = cap.maxX + 6
+            let labelSize = piece.label.size()
+            piece.label.draw(at: CGPoint(x: x, y: box.midY - labelSize.height / 2))
+            x += labelSize.width + 16
+        }
     }
 
     private func drawLabel(_ text: String, near point: CGPoint, above: Bool, centered: Bool = false, large: Bool = false, context: CGContext) {

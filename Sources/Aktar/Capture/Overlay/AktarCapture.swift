@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import ScreenCaptureKit
 
 /// Aktar's own capture (docs/capture-editor.md, "Capture overlay"): a still
@@ -288,11 +289,12 @@ enum AktarCapture {
 
 // MARK: - Capture delay
 
-/// The capture delay's countdown, near the cursor.
+/// The capture delay's countdown, near the cursor: the number in a dark
+/// circle whose blue ring runs down with the time.
 @MainActor
 enum Countdown {
     static func run(seconds: Int) async {
-        let size = CGSize(width: 64, height: 64)
+        let size = CGSize(width: 96, height: 96)
         let mouse = NSEvent.mouseLocation
         let panel = NSPanel(contentRect: CGRect(x: mouse.x + 16, y: mouse.y - 16 - size.height, width: size.width, height: size.height),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -303,7 +305,7 @@ enum Countdown {
         panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let label = NSTextField(labelWithString: "")
-        label.font = .monospacedDigitSystemFont(ofSize: 30, weight: .semibold)
+        label.font = .monospacedDigitSystemFont(ofSize: 44, weight: .bold)
         label.textColor = .white
         label.alignment = .center
         let background = NSVisualEffectView(frame: CGRect(origin: .zero, size: size))
@@ -312,8 +314,32 @@ enum Countdown {
         background.wantsLayer = true
         background.layer?.cornerRadius = size.width / 2
         background.layer?.masksToBounds = true
-        label.frame = CGRect(x: 0, y: (size.height - 38) / 2, width: size.width, height: 38)
+        background.appearance = NSAppearance(named: .darkAqua)
+        label.frame = CGRect(x: 0, y: (size.height - 54) / 2, width: size.width, height: 54)
         background.addSubview(label)
+        let ringRect = CGRect(origin: .zero, size: size).insetBy(dx: 5, dy: 5)
+        let track = CAShapeLayer()
+        track.path = CGPath(ellipseIn: ringRect, transform: nil)
+        track.fillColor = nil
+        track.strokeColor = NSColor.white.withAlphaComponent(0.15).cgColor
+        track.lineWidth = 4
+        background.layer?.addSublayer(track)
+        let ring = CAShapeLayer()
+        // From the top, clockwise.
+        let path = CGMutablePath()
+        path.addArc(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: ringRect.width / 2, startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi, clockwise: true)
+        ring.path = path
+        ring.fillColor = nil
+        ring.strokeColor = NSColor(AktarColor.signal).cgColor
+        ring.lineWidth = 4
+        ring.lineCap = .round
+        background.layer?.addSublayer(ring)
+        let drain = CABasicAnimation(keyPath: "strokeEnd")
+        drain.fromValue = 1
+        drain.toValue = 0
+        drain.duration = Double(seconds)
+        ring.strokeEnd = 0
+        ring.add(drain, forKey: "drain")
         panel.contentView = background
         panel.orderFrontRegardless()
         for remaining in stride(from: seconds, through: 1, by: -1) {

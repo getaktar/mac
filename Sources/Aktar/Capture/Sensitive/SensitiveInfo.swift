@@ -65,6 +65,20 @@ enum SensitiveInfo {
 
         static func < (a: Category, b: Category) -> Bool { a.rawValue < b.rawValue }
 
+        /// "API key": a row's name in the image review.
+        var title: String {
+            switch self {
+            case .apiKey: String(localized: "API key")
+            case .token: String(localized: "Access token")
+            case .privateKey: String(localized: "Private key")
+            case .email: String(localized: "Email address")
+            case .card: String(localized: "Card number")
+            case .iban: String(localized: "IBAN")
+            case .phone: String(localized: "Phone number")
+            case .authorName: String(localized: "Author name")
+            }
+        }
+
         /// "2 API keys", "1 email address".
         func counted(_ count: Int) -> String {
             switch (self, count == 1) {
@@ -268,6 +282,17 @@ enum SensitiveInfo {
     }
 
     /// "2 API keys and 1 email address".
+    /// What a row shows of a match: its start and end, the middle left
+    /// out ("sk-live-\u{2026}7f3a", "m\u{2026}@mert.dev").
+    static func preview(_ value: String) -> String {
+        let value = value.trimmingCharacters(in: .whitespaces)
+        if let at = value.firstIndex(of: "@") {
+            return String(value.prefix(1)) + "\u{2026}" + String(value[at...])
+        }
+        guard value.count > 12 else { return String(value.prefix(2)) + "\u{2026}" }
+        return String(value.prefix(8)) + "\u{2026}" + String(value.suffix(4))
+    }
+
     static func summary(_ kinds: [Kind]) -> String {
         let parts = counts(kinds).map { $0.0.counted($0.1) }
         return ListFormatter.localizedString(byJoining: parts)

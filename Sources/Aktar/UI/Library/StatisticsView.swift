@@ -21,32 +21,37 @@ struct StatisticsView: View {
         let stats = LibraryStatistics.compute(records.map(item), range: range)
         let rows = destinationRows(stats)
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                Picker("Range", selection: $range) {
-                    Text("All Time").tag(LibraryStatistics.Range.allTime)
-                    Text("Last 12 Months").tag(LibraryStatistics.Range.last12Months)
-                    Text("Last 30 Days").tag(LibraryStatistics.Range.last30Days)
+            VStack(alignment: .leading, spacing: 20) {
+                HStack {
+                    Text("Statistics").font(.title2.weight(.bold))
+                    Spacer()
+                    Picker("Range", selection: $range) {
+                        Text("All Time").tag(LibraryStatistics.Range.allTime)
+                        Text("Last 12 Months").tag(LibraryStatistics.Range.last12Months)
+                        Text("Last 30 Days").tag(LibraryStatistics.Range.last30Days)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 420)
 
-                HStack(spacing: 16) {
-                    tile("Uploads", value: stats.uploads.count.formatted(), detail: bytes(stats.uploads.bytes))
-                    tile("Uploaded", value: bytes(stats.uploads.bytes), detail: nil)
+                HStack(spacing: 14) {
+                    tile("Uploads", value: stats.uploads.count.formatted(), detail: rangeLabel)
+                    tile("Uploaded", value: bytes(stats.uploads.bytes), detail: String(localized: "across \(stats.perDestination.count) destinations"))
                     tile("Stored now", value: bytes(stats.storedNow.bytes), detail: String(localized: "\(stats.storedNow.count) files"))
+                    tile("In Trash", value: records.filter { $0.trashedAt != nil }.count.formatted(), detail: nil)
                 }
 
-                section("Per Destination") { destinationTable(rows) }
-                section("By Month") { monthChart(stats) }
-                HStack(alignment: .top, spacing: 24) {
+                section("Uploads per day", note: String(localized: "last 30 days \u{00B7} today highlighted")) { dailyChart }
+                HStack(alignment: .top, spacing: 14) {
                     section("By Type") {
-                        breakdown(LibraryFileKind.allCases.compactMap { kind in stats.byKind[kind].map { (kind.label, $0) } })
+                        typeBar(LibraryFileKind.allCases.compactMap { kind in stats.byKind[kind].map { (kind.label, $0) } })
                     }
                     section("By Source") {
                         breakdown(LibraryStatistics.Source.allCases.compactMap { source in stats.bySource[source].map { (sourceLabel(source), $0) } })
                     }
                 }
+                section("By Destination") { destinationTable(rows) }
+                section("By Month") { monthChart(stats) }
                 section("Largest Stored Files") {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(stats.largest, id: \.id) { item in
@@ -62,12 +67,15 @@ struct StatisticsView: View {
                         if stats.largest.isEmpty { Text("Nothing stored yet.").foregroundStyle(.secondary) }
                     }
                 }
+                Text("Counted from this device\u{2019}s history. Aktar has no server, so link opens aren\u{2019}t tracked.")
+                    .font(.callout).foregroundStyle(.secondary)
                 Text("From your history on this device. Files uploaded from other devices or without Aktar, thumbnails, share pages, the trash and old versions aren\u{2019}t counted unless you count the bucket.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding(24)
-            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: 980, alignment: .leading)
         }
+        .background(SettingsColor.page)
         .navigationTitle("Statistics")
         .id(refresh)
         .sheet(item: $priceEditing) { destination in
@@ -145,22 +153,88 @@ struct StatisticsView: View {
 
     // MARK: - Views
 
-    private func tile(_ title: LocalizedStringKey, value: String, detail: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title2.bold()).monospacedDigit()
-            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+    private var rangeLabel: String {
+        switch range {
+        case .allTime: String(localized: "All Time")
+        case .last12Months: String(localized: "Last 12 Months")
+        case .last30Days: String(localized: "Last 30 Days")
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
     }
 
-    private func section<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
+    private func tile(_ title: LocalizedStringKey, value: String, detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.callout).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 26, weight: .bold)).monospacedDigit()
+            Text(detail ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background, in: RoundedRectangle(cornerRadius: AktarRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: AktarRadius.card).strokeBorder(.separator))
+    }
+
+    private func section<Content: View>(_ title: LocalizedStringKey, note: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(.headline)
+                if let note { Text(verbatim: note).font(.callout).foregroundStyle(.secondary) }
+            }
             content()
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background, in: RoundedRectangle(cornerRadius: AktarRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: AktarRadius.card).strokeBorder(.separator))
+    }
+
+    /// Uploads on each of the last 30 days, today in full blue.
+    private var dailyChart: some View {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let days = (0..<30).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+        let start = days.first ?? today
+        var counts: [Date: Int] = [:]
+        for record in records where record.createdAt >= start {
+            counts[calendar.startOfDay(for: record.createdAt), default: 0] += 1
+        }
+        return Chart(days, id: \.self) { day in
+            BarMark(x: .value("Day", day, unit: .day), y: .value("Uploads", counts[day] ?? 0))
+                .foregroundStyle(day == today ? AktarColor.signal : AktarColor.signal.opacity(0.4))
+                .cornerRadius(3)
+        }
+        .chartXAxis {
+            AxisMarks(values: [days.first ?? today, days[days.count / 2], today]) { value in
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(date == today ? String(localized: "Today") : date.formatted(.dateTime.month(.abbreviated).day()))
+                    }
+                }
+            }
+        }
+        .frame(height: 170)
+    }
+
+    /// One bar split by kind, with a legend of shares.
+    private func typeBar(_ entries: [(String, LibraryStatistics.Totals)]) -> some View {
+        let total = max(entries.reduce(0) { $0 + $1.1.count }, 1)
+        let shades: [Double] = [1, 0.7, 0.45, 0.25, 0.15]
+        return VStack(alignment: .leading, spacing: 12) {
+            GeometryReader { geometry in
+                HStack(spacing: 3) {
+                    ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(AktarColor.signal.opacity(shades[min(index, shades.count - 1)]))
+                            .frame(width: max(2, (geometry.size.width - CGFloat(entries.count) * 3) * CGFloat(entry.1.count) / CGFloat(total)))
+                    }
+                }
+            }
+            .frame(height: 12)
+            FlowLegend(items: entries.enumerated().map { index, entry in
+                (entry.0, (Double(entry.1.count) / Double(total)).formatted(.percent.precision(.fractionLength(0))), AktarColor.signal.opacity(shades[min(index, shades.count - 1)]))
+            })
+            if entries.isEmpty { Text("No uploads in this range.").foregroundStyle(.secondary) }
+        }
+        .frame(minWidth: 260)
     }
 
     private func destinationTable(_ rows: [DestinationRow]) -> some View {
@@ -362,5 +436,22 @@ private struct SetPriceSheet: View {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
         return (try? Double(trimmed, format: .number)) ?? Double(trimmed.replacingOccurrences(of: ",", with: "."))
+    }
+}
+
+/// "Images 64%  Video 21%" with a swatch each, wrapping.
+private struct FlowLegend: View {
+    let items: [(String, String, Color)]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)], alignment: .leading, spacing: 6) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 2).fill(item.2).frame(width: 10, height: 10)
+                    Text(verbatim: item.0)
+                    Text(verbatim: item.1).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+        }
     }
 }

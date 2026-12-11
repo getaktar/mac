@@ -18,27 +18,45 @@ struct EditGalleryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Edit Gallery").font(.headline)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Edit Gallery").font(.title2.weight(.bold))
                 Text("The first file is the gallery\u{2019}s cover: the picture link previews show.")
-                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            Divider()
-            List(selection: $selection) {
-                ForEach(members, id: \.self) { id in
-                    row(id).tag(id)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 8)
+            Text("\(members.count) items \u{00B7} drag to reorder")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 120), spacing: 10)], spacing: 10) {
+                    ForEach(Array(members.enumerated()), id: \.element) { index, id in
+                        tile(id, number: index + 1)
+                    }
+                    Button { isAdding = true } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "plus").font(.title3)
+                            Text("Add")
+                        }
+                        .foregroundStyle(.secondary)
+                        .frame(width: 104, height: 104)
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(.tertiary))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(members.count >= BulkAction.maxGalleryItems)
                 }
-                .onMove { from, to in members.move(fromOffsets: from, toOffset: to) }
+                .padding(20)
             }
-            .environment(\.defaultMinListRowHeight, 40)
             HStack(spacing: 8) {
-                Button { move(-1) } label: { Image(systemName: "arrow.up") }
+                Button { move(-1) } label: { Image(systemName: "arrow.left") }
                     .help("Move Up")
                     .disabled(selection == nil || selection == members.first)
-                Button { move(1) } label: { Image(systemName: "arrow.down") }
+                Button { move(1) } label: { Image(systemName: "arrow.right") }
                     .help("Move Down")
                     .disabled(selection == nil || selection == members.last)
                 Button("Set as Cover") {
@@ -79,12 +97,16 @@ struct EditGalleryView: View {
                 Button("Cancel") { onDone() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") { save() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(AktarColor.signal)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isSaving || members == target.members)
             }
+            .controlSize(.large)
             .padding()
         }
-        .frame(width: 480, height: 520)
+        .frame(width: 640, height: 560)
+        .background(SettingsColor.page)
         .onAppear { members = target.members }
         .sheet(isPresented: $isAdding) {
             AddGalleryUploadsView(
@@ -94,6 +116,40 @@ struct EditGalleryView: View {
                 members = GalleryEdit.adding(picked, to: members, limit: BulkAction.maxGalleryItems)
             }
         }
+    }
+
+    /// A numbered thumbnail; click selects, drag onto another moves it there.
+    private func tile(_ id: UUID, number: Int) -> some View {
+        GalleryThumbnail(id: id, side: 104)
+            .overlay(alignment: .topLeading) {
+                Text(verbatim: "\(number)")
+                    .font(.caption.bold())
+                    .foregroundStyle(.white)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(.black.opacity(0.6)))
+                    .padding(6)
+            }
+            .overlay(alignment: .bottomLeading) {
+                if number == 1 {
+                    Text("Cover")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(.black.opacity(0.6)))
+                        .padding(6)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(AktarColor.signal, lineWidth: selection == id ? 3 : 0))
+            .help(appState.repository.record(id: id)?.localFilename ?? "")
+            .onTapGesture { selection = id }
+            .draggable(id.uuidString)
+            .dropDestination(for: String.self) { dropped, _ in
+                guard let raw = dropped.first, let moving = UUID(uuidString: raw), moving != id,
+                      let from = members.firstIndex(of: moving), let to = members.firstIndex(of: id) else { return false }
+                members.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+                return true
+            }
     }
 
     private func row(_ id: UUID) -> some View {
@@ -133,18 +189,19 @@ struct EditGalleryView: View {
 /// A file's local thumbnail, or its kind's icon.
 private struct GalleryThumbnail: View {
     let id: UUID
+    var side: CGFloat = 32
 
     var body: some View {
         ZStack {
             Color.secondary.opacity(0.08)
             if let image = ThumbnailStore.shared.image(for: id) {
-                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                Image(nsImage: image).resizable().aspectRatio(contentMode: side > 40 ? .fill : .fit)
             } else {
                 Image(systemName: "doc").foregroundStyle(.secondary)
             }
         }
-        .frame(width: 32, height: 32)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: side > 40 ? 10 : 6))
     }
 }
 

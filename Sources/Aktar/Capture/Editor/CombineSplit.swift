@@ -92,8 +92,9 @@ final class CombineWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private init(candidates: [CombineCandidate], selected: Set<String>, appState: AppState) {
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 560), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = String(localized: "Combine Images")
+        window.minSize = CGSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
@@ -132,61 +133,35 @@ private struct CombineView: View {
     let cancel: () -> Void
     @State private var options = CombineLayout.Options()
     @State private var isWorking = false
+    /// The candidates' ids in the order they're combined (drag to change).
+    @State private var order: [String]
+    /// Loaded for the preview.
+    @State private var images: [String: CGImage] = [:]
 
     init(candidates: [CombineCandidate], selected: Set<String>, combine: @escaping ([CombineCandidate], CombineLayout.Options) -> Void, cancel: @escaping () -> Void) {
         self.candidates = candidates
         _selected = State(initialValue: selected)
+        _order = State(initialValue: candidates.map(\.id))
         self.combine = combine
         self.cancel = cancel
     }
 
-    private var chosen: [CombineCandidate] { candidates.filter { selected.contains($0.id) } }
+    private var byID: [String: CombineCandidate] { Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, $0) }) }
+    private var chosen: [CombineCandidate] { order.filter(selected.contains).compactMap { byID[$0] } }
     private var canCombine: Bool { (CombineLayout.minImages...CombineLayout.maxImages).contains(chosen.count) && !isWorking }
 
     var body: some View {
         VStack(spacing: 0) {
-            Form {
-                Section {
-                    ForEach(candidates) { candidate in
-                        Toggle(isOn: Binding(
-                            get: { selected.contains(candidate.id) },
-                            set: { on in if on { selected.insert(candidate.id) } else { selected.remove(candidate.id) } }
-                        )) {
-                            HStack {
-                                if let thumbnail = candidate.thumbnail {
-                                    Image(decorative: thumbnail, scale: 1).resizable().scaledToFit().frame(width: 40, height: 30)
-                                }
-                                Text(verbatim: candidate.name).lineLimit(1).truncationMode(.middle)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Images (\(chosen.count) of 2 to 20)")
-                }
-                Section {
-                    Picker("Arrange", selection: $options.arrangement) {
-                        Text("Side by Side").tag(CombineLayout.Arrangement.horizontal)
-                        Text("Stacked").tag(CombineLayout.Arrangement.vertical)
-                        Text("Grid").tag(CombineLayout.Arrangement.grid)
-                    }
-                    Picker("Align", selection: $options.align) {
-                        Text(options.arrangement == .vertical ? LocalizedStringKey("Left") : LocalizedStringKey("Top")).tag(CombineLayout.Align.start)
-                        Text("Center").tag(CombineLayout.Align.center)
-                        Text(options.arrangement == .vertical ? LocalizedStringKey("Right") : LocalizedStringKey("Bottom")).tag(CombineLayout.Align.end)
-                    }
-                    LabeledContent("Gap") {
-                        HStack {
-                            Slider(value: Binding(get: { Double(options.gap) }, set: { options.gap = Int($0) }), in: 0...200)
-                            Text(verbatim: "\(options.gap) px").monospacedDigit().frame(width: 52, alignment: .trailing)
-                        }
-                    }
-                    ColorPicker("Background", selection: Binding(
-                        get: { Color(nsColor: CaptureColor.nsColor(options.background) ?? .white) },
-                        set: { options.background = CaptureColor.hex(NSColor($0)) }
-                    ), supportsOpacity: false)
-                }
+            HStack(spacing: 0) {
+                imageList
+                    .frame(width: 250)
+                Divider()
+                preview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                settings
+                    .frame(width: 260)
             }
-            .formStyle(.grouped)
             Divider()
             HStack {
                 if isWorking { ProgressView().controlSize(.small) }
@@ -196,12 +171,143 @@ private struct CombineView: View {
                     isWorking = true
                     combine(chosen, options)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(AktarColor.signal)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canCombine)
             }
-            .padding()
+            .controlSize(.large)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .frame(width: 520, height: 560)
+        .frame(minWidth: 760, minHeight: 480)
+        .task(id: chosen.map(\.id)) { await loadChosen() }
+    }
+
+    private var imageList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(chosen.count) images \u{00B7} drag to reorder")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+            List {
+                ForEach(order, id: \.self) { id in
+                    if let candidate = byID[id] {
+                        HStack(spacing: 8) {
+                            Toggle("", isOn: Binding(
+                                get: { selected.contains(id) },
+                                set: { on in if on { selected.insert(id) } else { selected.remove(id) } }
+                            ))
+                            .toggleStyle(.checkbox)
+                            .labelsHidden()
+                            Group {
+                                if let thumbnail = candidate.thumbnail ?? images[id] {
+                                    Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
+                                } else {
+                                    Image(systemName: "photo").foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(width: 40, height: 30)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            Text(verbatim: candidate.name).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 0)
+                            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+                .onMove { from, to in order.move(fromOffsets: from, toOffset: to) }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            Text("Images (\(chosen.count) of 2 to 20)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(14)
+        }
+        .background(SettingsColor.page)
+    }
+
+    /// The images as they'll be placed, scaled to fit.
+    private var preview: some View {
+        let loaded = chosen.compactMap { images[$0.id] }
+        let placement = CombineLayout.layout(loaded.map { (width: $0.width, height: $0.height) }, options: options)
+        return VStack(spacing: 12) {
+            if loaded.count >= CombineLayout.minImages, placement.width > 0, placement.height > 0 {
+                GeometryReader { geometry in
+                    let fit = min(geometry.size.width / CGFloat(placement.width), geometry.size.height / CGFloat(placement.height), 1)
+                    let size = CGSize(width: CGFloat(placement.width) * fit, height: CGFloat(placement.height) * fit)
+                    Canvas { context, _ in
+                        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(nsColor: CaptureColor.nsColor(options.background) ?? .white)))
+                        for (index, image) in loaded.enumerated() where placement.frames.indices.contains(index) {
+                            let frame = placement.frames[index]
+                            let rect = CGRect(x: frame.minX * fit, y: frame.minY * fit, width: frame.width * fit, height: frame.height * fit)
+                            context.draw(Image(decorative: image, scale: 1), in: rect)
+                        }
+                    }
+                    .frame(width: size.width, height: size.height)
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                Text(verbatim: "\(placement.width) \u{00D7} \(placement.height) px \u{00B7} PNG")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                Spacer()
+                Text("Pick at least two images.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .padding(24)
+        .background(Color.secondary.opacity(0.08))
+    }
+
+    private var settings: some View {
+        Form {
+            Section("Direction") {
+                Picker("Direction", selection: $options.arrangement) {
+                    Text("Down").tag(CombineLayout.Arrangement.vertical)
+                    Text("Across").tag(CombineLayout.Arrangement.horizontal)
+                    Text("Grid").tag(CombineLayout.Arrangement.grid)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            Section {
+                Picker("Gap", selection: $options.gap) {
+                    ForEach([0, 4, 8, 16, 24, 32, 48, 64], id: \.self) { gap in
+                        Text(verbatim: "\(gap) px").tag(gap)
+                    }
+                    if ![0, 4, 8, 16, 24, 32, 48, 64].contains(options.gap) {
+                        Text(verbatim: "\(options.gap) px").tag(options.gap)
+                    }
+                }
+                ColorPicker("Background", selection: Binding(
+                    get: { Color(nsColor: CaptureColor.nsColor(options.background) ?? .white) },
+                    set: { options.background = CaptureColor.hex(NSColor($0)) }
+                ), supportsOpacity: false)
+                Picker("Align", selection: $options.align) {
+                    Text(options.arrangement == .vertical ? LocalizedStringKey("Left") : LocalizedStringKey("Top")).tag(CombineLayout.Align.start)
+                    Text("Center").tag(CombineLayout.Align.center)
+                    Text(options.arrangement == .vertical ? LocalizedStringKey("Right") : LocalizedStringKey("Bottom")).tag(CombineLayout.Align.end)
+                }
+            } footer: {
+                Label("Smaller images are aligned, not stretched. Each one stays a layer you can move in the editor.", systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(SettingsColor.page)
+    }
+
+    private func loadChosen() async {
+        for candidate in chosen where images[candidate.id] == nil {
+            if let image = await candidate.load() { images[candidate.id] = image }
+        }
     }
 }
 
@@ -257,8 +363,10 @@ final class SplitWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private init(image: CGImage, name: String, scale: Double, appState: AppState) {
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 620, height: 600), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = String(localized: "Split Image")
+        window.subtitle = "\(name) \u{00B7} \(image.width) \u{00D7} \(image.height) px"
+        window.minSize = CGSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
@@ -348,56 +456,117 @@ private struct SplitView: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Stepper(value: $rows, in: 1...CombineLayout.maxParts) { Text("Rows: \(rows)") }
-                    .onChange(of: rows) { yGuides = Self.even(rows) }
-                Stepper(value: $columns, in: 1...CombineLayout.maxParts) { Text("Columns: \(columns)") }
-                    .onChange(of: columns) { xGuides = Self.even(columns) }
-                Spacer()
-                Text("\(parts.count) parts").foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                canvas
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.secondary.opacity(0.08))
+                Divider()
+                sidebar
+                    .frame(width: 300)
             }
-            GeometryReader { geometry in
-                let fit = min(geometry.size.width / CGFloat(image.width), geometry.size.height / CGFloat(image.height))
-                let size = CGSize(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)
-                ZStack(alignment: .topLeading) {
-                    Image(decorative: image, scale: 1).resizable().frame(width: size.width, height: size.height)
-                    ForEach(xGuides.indices, id: \.self) { index in
-                        guide(vertical: true, position: xGuides[index], length: size.height, span: size.width) { value in
-                            xGuides[index] = value
-                        }
-                    }
-                    ForEach(yGuides.indices, id: \.self) { index in
-                        guide(vertical: false, position: yGuides[index], length: size.width, span: size.height) { value in
-                            yGuides[index] = value
-                        }
-                    }
-                }
-                .frame(width: size.width, height: size.height)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            Text("Drag the lines to move the cuts. Parts are named \u{201C}\(name) 1-1.png\u{201D} and so on.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Divider()
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Save to Folder\u{2026}") { finish(parts, false) }
+                Button(parts.count < 2 ? LocalizedStringKey("Save to Folder\u{2026}") : LocalizedStringKey("Save \(parts.count) Files\u{2026}")) { finish(parts, false) }
                     .disabled(parts.count < 2)
-                Button("Upload as Gallery") { finish(parts, true) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(parts.count < 2)
+                Button {
+                    finish(parts, true)
+                } label: {
+                    Label("Upload as Gallery", systemImage: "arrow.up")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(AktarColor.signal)
+                .keyboardShortcut(.defaultAction)
+                .disabled(parts.count < 2)
+            }
+            .controlSize(.large)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .frame(minWidth: 760, minHeight: 480)
+    }
+
+    private var canvas: some View {
+        GeometryReader { geometry in
+            let fit = min(geometry.size.width / CGFloat(image.width), geometry.size.height / CGFloat(image.height))
+            let size = CGSize(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)
+            ZStack(alignment: .topLeading) {
+                Image(decorative: image, scale: 1).resizable().frame(width: size.width, height: size.height)
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                ForEach(xGuides.indices, id: \.self) { index in
+                    guide(vertical: true, position: xGuides[index], length: size.height, span: size.width, label: nil) { value in
+                        xGuides[index] = value
+                    }
+                }
+                ForEach(yGuides.indices, id: \.self) { index in
+                    guide(vertical: false, position: yGuides[index], length: size.width, span: size.height, label: String(localized: "cut \(index + 1)")) { value in
+                        yGuides[index] = value
+                    }
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var sidebar: some View {
+        Form {
+            Section("Split") {
+                Stepper(value: $rows, in: 1...CombineLayout.maxParts) {
+                    LabeledContent("Rows") { Text(verbatim: "\(rows)") }
+                }
+                .onChange(of: rows) { yGuides = Self.even(rows) }
+                Stepper(value: $columns, in: 1...CombineLayout.maxParts) {
+                    LabeledContent("Columns") { Text(verbatim: "\(columns)") }
+                }
+                .onChange(of: columns) { xGuides = Self.even(columns) }
+            }
+            Section {
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                    HStack {
+                        Text(verbatim: part.filename)
+                            .font(AktarFont.mono)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Text(verbatim: "\(Int(part.rect.width)) \u{00D7} \(Int(part.rect.height))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Result")
+            } footer: {
+                Text("Drag the lines to move the cuts.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding()
-        .frame(minWidth: 560, minHeight: 520)
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(SettingsColor.page)
     }
 
     /// A line across the image that can be dragged along `span`.
-    private func guide(vertical: Bool, position: Double, length: CGFloat, span: CGFloat, set: @escaping (Double) -> Void) -> some View {
-        Rectangle()
-            .fill(Color.accentColor)
+    private func guide(vertical: Bool, position: Double, length: CGFloat, span: CGFloat, label: String?, set: @escaping (Double) -> Void) -> some View {
+        DashedLine(vertical: vertical)
+            .stroke(AktarColor.signal, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
             .frame(width: vertical ? 2 : length, height: vertical ? length : 2)
+            .overlay(alignment: .trailing) {
+                if let label, !vertical {
+                    Text(verbatim: label)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(AktarColor.signal, in: Capsule())
+                        .fixedSize()
+                        .padding(.trailing, 8)
+                }
+            }
             .overlay(Rectangle().fill(Color.clear).frame(width: vertical ? 12 : length, height: vertical ? length : 12).contentShape(Rectangle()))
             .offset(x: vertical ? CGFloat(position) * span - 1 : 0, y: vertical ? 0 : CGFloat(position) * span - 1)
             .gesture(DragGesture().onChanged { drag in
@@ -407,5 +576,22 @@ private struct SplitView: View {
             .onHover { inside in
                 if inside { (vertical ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).push() } else { NSCursor.pop() }
             }
+    }
+}
+
+/// A straight line through the middle of its frame, for a dashed stroke.
+private struct DashedLine: Shape {
+    let vertical: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        if vertical {
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        } else {
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        }
+        return path
     }
 }

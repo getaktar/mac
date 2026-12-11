@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import ScreenCaptureKit
 
 /// Scrolling capture (docs/capture-editor.md, "Scrolling capture"): the
@@ -85,6 +86,7 @@ final class ScrollingCaptureSession: NSObject {
         let done = NSButton(title: String(localized: "Done"), target: self, action: #selector(doneClicked))
         done.keyEquivalent = "\r"
         done.bezelStyle = .rounded
+        done.bezelColor = NSColor(AktarColor.signal)
         let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancelClicked))
         cancel.bezelStyle = .rounded
         status.font = .systemFont(ofSize: 11)
@@ -102,7 +104,7 @@ final class ScrollingCaptureSession: NSObject {
             preview.widthAnchor.constraint(equalToConstant: 200),
             preview.heightAnchor.constraint(equalToConstant: 240),
         ])
-        let title = NSTextField(labelWithString: String(localized: "Scrolling Capture"))
+        let title = NSTextField(labelWithString: String(localized: "Scroll at a steady pace"))
         title.font = .boldSystemFont(ofSize: 13)
         let buttons = NSStackView(views: [cancel, done])
         let stack = NSStackView(views: [title, directionControl, autoScrollBox, preview, status, buttons])
@@ -137,6 +139,7 @@ final class ScrollingCaptureSession: NSObject {
             stack.bottomAnchor.constraint(equalTo: effect.bottomAnchor),
         ])
         controls.contentView = effect
+        controls.appearance = NSAppearance(named: .darkAqua)
         NSApp.activate(ignoringOtherApps: true)
         controls.makeKeyAndOrderFront(nil)
         panel = controls

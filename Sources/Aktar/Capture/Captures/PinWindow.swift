@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// Pin (docs/capture-editor.md, "Pin", AKT-59): the image in a borderless,
 /// always-on-top window, at its place on screen (or centred), at 100%
@@ -60,7 +61,12 @@ final class PinWindowController: NSObject, NSWindowDelegate {
     }
 
     func changeOpacity(by delta: CGFloat) {
-        panel.alphaValue = min(max(panel.alphaValue + delta, 0.2), 1)
+        setOpacity(panel.alphaValue + delta)
+    }
+
+    func setOpacity(_ value: CGFloat) {
+        panel.alphaValue = min(max(value, 0.2), 1)
+        (panel.contentView as? PinView)?.opacityChanged(panel.alphaValue)
     }
 
     // MARK: - Actions
@@ -129,34 +135,94 @@ final class PinPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-/// The pinned image with its close button on hover.
+/// Shared with the hover bar so Option+scroll moves its slider too.
+@MainActor
+@Observable
+final class PinBarModel {
+    var opacity: Double = 1
+    var showsSlider = true
+}
+
+/// The bar along the top on hover: Opacity, Upload, Copy, Close.
+private struct PinHoverBar: View {
+    @Bindable var model: PinBarModel
+    let controller: PinWindowController?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if model.showsSlider {
+                Text("Opacity")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.9))
+                Slider(value: Binding(get: { model.opacity }, set: { controller?.setOpacity($0) }), in: 0.2...1)
+                    .controlSize(.mini)
+                    .frame(width: 80)
+            }
+            barButton("arrow.up", help: "Upload") { controller?.upload() }
+            barButton("doc.on.doc", help: "Copy") { controller?.copyImage() }
+            barButton("xmark", help: "Close") { controller?.close() }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .background(Color(white: 0.12).opacity(0.92), in: RoundedRectangle(cornerRadius: 9))
+        .environment(\.colorScheme, .dark)
+        .fixedSize()
+    }
+
+    private func barButton(_ symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+/// The pinned image with its hover bar.
 @MainActor
 final class PinView: NSView {
     private let image: CGImage
     private weak var controller: PinWindowController?
-    private let closeButton: NSButton
+    private let barModel = PinBarModel()
+    private let bar: NSHostingView<PinHoverBar>
     private var hovering = false {
-        didSet { closeButton.isHidden = !hovering }
+        didSet { layoutBar() }
     }
 
     init(image: CGImage, controller: PinWindowController) {
         self.image = image
         self.controller = controller
-        closeButton = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: String(localized: "Close")) ?? NSImage(), target: nil, action: nil)
+        bar = NSHostingView(rootView: PinHoverBar(model: barModel, controller: controller))
         super.init(frame: .zero)
         wantsLayer = true
         layer?.contents = image
         layer?.contentsGravity = .resize
         layer?.borderColor = NSColor.white.withAlphaComponent(0.4).cgColor
         layer?.borderWidth = 0.5
-        closeButton.isBordered = false
-        closeButton.contentTintColor = .white
-        closeButton.target = self
-        closeButton.action = #selector(closePin)
-        closeButton.isHidden = true
-        closeButton.frame = CGRect(x: 6, y: 6, width: 20, height: 20)
-        closeButton.autoresizingMask = [.maxXMargin, .minYMargin]
-        addSubview(closeButton)
+        bar.isHidden = true
+        addSubview(bar)
+    }
+
+    func opacityChanged(_ value: CGFloat) {
+        barModel.opacity = Double(value)
+    }
+
+    override func layout() {
+        super.layout()
+        layoutBar()
+    }
+
+    /// Top right, 8 pt in; without the slider when the pin is narrow,
+    /// hidden when even that doesn't fit.
+    private func layoutBar() {
+        barModel.showsSlider = bounds.width >= 300
+        let size = bar.fittingSize
+        bar.frame = CGRect(x: bounds.width - size.width - 8, y: 8, width: size.width, height: size.height)
+        bar.isHidden = !hovering || size.width + 16 > bounds.width || size.height + 16 > bounds.height
     }
 
     @available(*, unavailable)
@@ -175,8 +241,6 @@ final class PinView: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-
-    @objc private func closePin() { controller?.close() }
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 {
