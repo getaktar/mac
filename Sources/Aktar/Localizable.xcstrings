@@ -9374,6 +9374,406 @@
         }
       }
     },
+    "Allow Input Monitoring" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingabeüberwachung erlauben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir la monitorización de entrada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser la surveillance de l’entrée"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izinkan Pengawasan Input"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti il monitoraggio input"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力監視を許可"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력 모니터링 허용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invoermonitoring toestaan"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zezwól na monitorowanie wprowadzania"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir o Monitoramento de Entrada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите мониторинг ввода"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Girdi İzleme’ye izin ver"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозвольте контроль вводу"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép Giám sát đầu vào"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许输入监控"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允許輸入監控"
+          }
+        }
+      }
+    },
+    "Allow speech recognition" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spracherkennung erlauben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir el reconocimiento de voz"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser la reconnaissance vocale"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izinkan pengenalan ucapan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti il riconoscimento vocale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声認識を許可"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 인식 허용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spraakherkenning toestaan"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zezwól na rozpoznawanie mowy"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir o reconhecimento de fala"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите распознавание речи"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konuşma tanımaya izin ver"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозвольте розпізнавання мовлення"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép nhận dạng giọng nói"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许语音识别"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允許語音辨識"
+          }
+        }
+      }
+    },
+    "Allow the camera" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera erlauben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir la cámara"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser la caméra"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izinkan kamera"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti la fotocamera"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを許可"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "카메라 허용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera toestaan"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zezwól na kamerę"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir a câmera"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите камеру"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraya izin ver"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозвольте камеру"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép camera"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许使用摄像头"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允許使用相機"
+          }
+        }
+      }
+    },
+    "Allow the microphone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon erlauben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir el micrófono"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser le micro"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izinkan mikrofon"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti il microfono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクを許可"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마이크 허용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microfoon toestaan"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zezwól na mikrofon"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir o microfone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите микрофон"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofona izin ver"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозвольте мікрофон"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép micrô"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许使用麦克风"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允許使用麥克風"
+          }
+        }
+      }
+    },
     "Also change the passphrase" : {
       "localizations" : {
         "de" : {
@@ -14170,6 +14570,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "說明"
+          }
+        }
+      }
+    },
+    "Captions for your videos and audio need this permission from macOS. Speech is recognized on this Mac only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untertitel für deine Videos und Audiodateien brauchen diese Erlaubnis von macOS. Sprache wird nur auf diesem Mac erkannt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los subtítulos de tus vídeos y audios necesitan este permiso de macOS. La voz se reconoce solo en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les sous-titres de vos vidéos et fichiers audio ont besoin de cette autorisation de macOS. La parole est reconnue sur ce Mac uniquement."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teks untuk video dan audio Anda perlu izin ini dari macOS. Ucapan hanya dikenali di Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I sottotitoli di video e audio richiedono questa autorizzazione di macOS. La voce viene riconosciuta solo su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビデオとオーディオの字幕には macOS のこの許可が必要です。音声はこの Mac 上でのみ認識されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동영상과 오디오의 자막에는 macOS의 이 권한이 필요합니다. 음성은 이 Mac에서만 인식됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ondertitels voor je video’s en audio hebben deze toestemming van macOS nodig. Spraak wordt alleen op deze Mac herkend."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Napisy do filmów i nagrań audio wymagają tego uprawnienia macOS. Mowa jest rozpoznawana tylko na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As legendas dos seus vídeos e áudios precisam desta permissão do macOS. A fala é reconhecida apenas neste Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для субтитров к видео и аудио нужно это разрешение macOS. Речь распознаётся только на этом Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videoların ve ses dosyaların için altyazılar macOS’tan bu izni gerektirir. Konuşma yalnızca bu Mac’te tanınır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для субтитрів до відео й аудіо потрібен цей дозвіл macOS. Мовлення розпізнається лише на цьому Mac."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phụ đề cho video và âm thanh của bạn cần quyền này của macOS. Giọng nói chỉ được nhận dạng trên máy Mac này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为你的视频和音频生成字幕需要 macOS 的此权限。语音仅在这台 Mac 上识别。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "為你的影片和音訊產生字幕需要 macOS 的此權限。語音僅在這部 Mac 上辨識。"
           }
         }
       }
@@ -36677,6 +37177,406 @@
         }
       }
     },
+    "macOS asks before any app can hear the microphone. Aktar uses it only while you record with a microphone picked." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS fragt, bevor eine App das Mikrofon hören darf. Aktar verwendet es nur während einer Aufnahme mit ausgewähltem Mikrofon."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS pregunta antes de que una app pueda oír el micrófono. Aktar solo lo usa mientras grabas con un micrófono elegido."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS demande avant qu’une app puisse entendre le micro. Aktar ne l’utilise que pendant un enregistrement avec un micro choisi."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS bertanya sebelum app apa pun dapat mendengar mikrofon. Aktar hanya memakainya saat Anda merekam dengan mikrofon yang dipilih."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS chiede prima che un’app possa sentire il microfono. Aktar lo usa solo mentre registri con un microfono scelto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS はアプリがマイクの音を聞く前に確認します。Aktar はマイクを選んで収録している間だけ使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS는 앱이 마이크를 듣기 전에 묻습니다. Aktar는 마이크를 선택해 녹화하는 동안에만 사용합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS vraagt het voordat een app de microfoon mag horen. Aktar gebruikt hem alleen tijdens een opname met een gekozen microfoon."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS pyta, zanim aplikacja może słyszeć mikrofon. Aktar używa go tylko podczas nagrywania z wybranym mikrofonem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS pergunta antes que um app possa ouvir o microfone. O Aktar só o usa enquanto você grava com um microfone escolhido."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS спрашивает, прежде чем приложение сможет слышать микрофон. Aktar использует его только во время записи с выбранным микрофоном."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS, bir uygulama mikrofonu duymadan önce sorar. Aktar mikrofonu yalnızca bir mikrofon seçili kayıt yaparken kullanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS питає, перш ніж застосунок зможе чути мікрофон. Aktar використовує його лише під час запису з вибраним мікрофоном."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hỏi trước khi bất kỳ ứng dụng nào được nghe micrô. Aktar chỉ dùng micrô khi bạn ghi với một micrô đã chọn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 会在任何 App 收听麦克风前询问。Aktar 只在你选了麦克风进行录制时使用它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 會在任何 App 收聽麥克風前詢問。Aktar 只在你選了麥克風進行錄製時使用它。"
+          }
+        }
+      }
+    },
+    "macOS asks before any app can read the keyboard. Aktar reads keys only while a recording with Show Keystrokes runs, and never keeps them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS fragt, bevor eine App die Tastatur lesen darf. Aktar liest Tasten nur während einer Aufnahme mit „Tastenanschläge zeigen“ und speichert sie nie."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS pregunta antes de que una app pueda leer el teclado. Aktar solo lee las teclas mientras se graba con Mostrar pulsaciones, y nunca las guarda."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS demande avant qu’une app puisse lire le clavier. Aktar ne lit les touches que pendant un enregistrement avec Afficher les frappes, et ne les garde jamais."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS bertanya sebelum app apa pun dapat membaca papan ketik. Aktar hanya membaca tombol selama rekaman dengan Tampilkan Ketukan Tombol berjalan, dan tidak pernah menyimpannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS chiede prima che un’app possa leggere la tastiera. Aktar legge i tasti solo durante una registrazione con Mostra tasti premuti e non li conserva mai."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS はアプリがキーボードを読み取る前に確認します。Aktar はキー入力の表示を使う収録中にのみキーを読み取り、保存はしません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS는 앱이 키보드를 읽기 전에 묻습니다. Aktar는 키 입력 표시가 켜진 녹화 중에만 키를 읽고 절대 보관하지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS vraagt het voordat een app het toetsenbord mag lezen. Aktar leest toetsen alleen tijdens een opname met Toetsaanslagen tonen, en bewaart ze nooit."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS pyta, zanim aplikacja może odczytywać klawiaturę. Aktar odczytuje klawisze tylko podczas nagrania z pokazywaniem klawiszy i nigdy ich nie zachowuje."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS pergunta antes que um app possa ler o teclado. O Aktar lê as teclas só durante uma gravação com Mostrar teclas e nunca as guarda."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS спрашивает, прежде чем приложение сможет читать клавиатуру. Aktar читает клавиши только во время записи с показом нажатий и никогда их не хранит."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS, bir uygulama klavyeyi okumadan önce sorar. Aktar tuşları yalnızca Tuş vuruşlarını göster açık bir kayıt sürerken okur ve asla saklamaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS питає, перш ніж застосунок зможе читати клавіатуру. Aktar читає клавіші лише під час запису з показом натискань і ніколи їх не зберігає."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hỏi trước khi bất kỳ ứng dụng nào được đọc bàn phím. Aktar chỉ đọc phím khi đang ghi với Hiện phím bấm, và không bao giờ lưu lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 会在任何 App 读取键盘前询问。Aktar 只在开启显示按键的录制过程中读取按键，且从不保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 會在任何 App 讀取鍵盤前詢問。Aktar 只在開啟顯示按鍵的錄製過程中讀取按鍵，且從不保留。"
+          }
+        }
+      }
+    },
+    "macOS asks before any app can use speech recognition. Aktar sends no audio to Apple or anyone else: captions are made on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS fragt, bevor eine App die Spracherkennung verwenden darf. Aktar sendet kein Audio an Apple oder sonst jemanden: Untertitel entstehen auf diesem Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS pregunta antes de que una app pueda usar el reconocimiento de voz. Aktar no envía audio a Apple ni a nadie: los subtítulos se crean en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS demande avant qu’une app puisse utiliser la reconnaissance vocale. Aktar n’envoie aucun son à Apple ni à personne : les sous-titres sont faits sur ce Mac."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS bertanya sebelum app apa pun dapat memakai pengenalan ucapan. Aktar tidak mengirim audio ke Apple atau siapa pun: teks dibuat di Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS chiede prima che un’app possa usare il riconoscimento vocale. Aktar non invia audio ad Apple né ad altri: i sottotitoli si creano su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS はアプリが音声認識を使う前に確認します。Aktar は音声を Apple にもほかの誰にも送りません。字幕はこの Mac 上で作られます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS는 앱이 음성 인식을 사용하기 전에 묻습니다. Aktar는 오디오를 Apple이나 다른 누구에게도 보내지 않으며, 자막은 이 Mac에서 만들어집니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS vraagt het voordat een app spraakherkenning mag gebruiken. Aktar stuurt geen audio naar Apple of iemand anders: ondertitels worden op deze Mac gemaakt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS pyta, zanim aplikacja może używać rozpoznawania mowy. Aktar nie wysyła dźwięku do Apple ani nikogo innego: napisy powstają na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS pergunta antes que um app possa usar o reconhecimento de fala. O Aktar não envia áudio à Apple nem a ninguém: as legendas são feitas neste Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS спрашивает, прежде чем приложение сможет использовать распознавание речи. Aktar не отправляет звук ни Apple, ни кому-либо ещё: субтитры создаются на этом Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS, bir uygulama konuşma tanımayı kullanmadan önce sorar. Aktar sesi Apple’a ya da başka birine göndermez: altyazılar bu Mac’te yapılır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS питає, перш ніж застосунок зможе використовувати розпізнавання мовлення. Aktar не надсилає звук ні Apple, ні комусь іншому: субтитри створюються на цьому Mac."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hỏi trước khi bất kỳ ứng dụng nào được dùng nhận dạng giọng nói. Aktar không gửi âm thanh cho Apple hay bất kỳ ai: phụ đề được tạo trên máy Mac này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 会在任何 App 使用语音识别前询问。Aktar 不会把音频发送给 Apple 或任何人：字幕在这台 Mac 上生成。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 會在任何 App 使用語音辨識前詢問。Aktar 不會把音訊傳送給 Apple 或任何人：字幕在這部 Mac 上產生。"
+          }
+        }
+      }
+    },
+    "macOS asks before any app can use the camera. Aktar turns it on only for the webcam bubble while you record, or while you scan a transfer code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS fragt, bevor eine App die Kamera verwenden darf. Aktar schaltet sie nur für die Webcam-Blase während einer Aufnahme ein oder während du einen Übertragungscode scannst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS pregunta antes de que una app pueda usar la cámara. Aktar solo la enciende para la burbuja de la cámara mientras grabas, o mientras escaneas un código de transferencia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS demande avant qu’une app puisse utiliser la caméra. Aktar ne l’allume que pour la bulle de la webcam pendant un enregistrement, ou pendant que vous scannez un code de transfert."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS bertanya sebelum app apa pun dapat memakai kamera. Aktar hanya menyalakannya untuk gelembung webcam saat Anda merekam, atau saat Anda memindai kode transfer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS chiede prima che un’app possa usare la fotocamera. Aktar la accende solo per la bolla della webcam mentre registri, o mentre scansioni un codice di trasferimento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS はアプリがカメラを使う前に確認します。Aktar がカメラをオンにするのは、収録中の Web カメラのバブルか、転送コードを読み取るときだけです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS는 앱이 카메라를 사용하기 전에 묻습니다. Aktar는 녹화 중 웹캠 버블이나 전송 코드를 스캔할 때만 카메라를 켭니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS vraagt het voordat een app de camera mag gebruiken. Aktar zet hem alleen aan voor de webcambubbel tijdens een opname, of terwijl je een overdrachtscode scant."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS pyta, zanim aplikacja może używać kamery. Aktar włącza ją tylko dla bańki z kamery podczas nagrywania albo podczas skanowania kodu przenoszenia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS pergunta antes que um app possa usar a câmera. O Aktar só a liga para a bolha da webcam enquanto você grava, ou enquanto lê um código de transferência."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS спрашивает, прежде чем приложение сможет использовать камеру. Aktar включает её только для пузыря веб-камеры во время записи или при сканировании кода переноса."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS, bir uygulama kamerayı kullanmadan önce sorar. Aktar kamerayı yalnızca kayıt sırasında web kamerası balonu için ya da aktarım kodunu tararken açar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS питає, перш ніж застосунок зможе використовувати камеру. Aktar вмикає її лише для бульбашки вебкамери під час запису або під час сканування коду перенесення."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hỏi trước khi bất kỳ ứng dụng nào được dùng camera. Aktar chỉ bật camera cho bong bóng webcam khi bạn ghi, hoặc khi bạn quét mã chuyển."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 会在任何 App 使用摄像头前询问。Aktar 只在录制时为摄像头气泡或扫描传输码时打开摄像头。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 會在任何 App 使用相機前詢問。Aktar 只在錄製時為相機泡泡或掃描傳輸碼時打開相機。"
+          }
+        }
+      }
+    },
     "macOS didn’t hand over a picture of the screen. Check Screen Recording for Aktar in System Settings, then try again." : {
       "localizations" : {
         "de" : {
@@ -46677,6 +47577,106 @@
         }
       }
     },
+    "Recording your voice needs this permission from macOS. Until then, recordings have no microphone sound." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Stimme aufzunehmen braucht diese Erlaubnis von macOS. Bis dahin haben Aufnahmen keinen Mikrofonton."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabar tu voz necesita este permiso de macOS. Hasta entonces, las grabaciones no tienen sonido del micrófono."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer votre voix a besoin de cette autorisation de macOS. D’ici là, les enregistrements n’ont pas le son du micro."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merekam suara Anda perlu izin ini dari macOS. Sebelum itu, rekaman tidak berisi suara mikrofon."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registrare la tua voce richiede questa autorizzazione di macOS. Fino ad allora le registrazioni non hanno l’audio del microfono."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "声の収録には macOS のこの許可が必要です。それまでは収録にマイクの音が入りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 녹음에는 macOS의 이 권한이 필요합니다. 그 전까지는 녹화에 마이크 소리가 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je stem opnemen heeft deze toestemming van macOS nodig. Tot die tijd hebben opnames geen microfoongeluid."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nagrywanie głosu wymaga tego uprawnienia macOS. Do tego czasu nagrania nie mają dźwięku z mikrofonu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gravar sua voz precisa desta permissão do macOS. Até lá, as gravações ficam sem o som do microfone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для записи голоса нужно это разрешение macOS. До этого в записях нет звука микрофона."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesini kaydetmek için macOS’tan bu izin gerekir. O zamana kadar kayıtlarda mikrofon sesi olmaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для запису голосу потрібен цей дозвіл macOS. Доти в записах немає звуку мікрофона."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghi giọng nói cần quyền này của macOS. Trước đó, bản ghi sẽ không có âm thanh micrô."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制你的声音需要 macOS 的此权限。在此之前，录制内容没有麦克风声音。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "錄製你的聲音需要 macOS 的此權限。在此之前，錄製內容沒有麥克風聲音。"
+          }
+        }
+      }
+    },
     "Rectangle" : {
       "localizations" : {
         "de" : {
@@ -53873,6 +54873,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 Aktar 中顯示"
+          }
+        }
+      }
+    },
+    "Show Keystrokes needs this permission from macOS. Until then, recordings don’t show the keys you press." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Tastenanschläge zeigen“ braucht diese Erlaubnis von macOS. Bis dahin zeigen Aufnahmen die gedrückten Tasten nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar pulsaciones necesita este permiso de macOS. Hasta entonces, las grabaciones no muestran las teclas que pulsas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les frappes a besoin de cette autorisation de macOS. D’ici là, les enregistrements n’affichent pas les touches pressées."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan Ketukan Tombol perlu izin ini dari macOS. Sebelum itu, rekaman tidak menampilkan tombol yang Anda tekan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra tasti premuti richiede questa autorizzazione di macOS. Fino ad allora le registrazioni non mostrano i tasti premuti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キー入力の表示には macOS のこの許可が必要です。それまでは収録に押したキーが表示されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "키 입력 표시에는 macOS의 이 권한이 필요합니다. 그 전까지는 녹화에 누른 키가 표시되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toetsaanslagen tonen heeft deze toestemming van macOS nodig. Tot die tijd tonen opnames niet welke toetsen je indrukt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokazywanie klawiszy wymaga tego uprawnienia macOS. Do tego czasu nagrania nie pokazują naciskanych klawiszy."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar teclas precisa desta permissão do macOS. Até lá, as gravações não mostram as teclas que você pressiona."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для показа нажатий нужно это разрешение macOS. До этого записи не показывают нажатые клавиши."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuş vuruşlarını göster için macOS’tan bu izin gerekir. O zamana kadar kayıtlar bastığın tuşları göstermez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для показу натискань потрібен цей дозвіл macOS. Доти записи не показують натиснуті клавіші."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện phím bấm cần quyền này của macOS. Trước đó, bản ghi sẽ không hiện các phím bạn bấm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示按键需要 macOS 的此权限。在此之前，录制内容不会显示你按下的键。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示按鍵需要 macOS 的此權限。在此之前，錄製內容不會顯示你按下的鍵。"
           }
         }
       }
@@ -66277,6 +67377,106 @@
         }
       }
     },
+    "The webcam bubble and scanning a QR code from your other device need this permission from macOS." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Webcam-Blase und das Scannen eines QR-Codes von deinem anderen Gerät brauchen diese Erlaubnis von macOS."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La burbuja de la cámara y escanear un código QR de tu otro dispositivo necesitan este permiso de macOS."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bulle de la webcam et la lecture d’un code QR de votre autre appareil ont besoin de cette autorisation de macOS."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelembung webcam dan pemindaian kode QR dari perangkat Anda yang lain perlu izin ini dari macOS."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bolla della webcam e la scansione di un codice QR dall’altro dispositivo richiedono questa autorizzazione di macOS."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web カメラのバブルと、ほかのデバイスの QR コードの読み取りには macOS のこの許可が必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "웹캠 버블과 다른 기기의 QR 코드 스캔에는 macOS의 이 권한이 필요합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De webcambubbel en het scannen van een QR-code van je andere apparaat hebben deze toestemming van macOS nodig."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bańka z kamery i skanowanie kodu QR z innego urządzenia wymagają tego uprawnienia macOS."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A bolha da webcam e a leitura de um código QR do seu outro dispositivo precisam desta permissão do macOS."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для пузыря веб-камеры и сканирования QR-кода с другого устройства нужно это разрешение macOS."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web kamerası balonu ve diğer cihazındaki QR kodunu taramak için macOS’tan bu izin gerekir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для бульбашки вебкамери та сканування QR-коду з іншого пристрою потрібен цей дозвіл macOS."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bong bóng webcam và việc quét mã QR từ thiết bị khác của bạn cần quyền này của macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摄像头气泡和扫描你另一台设备上的二维码需要 macOS 的此权限。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相機泡泡和掃描你另一部裝置上的 QR 碼需要 macOS 的此權限。"
+          }
+        }
+      }
+    },
     "The window being recorded closed." : {
       "localizations" : {
         "de" : {
@@ -70273,6 +71473,406 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要在此裝置上關閉歷史記錄同步嗎？"
+          }
+        }
+      }
+    },
+    "Turn on Aktar under Camera" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar unter „Kamera“ einschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa Aktar en Cámara"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez Aktar dans Caméra"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktifkan Aktar di Kamera"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva Aktar in Fotocamera"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「カメラ」で Aktar をオンにする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘카메라’에서 Aktar 켜기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zet Aktar aan onder Camera"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Włącz Aktar w sekcji Kamera"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative o Aktar em Câmera"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите Aktar в разделе «Камера»"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera altında Aktar’ı aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть Aktar у розділі «Камера»"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật Aktar trong Camera"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“摄像头”中打开 Aktar"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「相機」中打開 Aktar"
+          }
+        }
+      }
+    },
+    "Turn on Aktar under Input Monitoring" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar unter „Eingabeüberwachung“ einschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa Aktar en Monitorización de entrada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez Aktar dans Surveillance de l’entrée"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktifkan Aktar di Pengawasan Input"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva Aktar in Monitoraggio input"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「入力監視」で Aktar をオンにする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘입력 모니터링’에서 Aktar 켜기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zet Aktar aan onder Invoermonitoring"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Włącz Aktar w sekcji Monitorowanie wprowadzania"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative o Aktar em Monitoramento de Entrada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите Aktar в разделе «Мониторинг ввода»"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Girdi İzleme altında Aktar’ı aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть Aktar у розділі «Контроль вводу»"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật Aktar trong Giám sát đầu vào"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“输入监控”中打开 Aktar"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「輸入監控」中打開 Aktar"
+          }
+        }
+      }
+    },
+    "Turn on Aktar under Microphone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar unter „Mikrofon“ einschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa Aktar en Micrófono"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez Aktar dans Micro"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktifkan Aktar di Mikrofon"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva Aktar in Microfono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「マイク」で Aktar をオンにする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘마이크’에서 Aktar 켜기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zet Aktar aan onder Microfoon"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Włącz Aktar w sekcji Mikrofon"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative o Aktar em Microfone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите Aktar в разделе «Микрофон»"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon altında Aktar’ı aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть Aktar у розділі «Мікрофон»"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật Aktar trong Micrô"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“麦克风”中打开 Aktar"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「麥克風」中打開 Aktar"
+          }
+        }
+      }
+    },
+    "Turn on Aktar under Speech Recognition" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar unter „Spracherkennung“ einschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa Aktar en Reconocimiento de voz"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez Aktar dans Reconnaissance vocale"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktifkan Aktar di Pengenalan Ucapan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva Aktar in Riconoscimento vocale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「音声認識」で Aktar をオンにする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘음성 인식’에서 Aktar 켜기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zet Aktar aan onder Spraakherkenning"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Włącz Aktar w sekcji Rozpoznawanie mowy"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative o Aktar em Reconhecimento de Fala"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите Aktar в разделе «Распознавание речи»"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konuşma Tanıma altında Aktar’ı aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть Aktar у розділі «Розпізнавання мовлення»"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật Aktar trong Nhận dạng giọng nói"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“语音识别”中打开 Aktar"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「語音辨識」中打開 Aktar"
           }
         }
       }

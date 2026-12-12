@@ -76,6 +76,9 @@ struct RecordingSettingsSection: View {
             RecordingEffectsCard()
             RecordingFormatCard()
         }
+        .onChange(of: microphone) { _, id in
+            if !id.isEmpty { PermissionWindow.shared.ask(.microphone) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in microphones = MicrophonePermission.devices() }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in microphones = MicrophonePermission.devices() }
     }

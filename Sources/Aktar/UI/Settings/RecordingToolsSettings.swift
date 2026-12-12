@@ -38,8 +38,12 @@ struct RecordingEffectsCard: View {
             }
         }
         .onChange(of: showsKeys) { _, on in
-            guard on, !InputMonitoringPermission.isGranted else { return }
-            keysAllowed = InputMonitoringPermission.request()
+            guard on else { return }
+            PermissionWindow.shared.ask(.inputMonitoring)
+            keysAllowed = InputMonitoringPermission.isGranted
+        }
+        .onChange(of: webcam) { _, id in
+            if !id.isEmpty { PermissionWindow.shared.ask(.camera) }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             keysAllowed = InputMonitoringPermission.isGranted
@@ -84,7 +88,7 @@ struct RecordingEffectsCard: View {
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Open System Settings") { InputMonitoringPermission.openSettings() }
+                    Button("Open System Settings") { PermissionWindow.shared.show(.inputMonitoring) }
                 }
             }
         }

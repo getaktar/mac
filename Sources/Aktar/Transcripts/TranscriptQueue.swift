@@ -133,6 +133,9 @@ final class TranscriptQueue {
                     self.preparation = .idle
                 } else {
                     self.preparation = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                    if case SpeechEngine.EngineError.notAllowed = error {
+                        PermissionWindow.shared.show(.speechRecognition)
+                    }
                 }
             }
             self?.preparing = nil

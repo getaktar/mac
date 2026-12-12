@@ -255,7 +255,7 @@ enum ScreenCapture {
     }
 
     static func showPermissionAlert() {
-        ScreenRecordingPermissionWindow.shared.show()
+        PermissionWindow.shared.show(.screenRecording)
     }
 
     private static func showFailure(_ message: String) {

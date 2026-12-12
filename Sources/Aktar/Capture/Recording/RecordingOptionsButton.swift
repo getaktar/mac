@@ -155,6 +155,7 @@ final class RecordingOptionsButton: NSObject, NSMenuDelegate {
     @objc private func pickWebcam(_ sender: NSMenuItem) {
         let id = sender.representedObject as? String
         RecordingSettings.webcamID = id?.isEmpty == false ? id : nil
+        if RecordingSettings.webcamID != nil { PermissionWindow.shared.ask(.camera) }
     }
 
     @objc private func pickFormat(_ sender: NSMenuItem) {
@@ -169,8 +170,8 @@ final class RecordingOptionsButton: NSObject, NSMenuDelegate {
     /// Turning keys on asks for Input Monitoring (only then).
     @objc private func toggleKeys() {
         RecordingSettings.showsKeys.toggle()
-        if RecordingSettings.showsKeys, !InputMonitoringPermission.isGranted {
-            InputMonitoringPermission.request()
+        if RecordingSettings.showsKeys {
+            PermissionWindow.shared.ask(.inputMonitoring)
         }
     }
 
@@ -180,5 +181,6 @@ final class RecordingOptionsButton: NSObject, NSMenuDelegate {
     @objc private func pickMicrophone(_ sender: NSMenuItem) {
         let id = sender.representedObject as? String
         RecordingSettings.microphoneID = id?.isEmpty == false ? id : nil
+        if RecordingSettings.microphoneID != nil { PermissionWindow.shared.ask(.microphone) }
     }
 }

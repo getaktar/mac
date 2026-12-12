@@ -267,7 +267,7 @@ enum AktarCapture {
     /// Without Screen Recording: say so, with Open System Settings, and
     /// offer macOS's own tool for this capture.
     private static func askForPermission(paste: PasteRequest?, appState: AppState) {
-        ScreenRecordingPermissionWindow.shared.show {
+        PermissionWindow.shared.show(.screenRecording) {
             Task {
                 guard let input = await ScreenCapture.captureWithSystemTool(checkingPermission: false) else { return }
                 let canPaste = paste != nil && PasteService.ensurePermission()
