@@ -73,47 +73,63 @@ struct ImportDestinationView: View {
 
     private var linkAndCode: some View {
         VStack(spacing: 0) {
-            Text("Import from Another Device")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            header("Import from Another Device", symbol: "qrcode.viewfinder", subtitle: "Scan the code on your other device, or paste its transfer link.")
 
             Divider()
 
-            Form {
-                Section {
-                    scanSection
-                }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    scanCard
 
-                Section {
-                    TextField("Paste Transfer Link", text: $link, prompt: Text("Paste the transfer link here"))
-                        .onChange(of: link) { checkLink() }
-                    if let linkError {
-                        Label(linkError, systemImage: "xmark.circle.fill")
-                            .foregroundStyle(.red)
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("Paste Transfer Link", text: $link, prompt: Text("Paste the transfer link here"))
+                            .textFieldStyle(.plain)
+                            .font(AktarFont.Sheet.mono)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(card(cornerRadius: AktarRadius.control))
+                            .onChange(of: link) { checkLink() }
+                        if let linkError {
+                            Label(linkError, systemImage: "xmark.circle.fill")
+                                .font(AktarFont.Sheet.small)
+                                .foregroundStyle(AktarColor.danger)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                }
 
-                if hasValidLink {
-                    Section {
-                        LabeledContent("Transfer Code") {
-                            TransferCodeField(text: $code, focusRequest: codeFocusRequest)
+                    if hasValidLink {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Transfer Code").font(AktarFont.Sheet.body)
+                                Spacer()
+                                TransferCodeField(text: $code, focusRequest: codeFocusRequest)
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(card(cornerRadius: AktarRadius.card))
+                            .onChange(of: code) { codeError = nil }
+                            if let codeError {
+                                Label(codeError, systemImage: "xmark.circle.fill")
+                                    .font(AktarFont.Sheet.small)
+                                    .foregroundStyle(AktarColor.danger)
+                            } else {
+                                Text("Enter the transfer code shown on the other device.")
+                                    .font(AktarFont.Sheet.small)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        .onChange(of: code) { codeError = nil }
-                        if let codeError {
-                            Label(codeError, systemImage: "xmark.circle.fill")
-                                .foregroundStyle(.red)
-                        }
-                    } header: {
-                        Text("Transfer Code")
-                    } footer: {
-                        Text("Enter the transfer code shown on the other device.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
+
+                    Label("Only import this if you trust where the link came from.", systemImage: "lock")
+                        .font(AktarFont.Sheet.small)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: AktarRadius.card).fill(Color.primary.opacity(0.06)))
                 }
+                .padding(20)
             }
-            .formStyle(.grouped)
 
             Divider()
 
@@ -124,12 +140,14 @@ struct ImportDestinationView: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                 Button("Continue") { openLink() }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!hasValidLink || code.isEmpty || isOpening)
             }
-            .padding()
+            .padding(14)
         }
         .frame(width: 460, height: 560)
+        .background(SettingsColor.page)
         .onAppear {
             scanner.onFound = { text in
                 link = text
@@ -143,43 +161,106 @@ struct ImportDestinationView: View {
         .onDisappear { scanner.stop() }
     }
 
-    @ViewBuilder
-    private var scanSection: some View {
-        switch scanner.state {
-        case .scanning, .starting:
-            VStack(spacing: 8) {
-                CameraPreview(session: scanner.capture.session)
-                    .frame(height: 220)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                HStack {
-                    Text("Point the camera at the QR code on your other device.")
-                        .font(.caption)
+    /// The title row of each step: an icon tile, a title and a line under it.
+    private func header(_ title: LocalizedStringKey, symbol: String, subtitle: LocalizedStringKey? = nil) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(AktarColor.signal)
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(AktarColor.signalSoft))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(AktarFont.Sheet.title)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(AktarFont.Sheet.small)
                         .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Cancel") { scanner.stop() }
-                        .controlSize(.small)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-        case .noCamera:
-            Label("No camera found. Paste the transfer link instead.", systemImage: "video.slash")
-                .foregroundStyle(.secondary)
-        case .denied:
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Camera access is off. Turn it on in Settings, or paste the transfer link instead.", systemImage: "video.slash")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Open System Settings") { TransferScanner.openPrivacySettings() }
-            }
-        case .idle:
-            Button {
-                linkError = nil
-                scanner.start()
-            } label: {
-                Label("Scan QR Code", systemImage: "qrcode.viewfinder")
+            Spacer()
+        }
+        .padding(16)
+    }
+
+    private func card(cornerRadius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius)
+            .fill(SettingsColor.card)
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(SettingsColor.line))
+    }
+
+    /// The camera, or what stands in for it: a card of the same height in
+    /// every state, so the fields under it don't move.
+    private var scanCard: some View {
+        ZStack {
+            switch scanner.state {
+            case .scanning, .starting:
+                CameraPreview(session: scanner.capture.session)
+                    .background(Color.black)
+                    .overlay { ScanFrame().frame(width: 150, height: 150) }
+                    .overlay(alignment: .bottom) {
+                        HStack(spacing: 8) {
+                            Text("Point the camera at the QR code on your other device.")
+                                .font(AktarFont.Sheet.small)
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                            Spacer(minLength: 0)
+                            Button("Cancel") { scanner.stop() }
+                                .controlSize(.small)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.55))
+                    }
+            case .noCamera:
+                scanPlaceholder(symbol: "video.slash") {
+                    Text("No camera found. Paste the transfer link instead.")
+                }
+            case .denied:
+                scanPlaceholder(symbol: "video.slash") {
+                    Text("Camera access is off. Turn it on in Settings, or paste the transfer link instead.")
+                    Button("Open System Settings") { PermissionWindow.shared.show(.camera) }
+                        .controlSize(.small)
+                }
+            case .idle:
+                if hasValidLink {
+                    scanPlaceholder(symbol: "checkmark.circle.fill", tint: AktarColor.successIcon) {
+                        Text("Transfer link ready")
+                    }
+                } else {
+                    scanPlaceholder(symbol: "qrcode.viewfinder") {
+                        Button {
+                            linkError = nil
+                            scanner.start()
+                        } label: {
+                            Label("Scan QR Code", systemImage: "camera")
+                        }
+                    }
+                }
             }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: 220)
+        .background(card(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func scanPlaceholder<Content: View>(symbol: String, tint: Color = AktarColor.signal, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 48, height: 48)
+                .background(RoundedRectangle(cornerRadius: 12).fill(tint.opacity(0.12)))
+                .accessibilityHidden(true)
+            content()
+                .font(AktarFont.Sheet.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
     }
 
     private var hasValidLink: Bool {
@@ -275,10 +356,7 @@ struct ImportDestinationView: View {
         let config = payload.destination
         let hookCount = config.hooks?.count ?? 0
         return VStack(spacing: 0) {
-            Text("Review Before Importing")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            header("Review Before Importing", symbol: "checklist")
 
             Divider()
 
@@ -362,9 +440,10 @@ struct ImportDestinationView: View {
                         updating: existing
                     )
                 }
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
             }
-            .padding()
+            .padding(14)
         }
         .frame(width: 460, height: 560)
     }
@@ -418,10 +497,7 @@ struct ImportDestinationView: View {
 
     private func savedResult(_ config: DestinationConfig, updated: Bool) -> some View {
         VStack(spacing: 0) {
-            Text("Import from Another Device")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            header("Import from Another Device", symbol: "qrcode.viewfinder")
 
             Divider()
 
@@ -433,7 +509,7 @@ struct ImportDestinationView: View {
                             : String(localized: "\u{201C}\(config.name)\u{201D} was added."),
                         systemImage: "checkmark.circle.fill"
                     )
-                    .foregroundStyle(.green)
+                    .foregroundStyle(AktarColor.success)
                     Text(verbatim: "\(config.providerDisplayName) · \(config.storageLocation)")
                         .foregroundStyle(.secondary)
                 }
@@ -482,10 +558,11 @@ struct ImportDestinationView: View {
                     step = .editing(appState.destinationStore.destinations.first { $0.id == config.id } ?? config)
                 }
                 Button("Done") { finish(config) }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isJoiningSync)
             }
-            .padding()
+            .padding(14)
         }
         .frame(width: 460, height: 560)
     }
@@ -511,5 +588,24 @@ struct ImportDestinationView: View {
                     + " " + String(localized: "Turn on History Sync in Settings > Sync with the passphrase.")
             }
         }
+    }
+}
+
+/// The four corners a QR code is lined up in, over the camera picture.
+private struct ScanFrame: View {
+    var body: some View {
+        Canvas { context, size in
+            let length: CGFloat = 26
+            let w = size.width, h = size.height
+            var path = Path()
+            let corners: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [(0, 0, 1, 1), (w, 0, -1, 1), (0, h, 1, -1), (w, h, -1, -1)]
+            for (x, y, dx, dy) in corners {
+                path.move(to: CGPoint(x: x + dx * length, y: y))
+                path.addLine(to: CGPoint(x: x, y: y))
+                path.addLine(to: CGPoint(x: x, y: y + dy * length))
+            }
+            context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+        }
+        .accessibilityHidden(true)
     }
 }
