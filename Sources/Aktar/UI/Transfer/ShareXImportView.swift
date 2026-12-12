@@ -115,8 +115,26 @@ struct ShareXImportView: View {
 
     // MARK: - Review
 
+    /// "Found 4 · 2 ready · 1 needs a key · 1 can't be imported".
+    private var reviewSummary: String {
+        let fresh = rows.filter { !$0.duplicate }
+        let needKey = fresh.filter { $0.found.secretKey == nil && $0.found.keyFile == nil && $0.found.kind != .local }.count
+        let ready = fresh.count - needKey + result.uploaders.count + result.shorteners.count
+        let skipped = result.skipped.count
+        var parts = [String(localized: "Found \(ready + needKey + skipped)"), String(localized: "\(ready) ready")]
+        if needKey == 1 { parts.append(String(localized: "1 needs a key")) }
+        if needKey > 1 { parts.append(String(localized: "\(needKey) need a key")) }
+        if skipped > 0 { parts.append(String(localized: "\(skipped) can\u{2019}t be imported")) }
+        return parts.joined(separator: " \u{00B7} ")
+    }
+
     @ViewBuilder
     private var reviewSections: some View {
+        if !rows.isEmpty || !result.uploaders.isEmpty || !result.shorteners.isEmpty {
+            Section {
+                Text(verbatim: reviewSummary).fontWeight(.semibold)
+            }
+        }
         if rows.isEmpty, result.uploaders.isEmpty {
             Section {
                 Text("ShareX has no uploaders Aktar can import set up.")
