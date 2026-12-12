@@ -78,6 +78,9 @@ struct DestinationFormView: View {
     /// the bucket's old thumbnail folder.
     @State private var isConfirmingThumbnailCleanup = false
     @State private var testResult: ConnectionResult?
+    /// Edit as JSON: the custom uploader's request and answer as text.
+    @State private var uploaderJSON: UploaderJSON?
+    @State private var uploaderImportError: String?
     /// Why the test couldn't reach the bucket at all.
     @State private var testError: String?
     /// Check Bucket (docs/checks-and-extras.md, part 3): the open sheet,
@@ -258,6 +261,16 @@ struct DestinationFormView: View {
                 case .advanced: advancedForm
                 }
             }
+            .sheet(item: $uploaderJSON) { draft in
+                UploaderJSONEditor(text: draft.text) { text in
+                    try applyUploaderJSON(text)
+                }
+            }
+            .alert("Couldn\u{2019}t import the uploader", isPresented: Binding(get: { uploaderImportError != nil }, set: { if !$0 { uploaderImportError = nil } })) {
+                Button("OK") { uploaderImportError = nil }
+            } message: {
+                Text(verbatim: uploaderImportError ?? "")
+            }
             .sheet(item: $bucketCheck) { request in
                 BucketCheckView(config: request.config, credentials: request.credentials) {
                     await setUpExpiryRules()
@@ -382,6 +395,14 @@ struct DestinationFormView: View {
                             }
                         }
                     }
+                    Section {
+                        HStack {
+                            Label("ShareX (.sxcu), PicGo or uPic settings", systemImage: "doc.text")
+                            Spacer()
+                            Button("Import\u{2026}") { importUploaderSettings() }
+                            Button("Edit as JSON") { uploaderJSON = UploaderJSON(text: uploaderJSONText()) }
+                        }
+                    }
                     CustomUploaderFormSection(
                         uploader: $httpUploader,
                         endpoint: $endpoint,
@@ -403,7 +424,7 @@ struct DestinationFormView: View {
             if let certificateQuestion {
                 certificateSection(certificateQuestion)
             }
-            ConnectionTestSection(result: testResult, error: testError, kind: preset.kind, showsUntested: !isTesting)
+            ConnectionTestSection(result: testResult, error: testError, kind: preset.kind, showsUntested: !isTesting, capabilities: capabilities)
             if offersBucketCheck, testResult != nil {
                 Section {
                     HStack {
@@ -569,7 +590,7 @@ struct DestinationFormView: View {
             }
             TextField("Public Base URL", text: $publicBaseURL, prompt: Text("img.example.com"))
         } header: {
-            Text(preset.kind == .s3 ? LocalizedStringKey("Bucket") : LocalizedStringKey("Links"))
+            Text(preset.kind == .s3 ? LocalizedStringKey("Bucket") : LocalizedStringKey("Public Link"))
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if isPublicBaseURLInvalid {
@@ -700,15 +721,12 @@ struct DestinationFormView: View {
 
     /// The folder on a WebDAV server, with the user name and password that
     /// go with every request (docs/storage-backends.md, "WebDAV").
+    @ViewBuilder
     private var webdavConnectionSection: some View {
         Section {
             TextField("Server URL", text: $endpoint, prompt: Text(verbatim: "https://cloud.example.com/remote.php/dav/files/me/aktar"))
-            // Saved ones stay in the Keychain and aren't shown; leaving
-            // both fields empty keeps them.
-            TextField("User Name", text: $accessKeyId, prompt: existing != nil ? Text("Unchanged") : nil)
-            SecureField("Password", text: $secretAccessKey, prompt: existing != nil ? Text("Unchanged") : nil)
         } header: {
-            Text("Server")
+            Text("Connection")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if let serverURLProblem {
@@ -722,6 +740,12 @@ struct DestinationFormView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        Section("Credentials") {
+            // Saved ones stay in the Keychain and aren't shown; leaving
+            // both fields empty keeps them.
+            TextField("User Name", text: $accessKeyId, prompt: existing != nil ? Text("Unchanged") : nil)
+            SecureField("Password", text: $secretAccessKey, prompt: existing != nil ? Text("Unchanged") : nil)
         }
     }
 
@@ -747,13 +771,28 @@ struct DestinationFormView: View {
 
     /// A folder on an SSH server: where, who, and a password or a private
     /// key (docs/storage-backends.md, "SFTP").
+    @ViewBuilder
     private var sftpConnectionSection: some View {
         Section {
             TextField("Server", text: $endpoint, prompt: Text(verbatim: "files.example.com"))
             TextField("Folder", text: $bucket, prompt: Text(verbatim: "/var/www/files"))
-            // Saved ones stay in the Keychain and aren't shown; leaving
-            // them empty keeps them.
-            TextField("User Name", text: $accessKeyId, prompt: existing != nil ? Text("Unchanged") : nil)
+        } header: {
+            Text("Connection")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let serverURLProblem {
+                    Text(serverURLProblem)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("The folder uploads go into, such as /var/www/files, or one in the login folder, such as files. Empty is the login folder.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        Section {
             Picker("Sign In With", selection: $sftpSignIn) {
                 Text("Password").tag(SFTPSignIn.password)
                 Text("Private Key").tag(SFTPSignIn.privateKey)
@@ -765,6 +804,9 @@ struct DestinationFormView: View {
                 keyStatus = nil
                 connectionEdited()
             }
+            // Saved ones stay in the Keychain and aren't shown; leaving
+            // them empty keeps them.
+            TextField("User Name", text: $accessKeyId, prompt: existing != nil ? Text("Unchanged") : nil)
             if sftpSignIn == .password {
                 SecureField("Password", text: $secretAccessKey, prompt: existing != nil ? Text("Unchanged") : nil)
             } else {
@@ -780,25 +822,13 @@ struct DestinationFormView: View {
                 SecureField("Key Passphrase", text: $keyPassphrase, prompt: Text("Only for an encrypted key."))
             }
         } header: {
-            Text("Server")
+            Text("Sign In")
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                if let serverURLProblem {
-                    Text(serverURLProblem)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text("The folder uploads go into, such as /var/www/files, or one in the login folder, such as files. Empty is the login folder.")
+            if sftpSignIn == .privateKey {
+                Text("An ed25519, RSA or ECDSA key, in OpenSSH or PEM format. Only the key is kept, in the Keychain; the file isn\u{2019}t.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if sftpSignIn == .privateKey {
-                    Text("An ed25519, RSA or ECDSA key, in OpenSSH or PEM format. Only the key is kept, in the Keychain; the file isn\u{2019}t.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
         }
     }
@@ -988,6 +1018,48 @@ struct DestinationFormView: View {
             watchedFolders: appState.watchService.folders.map(\.path),
             onEdited: connectionEdited
         )
+    }
+
+    /// Import... on a custom uploader: the first uploader in a ShareX,
+    /// PicGo or uPic file fills the form (nothing is saved until Save).
+    private func importUploaderSettings() {
+        switch ShareXImportView.chooseUploaderFile() {
+        case .success(let result):
+            guard let imported = result.uploaders.first else {
+                uploaderImportError = result.skipped.map { "\($0.name): \($0.reason)" }.joined(separator: "\n")
+                if uploaderImportError?.isEmpty != false { uploaderImportError = String(localized: "The file has no custom uploader.") }
+                return
+            }
+            httpUploader = imported.uploader
+            endpoint = imported.endpoint
+            if !imported.token.isEmpty { secretAccessKey = imported.token }
+            if name.isEmpty { name = imported.name }
+            connectionEdited()
+        case .failure(let error):
+            uploaderImportError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        case nil:
+            break
+        }
+    }
+
+    /// The uploader as JSON, with the request URL as `requestURL`.
+    private func uploaderJSONText() -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(httpUploader),
+              var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return "{}" }
+        object["requestURL"] = endpoint
+        guard let text = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return "{}" }
+        return String(decoding: text, as: UTF8.self)
+    }
+
+    private func applyUploaderJSON(_ text: String) throws {
+        let data = Data(text.utf8)
+        let uploader = try JSONDecoder().decode(HTTPUploader.self, from: data)
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        httpUploader = uploader
+        if let url = object?["requestURL"] as? String { endpoint = url }
+        connectionEdited()
     }
 
     /// Picking a service from the provider list fills in its request.

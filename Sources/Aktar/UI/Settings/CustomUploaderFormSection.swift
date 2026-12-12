@@ -202,3 +202,49 @@ struct CustomUploaderConsentView: View {
         .frame(width: 480)
     }
 }
+
+/// The text Edit as JSON opens with.
+struct UploaderJSON: Identifiable {
+    let id = UUID()
+    var text: String
+}
+
+/// Edit as JSON: a custom uploader's request and answer as text; Apply
+/// fills the form when it reads, and says why when it doesn't.
+struct UploaderJSONEditor: View {
+    @State var text: String
+    let apply: (String) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Edit as JSON").font(.title3.weight(.semibold))
+            TextEditor(text: $text)
+                .font(.system(.body, design: .monospaced))
+                .autocorrectionDisabled()
+                .frame(minHeight: 320)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+            if let error {
+                Text(verbatim: error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Apply") {
+                    do {
+                        try apply(text)
+                        dismiss()
+                    } catch {
+                        self.error = String(localized: "This isn\u{2019}t an uploader Aktar can read: \(error.localizedDescription)")
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(20)
+        .frame(width: 560, height: 480)
+    }
+}

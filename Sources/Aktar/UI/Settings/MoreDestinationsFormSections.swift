@@ -129,12 +129,10 @@ struct MoreDestinationsConnectionSection: View {
 
     // MARK: - FTP and FTPS
 
+    @ViewBuilder
     private var ftpSection: some View {
         Section {
             TextField("Server", text: $endpoint, prompt: Text(verbatim: "ftp.example.com"))
-            TextField("Folder", text: $bucket, prompt: Text(verbatim: "/public_html/files"))
-            TextField("User Name", text: $accessKeyId, prompt: unchanged)
-            SecureField("Password", text: $secretAccessKey, prompt: unchanged)
             if preset == .ftps {
                 Picker("Encryption", selection: $state.ftpsMode) {
                     Text("Explicit").tag(FTPSMode.explicit)
@@ -142,8 +140,9 @@ struct MoreDestinationsConnectionSection: View {
                 }
                 .onChange(of: state.ftpsMode) { onEdited() }
             }
+            TextField("Folder", text: $bucket, prompt: Text(verbatim: "/public_html/files"))
         } header: {
-            Text("Server")
+            Text("Connection")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if preset == .ftp {
@@ -161,6 +160,10 @@ struct MoreDestinationsConnectionSection: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+        }
+        Section("Credentials") {
+            TextField("User Name", text: $accessKeyId, prompt: unchanged)
+            SecureField("Password", text: $secretAccessKey, prompt: unchanged)
         }
     }
 

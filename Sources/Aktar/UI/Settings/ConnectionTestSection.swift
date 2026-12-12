@@ -13,6 +13,9 @@ struct ConnectionTestSection: View {
     var kind: StorageKind = .s3
     /// "Not tested yet" before a test has run.
     var showsUntested = false
+    /// What the storage can do, for the checks a test can't run here
+    /// (auto-delete rules, temporary links, listing): ticked or a dash.
+    var capabilities: StorageCapabilities? = nil
 
     var body: some View {
         if let error {
@@ -68,6 +71,9 @@ struct ConnectionTestSection: View {
                 case nil:
                     EmptyView()
                 }
+                if let capabilities, result.writable {
+                    capabilityGrid(capabilities)
+                }
             } footer: {
                 if kind == .http, result.testFileStays {
                     Text("The server gave no deletion link, so the test file (aktar-test.png) stays there.")
@@ -94,6 +100,38 @@ struct ConnectionTestSection: View {
                         .multilineTextAlignment(.trailing)
                 }
             }
+        }
+    }
+
+    /// What this storage offers besides upload and read: a tick, or a
+    /// dash for what it doesn't have (the panel then says links stay).
+    private func capabilityGrid(_ capabilities: StorageCapabilities) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+                GridRow {
+                    capability("Delete", capabilities.delete)
+                    capability("Auto-delete rules", capabilities.expiryRules)
+                }
+                GridRow {
+                    capability("Temporary links", capabilities.temporaryLinks)
+                    capability("Folder listing", capabilities.list)
+                }
+            }
+            if !capabilities.expiryRules, !capabilities.temporaryLinks {
+                Text("No auto-delete or temporary links here, so the panel says links on this destination are permanent.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func capability(_ title: LocalizedStringKey, _ available: Bool) -> some View {
+        Label {
+            Text(title).foregroundStyle(available ? .primary : .secondary)
+        } icon: {
+            Image(systemName: available ? "checkmark" : "minus")
+                .foregroundStyle(available ? Color.green : Color.secondary)
         }
     }
 
