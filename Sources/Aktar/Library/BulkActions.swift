@@ -12,6 +12,10 @@ enum BulkAction: Hashable, Sendable {
     /// Days, 0 for Never.
     case deleteAfter(Int)
     case deleteRemote
+    /// Copy or move to another destination (the Board's drag between
+    /// columns, the Storage map's Move to): the file is read back, so the
+    /// same rules as Download as ZIP.
+    case copyTo
 
     /// Up to 1,000 uploads per remote action.
     static let maxRemoteItems = 1_000
@@ -167,7 +171,7 @@ enum BulkEligibility {
             // The file is noise; its link is the page.
             if item.isEncrypted { return .encrypted }
             return nil
-        case .downloadZip:
+        case .downloadZip, .copyTo:
             if item.isEncrypted { return .encrypted }
             if capabilities.keys { return nil }
             return item.hasPublicURL ? nil : .noLink
@@ -199,6 +203,13 @@ enum BulkEligibility {
         if item.hasSharePage { return .hasSharePage }
         if item.hasActiveShortLink { return .hasShortLink }
         return nil
+    }
+
+    /// Copy or move to `target`: the ones already there are left out (not
+    /// listed as ineligible, there's nothing to do for them), the rest
+    /// split by whether their file can be read back.
+    static func copySplit(_ items: [BulkItem], to target: UUID) -> BulkSplit<BulkItem> {
+        split(items.filter { $0.destinationID != target }, for: .copyTo)
     }
 
     /// Share as Gallery's host: the destinations of the eligible files that

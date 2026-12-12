@@ -30,7 +30,7 @@ final class LibraryActions {
     /// "3 of 14 can't be moved: 2 with a share page, 1 on a custom
     /// uploader." per action, so each language can word it.
     enum Verb {
-        case signed, moved, changed, deleted, zipped
+        case signed, moved, changed, deleted, zipped, copied
 
         func cannot(_ count: Int, of total: Int, reasons: String) -> String {
             switch self {
@@ -39,6 +39,7 @@ final class LibraryActions {
             case .changed: String(localized: "\(count) of \(total) can\u{2019}t be changed: \(reasons).")
             case .deleted: String(localized: "\(count) of \(total) can\u{2019}t be deleted: \(reasons).")
             case .zipped: String(localized: "\(count) of \(total) can\u{2019}t be added to the ZIP: \(reasons).")
+            case .copied: String(localized: "\(count) of \(total) can\u{2019}t be copied: \(reasons).")
             }
         }
     }
@@ -368,6 +369,60 @@ final class LibraryActions {
             progress.done = progress.total
             if !report.done.isEmpty, !progress.isCancelled { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             finish(report, success: String(localized: "Saved \(report.done.count) files to \u{201C}\(url.lastPathComponent)\u{201D}."))
+        }
+    }
+
+    // MARK: - Copy or move to another destination
+
+    /// The Board's drag onto another destination's column (`moving` false)
+    /// and the Storage map's Move to: always asks first (links change),
+    /// then reads each file back and uploads it to `destination` as a new
+    /// upload with its own link. A move deletes the original once its new
+    /// upload is done. The ones already in `destination` are left out.
+    func copy(_ ids: [UUID], to destination: DestinationConfig, moving: Bool) {
+        let split = BulkEligibility.copySplit(records(ids).map(manager.bulkItem), to: destination.id)
+        let total = split.eligible.count + split.ineligible.count
+        guard total > 0, !overLimit(split.eligible.count) else { return }
+        guard !split.eligible.isEmpty else {
+            confirmation = Confirmation(
+                title: String(localized: "Some files couldn\u{2019}t be copied"),
+                message: split.mainReason?.help ?? "",
+                confirmTitle: String(localized: "OK"), destructive: false, isInfo: true, perform: {}
+            )
+            return
+        }
+        let name = destination.name
+        let first = split.eligible[0].filename
+        let message = moving
+            ? String(localized: "Aktar downloads each file, uploads it to \(name), then deletes the original once the new upload is done. Their links change.")
+            : String(localized: "Aktar downloads the file and uploads it to \(name) as a new upload with its own link. The original stays where it is.")
+        confirm(split, total: total, verb: moving ? .moved : .copied, question: { count in
+            switch (moving, count == 1) {
+            case (true, true): String(localized: "Move \u{201C}\(first)\u{201D} to \(name)?")
+            case (true, false): String(localized: "Move \(count) files to \(name)?")
+            case (false, true): String(localized: "Copy \u{201C}\(first)\u{201D} to \(name)?")
+            case (false, false): String(localized: "Copy \(count) files to \(name)?")
+            }
+        }, extra: message, confirmTitle: moving ? String(localized: "Move") : String(localized: "Copy"), alwaysAsk: true) { [weak self] eligible in
+            self?.runCopy(eligible, to: destination, moving: moving)
+        }
+    }
+
+    private func runCopy(_ ids: [UUID], to destination: DestinationConfig, moving: Bool) {
+        let progress = BulkProgress(title: String(localized: "Downloading\u{2026}"), total: ids.count)
+        self.progress = progress
+        retry = { [weak self] failed in self?.runCopy(failed, to: destination, moving: moving) }
+        Task {
+            let report = await manager.runBulk(ids, title: String(localized: "Some files couldn\u{2019}t be copied"), progress: progress) { [weak self] id in
+                guard let self, let record = self.appState.repository.record(id: id) else {
+                    throw StorageError.unknown(String(localized: "This upload is no longer in your history."))
+                }
+                try await self.manager.copy(record, to: destination, moving: moving)
+            }
+            // What's queued shows in the upload panel and the Outbox; only
+            // what couldn't be read back is reported here.
+            self.progress = nil
+            if !report.isClean { self.report = report }
         }
     }
 

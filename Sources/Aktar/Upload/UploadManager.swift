@@ -1421,6 +1421,7 @@ final class UploadManager {
         TempFiles.removeIfOwned(job.input.fileURL)
         job.reused = true
         job.recordID = record.id
+        deleteMovedOriginal(of: job, newRecordID: record.id)
         job.state = .succeeded(publicURLString: record.publicURLString)
         let (shortURL, shortFailure) = shortLink(shortening, recordID: record.id, link: link, publicURL: record.publicURL)
         job.shortLinkError = shortFailure
@@ -1531,9 +1532,11 @@ final class UploadManager {
         } else if let mediaStaged {
             try? FileManager.default.removeItem(at: mediaStaged)
         }
-        if job.input.replacing == nil, let action = job.actionID.flatMap({ actions[$0] }) {
+        // A move's Undo would leave nothing: the original goes below.
+        if job.input.replacing == nil, job.input.movingFrom == nil, let action = job.actionID.flatMap({ actions[$0] }) {
             action.recordIDs.append(record.id)
         }
+        deleteMovedOriginal(of: job, newRecordID: record.id)
         if job.isInOutbox {
             outbox.remove(job.id)
             job.isInOutbox = false

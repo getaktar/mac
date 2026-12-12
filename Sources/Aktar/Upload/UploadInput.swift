@@ -74,6 +74,10 @@ struct UploadInput: Sendable {
     /// A screen recording's parts sent while it ran
     /// (docs/screen-recording.md, part 2): the job continues this session.
     var multipartSession: MultipartSession? = nil
+    /// Move to another destination (the Storage map's Move to): the
+    /// history entry this file was read back from, deleted once this
+    /// upload is done. A failed or cancelled upload leaves it alone.
+    var movingFrom: UUID? = nil
 
     /// The same upload with another file (a blurred or masked copy).
     func withFile(_ url: URL, filename: String) -> UploadInput {
@@ -92,6 +96,7 @@ struct UploadInput: Sendable {
         copy.isUnattended = isUnattended
         copy.captureID = captureID
         copy.skipsSensitiveCheck = skipsSensitiveCheck
+        copy.movingFrom = movingFrom
         return copy
     }
 }

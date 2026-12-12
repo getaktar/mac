@@ -9,6 +9,8 @@ import AppKit
 struct LibraryBoardLayout: View {
     let context: LibraryAltContext
     @Environment(AppState.self) private var appState
+    /// The column a card is dragged over, to copy it there.
+    @State private var dropTarget: UUID?
 
     private struct Column: Identifiable {
         let id: UUID
@@ -85,6 +87,37 @@ struct LibraryBoardLayout: View {
                 }
             }
         }
+        .overlay {
+            if dropTarget == column.id {
+                RoundedRectangle(cornerRadius: 14).strokeBorder(Color.accentColor, lineWidth: 2)
+            }
+        }
+        .dropDestination(for: String.self) { items, _ in
+            // A card dragged here from another column: copied here, after
+            // a confirmation.
+            guard let destination = column.destination else { return false }
+            let ids = items.flatMap { $0.split(separator: "\n") }.compactMap { UUID(uuidString: String($0)) }
+            let records = context.records.filter { ids.contains($0.id) && $0.destinationID != destination.id }
+            guard !records.isEmpty else { return false }
+            context.actions.copy(records.map(\.id), to: destination, moving: false)
+            return true
+        } isTargeted: { targeted in
+            if targeted, column.destination != nil {
+                dropTarget = column.id
+            } else if dropTarget == column.id {
+                dropTarget = nil
+            }
+        }
+    }
+
+    /// A card's help: how to copy it to another destination, or why it
+    /// can't be.
+    private func copyHelp(_ record: UploadRecord) -> String {
+        guard appState.destinationStore.destinations.count > 1 else { return "" }
+        if let reason = BulkEligibility.reason(appState.uploadManager.bulkItem(record), for: .copyTo) {
+            return reason.help
+        }
+        return String(localized: "Drag to another destination to copy it there")
     }
 
     private func card(_ record: UploadRecord) -> some View {
@@ -108,6 +141,7 @@ struct LibraryBoardLayout: View {
         .onTapGesture { context.click(record) }
         .contextMenu { context.menu(record) }
         .draggable(context.dragPayload(for: record))
+        .help(copyHelp(record))
     }
 
     private func outbox(_ jobs: [UploadJob]) -> some View {
@@ -818,6 +852,8 @@ struct LibraryStorageLayout: View {
         let old = block.records.filter { $0.createdAt < cutoff }
         let destination = appState.destinationStore.destinations.first { $0.id == block.destinationID }
         let canClean = destination.map(BucketCleanupWindowController.isAvailable(for:)) ?? false
+        let moveTargets = appState.destinationStore.destinations.filter { $0.id != block.destinationID }
+        let moveSplit = moveTargets.isEmpty ? BulkSplit<BulkItem>() : BulkEligibility.split(old.map(appState.uploadManager.bulkItem), for: .copyTo)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -840,6 +876,13 @@ struct LibraryStorageLayout: View {
                                 )
                             }
                             .buttonStyle(.borderedProminent)
+                        }
+                        if !moveTargets.isEmpty {
+                            moveButton(moveSplit, targets: moveTargets)
+                            Text("Moving them to another destination frees this space; their links change.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(14)
@@ -869,6 +912,33 @@ struct LibraryStorageLayout: View {
             .padding(18)
         }
         .background(Color(nsColor: .underPageBackgroundColor).opacity(0.4))
+    }
+
+    /// Move to: one button with a single other destination, a menu with
+    /// several. Off, with the reason, when none of the old files can be
+    /// read back.
+    @ViewBuilder
+    private func moveButton(_ split: BulkSplit<BulkItem>, targets: [DestinationConfig]) -> some View {
+        let ids = split.eligible.map(\.id)
+        let help = split.eligible.isEmpty ? (split.mainReason?.help ?? "") : ""
+        if targets.count == 1, let target = targets.first {
+            Button("Move to \(target.name)", systemImage: "arrow.up.forward.square") {
+                context.actions.copy(ids, to: target, moving: true)
+            }
+            .disabled(ids.isEmpty)
+            .help(help)
+        } else {
+            Menu {
+                ForEach(targets) { target in
+                    Button(target.name) { context.actions.copy(ids, to: target, moving: true) }
+                }
+            } label: {
+                Label("Move To", systemImage: "arrow.up.forward.square")
+            }
+            .fixedSize()
+            .disabled(ids.isEmpty)
+            .help(help)
+        }
     }
 }
 

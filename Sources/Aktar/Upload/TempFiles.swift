@@ -18,8 +18,10 @@ enum TempFiles {
     static let encrypting = "AktarEncrypting"
     /// Files collected from file requests, until they're in history.
     static let requests = "AktarRequests"
+    /// Uploads read back for a copy or move to another destination.
+    static let copies = "AktarCopies"
 
-    private static let owned = [clipboard, localAPI, zip, processing, metadata, thumbnails, intents, encrypting, requests]
+    private static let owned = [clipboard, localAPI, zip, processing, metadata, thumbnails, intents, encrypting, requests, copies]
 
     static func folder(_ name: String) -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
@@ -58,11 +60,11 @@ enum TempFiles {
     }
 
     /// Deletes the file Aktar made for an upload (a clipboard image, a file
-    /// collected from a request) along with its folder. Any other file is
+    /// collected from a request, one read back for a copy) along with its folder. Any other file is
     /// left alone.
     static func removeIfOwned(_ url: URL) {
         let path = url.standardizedFileURL.path
-        for name in [clipboard, requests] {
+        for name in [clipboard, requests, copies] {
             let root = folder(name).standardizedFileURL.path + "/"
             guard path.hasPrefix(root) else { continue }
             try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
