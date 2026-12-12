@@ -229,7 +229,7 @@ struct LibraryColumnsLayout: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
+            LibrarySidePanel(mainMinimum: 460) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
                         destinationColumn
@@ -241,9 +241,8 @@ struct LibraryColumnsLayout: View {
                         }
                     }
                 }
-                Divider()
+            } panel: {
                 preview
-                    .frame(width: 320)
             }
             Divider()
             pathBar
@@ -738,7 +737,7 @@ struct LibraryStorageLayout: View {
         let blocks = blocks
         let total = max(1, blocks.reduce(0) { $0 + $1.bytes })
         let selected = blocks.first { $0.id == selectedBlock } ?? blocks.first
-        HStack(spacing: 0) {
+        LibrarySidePanel(width: 300, mainMinimum: 420, showsPanel: selected != nil) {
             VStack(alignment: .leading, spacing: 10) {
                 if blocks.isEmpty {
                     LibraryAltEmptyView(title: "Nothing stored yet", message: "Upload something and it shows up here by destination and kind.", actionTitle: "Upload Files\u{2026}", action: context.upload)
@@ -757,10 +756,9 @@ struct LibraryStorageLayout: View {
                 }
             }
             .padding(16)
-            Divider()
+        } panel: {
             if let selected {
                 details(selected, total: total)
-                    .frame(width: 300)
             }
         }
     }

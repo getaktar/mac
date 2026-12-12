@@ -14,7 +14,7 @@ struct LibraryGridLayout: View {
     private let columns = [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16, alignment: .top)]
 
     var body: some View {
-        HStack(spacing: 0) {
+        LibrarySidePanel {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(LibraryDaySection.sections(context.records)) { section in
@@ -30,9 +30,8 @@ struct LibraryGridLayout: View {
                 .padding(20)
             }
             .background(Color(nsColor: .controlBackgroundColor))
-            Divider()
+        } panel: {
             inspector
-                .frame(width: 320)
         }
     }
 
@@ -532,7 +531,7 @@ struct LibraryCalendarLayout: View {
 
     var body: some View {
         let byDay = byDay
-        HStack(spacing: 0) {
+        LibrarySidePanel(width: 300, mainMinimum: 460) {
             VStack(alignment: .leading, spacing: 10) {
                 header(byDay)
                 weekdayRow
@@ -540,9 +539,8 @@ struct LibraryCalendarLayout: View {
                 monthGrid(byDay)
             }
             .padding(20)
-            Divider()
+        } panel: {
             dayPanel(byDay[day] ?? [])
-                .frame(width: 300)
                 .background(Color(nsColor: .underPageBackgroundColor).opacity(0.4))
         }
     }
@@ -703,7 +701,7 @@ struct LibraryViewerLayout: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        LibrarySidePanel {
             VStack(spacing: 0) {
                 ZStack {
                     Color.black.opacity(0.85)
@@ -722,7 +720,7 @@ struct LibraryViewerLayout: View {
                 Divider()
                 filmstrip
             }
-            Divider()
+        } panel: {
             VStack(spacing: 0) {
                 inspector
                 Divider()
@@ -731,7 +729,6 @@ struct LibraryViewerLayout: View {
                     .foregroundStyle(.secondary)
                     .padding(10)
             }
-            .frame(width: 320)
         }
         .focusable()
         .focusEffectDisabled()

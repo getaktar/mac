@@ -103,6 +103,8 @@ enum LibraryLayout: String, CaseIterable, Identifiable {
 /// The "Grid ▾" button in the Library toolbar.
 struct LibraryLayoutMenu: View {
     @Binding var layout: LibraryLayout
+    /// A narrow window: the icon alone, the view's name in the tooltip.
+    var compact = false
 
     var body: some View {
         Menu {
@@ -114,12 +116,17 @@ struct LibraryLayoutMenu: View {
             Divider()
             Text("Each window remembers its view. Set the default in Settings \u{203A} General.")
         } label: {
-            Label(layout.title, systemImage: "square.grid.2x2")
-                .labelStyle(.titleAndIcon)
+            if compact {
+                Label(layout.title, systemImage: layout.symbolName)
+                    .labelStyle(.iconOnly)
+            } else {
+                Label(layout.title, systemImage: "square.grid.2x2")
+                    .labelStyle(.titleAndIcon)
+            }
         }
         .menuIndicator(.visible)
         .fixedSize()
-        .help("View")
+        .help(compact ? Text(layout.title) : Text("View"))
     }
 
     @ViewBuilder

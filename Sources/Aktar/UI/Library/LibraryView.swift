@@ -91,6 +91,11 @@ struct LibraryView: View {
     @AppStorage(LibraryLayout.defaultKey) private var defaultLayout = LibraryLayout.standard.rawValue
     @State private var alternateColumns: NavigationSplitViewVisibility = .all
     @State private var columnsModel = LibraryColumnsModel()
+    /// Below `narrowWidth` the toolbar's View button drops its title (the
+    /// toolbar's other buttons are icons already; Upload, the main action,
+    /// keeps its place and macOS moves what doesn't fit into ››).
+    @State private var isNarrow = false
+    private nonisolated static let narrowWidth: CGFloat = 1040
 
     var body: some View {
         Group {
@@ -101,6 +106,7 @@ struct LibraryView: View {
             }
         }
         .frame(minWidth: 860, minHeight: 500)
+        .onGeometryChange(for: Bool.self) { $0.size.width < Self.narrowWidth } action: { isNarrow = $0 }
         .background(hiddenShortcuts)
         .libraryActions(actions)
         .onAppear { actions.appState = appState }
@@ -241,7 +247,7 @@ struct LibraryView: View {
                 .searchable(text: $searchText, placement: .toolbar, prompt: "Search uploads")
                 .toolbar {
                     ToolbarItem {
-                        LibraryLayoutMenu(layout: layoutBinding)
+                        LibraryLayoutMenu(layout: layoutBinding, compact: isNarrow)
                     }
                     ToolbarItem {
                         Button("Upload", systemImage: "plus") { chooseAndUpload() }
@@ -571,7 +577,7 @@ struct LibraryView: View {
         .navigationTitle("Library")
         .toolbar {
             ToolbarItem {
-                LibraryLayoutMenu(layout: layoutBinding)
+                LibraryLayoutMenu(layout: layoutBinding, compact: isNarrow)
             }
             ToolbarItem {
                 Button("Upload", systemImage: "plus") { chooseAndUpload() }

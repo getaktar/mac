@@ -225,30 +225,57 @@ struct TagDots: View {
 }
 
 /// "3 selected · Copy Links · Make Gallery · Trash · ×" floating at the bottom.
+/// When it doesn't fit (a narrow window), the buttons drop their titles
+/// from the right; Copy Links, the main action, keeps its title.
 struct LibrarySelectionBar: View {
     let context: LibraryAltContext
     var showsGallery = false
     var showsTagAndCollection = true
 
+    /// The buttons with a title, left to right, after Copy Links.
+    private var optional: Int {
+        (showsTagAndCollection ? 2 : 0) + (showsGallery ? 1 : 0) + 1
+    }
+
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array((0...optional).reversed()), id: \.self) { titled in
+                bar(titled: titled)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 18)
+    }
+
+    /// `titled`: how many of the buttons after Copy Links keep a title.
+    private func bar(titled: Int) -> some View {
         let selected = context.selected
-        HStack(spacing: 16) {
-            Text("\(selected.count) selected").fontWeight(.semibold)
-            Button("Copy Links", systemImage: "doc.on.doc") { context.copyLinks(selected) }
+        var index = 0
+        func next() -> Bool {
+            index += 1
+            return index <= titled
+        }
+        let tagTitled = showsTagAndCollection ? next() : false
+        let moreTitled = showsTagAndCollection ? next() : false
+        let galleryTitled = showsGallery ? next() : false
+        let trashTitled = next()
+        return HStack(spacing: 16) {
+            Text("\(selected.count) selected").fontWeight(.semibold).lineLimit(1).fixedSize()
+            Button { context.copyLinks(selected) } label: { label("Copy Links", "doc.on.doc", titled: true) }
             if showsTagAndCollection {
-                Button("Tag", systemImage: "tag") { context.actions.sheet = .addTags(selected.map(\.id)) }
+                Button { context.actions.sheet = .addTags(selected.map(\.id)) } label: { label("Tag", "tag", titled: tagTitled) }
                 Menu {
                     LibraryBulkMenu(actions: context.actions, ids: selected.map(\.id))
                 } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                    label("More", "ellipsis.circle", titled: moreTitled)
                 }
                 .menuIndicator(.hidden)
                 .fixedSize()
             }
             if showsGallery {
-                Button("Make Gallery", systemImage: "square.grid.2x2") { context.actions.requestGallery(selected.map(\.id)) }
+                Button { context.actions.requestGallery(selected.map(\.id)) } label: { label("Make Gallery", "square.grid.2x2", titled: galleryTitled) }
             }
-            Button("Trash", systemImage: "trash") { context.trash(selected) }
+            Button { context.trash(selected) } label: { label("Trash", "trash", titled: trashTitled) }
             Button {
                 context.selection.wrappedValue = []
             } label: {
@@ -257,14 +284,22 @@ struct LibrarySelectionBar: View {
             .help("Clear Selection")
         }
         .buttonStyle(.borderless)
-        .labelStyle(.titleAndIcon)
         .foregroundStyle(.white)
         .tint(.white)
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
         .background(Color.black.opacity(0.85), in: Capsule())
         .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
-        .padding(.bottom, 18)
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func label(_ title: LocalizedStringKey, _ symbol: String, titled: Bool) -> some View {
+        if titled {
+            Label(title, systemImage: symbol).labelStyle(.titleAndIcon).lineLimit(1).fixedSize()
+        } else {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly).help(title)
+        }
     }
 }
 
@@ -335,5 +370,80 @@ extension UploadJob {
     var failureMessage: String? {
         if case .failed(let message) = state { return message }
         return nil
+    }
+}
+
+/// A layout's main area with a panel on the right (an inspector, a day's
+/// list, a block's details) that gives way when the window is narrow
+/// (the Library's smallest size is 860x500, with or without the sidebar):
+/// the panel keeps its width while the main area has `mainMinimum` left,
+/// then narrows to 260, then hides behind a button in the top-right corner
+/// that shows it over the main area.
+struct LibrarySidePanel<Main: View, Panel: View>: View {
+    var width: CGFloat = 320
+    var mainMinimum: CGFloat = 440
+    /// False: the main area alone (nothing to show in the panel).
+    var showsPanel = true
+    @ViewBuilder var main: Main
+    @ViewBuilder var panel: Panel
+    @State private var showsFloating = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var compactWidth: CGFloat { LibrarySidePanelWidth.compact }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let panelWidth = LibrarySidePanelWidth.width(available: proxy.size.width, preferred: width, mainMinimum: mainMinimum)
+            HStack(spacing: 0) {
+                main.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if showsPanel, let panelWidth {
+                    Divider()
+                    panel.frame(width: panelWidth)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if showsPanel, panelWidth == nil { floating }
+            }
+            .onChange(of: panelWidth == nil) { _, hidden in
+                if !hidden { showsFloating = false }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var floating: some View {
+        if showsFloating {
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    toggle
+                }
+                .padding(6)
+                Divider()
+                panel
+            }
+            .frame(width: compactWidth)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .overlay(alignment: .leading) { Divider() }
+            .shadow(color: .black.opacity(0.18), radius: 12, x: -2)
+            .transition(.move(edge: .trailing))
+        } else {
+            toggle
+                .padding(8)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AktarRadius.control))
+                .padding(10)
+        }
+    }
+
+    private var toggle: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { showsFloating.toggle() }
+        } label: {
+            Image(systemName: "sidebar.right")
+        }
+        .buttonStyle(.borderless)
+        .help(showsFloating ? "Hide Details" : "Show Details")
+        .accessibilityLabel(Text(showsFloating ? "Hide Details" : "Show Details"))
     }
 }
