@@ -315,7 +315,7 @@ struct TranscriptView: View {
                 }
                 .onChange(of: current) { _, index in
                     guard let index, search.isEmpty else { return }
-                    withAnimation { proxy.scrollTo(index, anchor: .center) }
+                    withAnimation(Motion.animation()) { proxy.scrollTo(index, anchor: .center) }
                 }
             }
             Divider()

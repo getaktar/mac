@@ -275,15 +275,22 @@ struct MenuBarView: View {
     }
 
     /// One half of the card's lower row: an icon, the choice, a chevron.
-    private func pickerLabel(_ text: String, systemImage: String, tint: Color = .primary) -> some View {
+    /// The long label where it fits, else the short one (never two lines);
+    /// the long one stays in the tooltip.
+    private func pickerLabel(_ text: String, short: String, systemImage: String, tint: Color = .primary) -> some View {
         HStack(spacing: 6) {
             Image(systemName: systemImage)
                 .font(.system(size: 12))
                 .foregroundStyle(tint == .primary ? Color.secondary : tint)
-            Text(verbatim: text)
-                .font(.system(size: 12))
-                .foregroundStyle(tint)
-                .lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: text).fixedSize()
+                Text(verbatim: short).fixedSize()
+                Text(verbatim: short).truncationMode(.tail)
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .help(text)
             Spacer(minLength: 2)
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .semibold))
@@ -314,7 +321,7 @@ struct MenuBarView: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            pickerLabel(PanelLabels.link(destination?.temporaryLink), systemImage: "link")
+            pickerLabel(PanelLabels.link(destination?.temporaryLink), short: PanelLabels.shortLink(destination?.temporaryLink), systemImage: "link")
         }
         .panelMenuLook()
         .disabled(destination == nil)
@@ -353,7 +360,7 @@ struct MenuBarView: View {
         } label: {
             // In the warning colour while it's on, so a sticky "Delete
             // after" choice can't quietly apply to a file meant to stay.
-            pickerLabel(PanelLabels.expiry(days: days), systemImage: "timer", tint: days > 0 ? AktarColor.warning : .primary)
+            pickerLabel(PanelLabels.expiry(days: days), short: PanelLabels.shortExpiry(days: days), systemImage: "timer", tint: days > 0 ? AktarColor.warning : .primary)
         }
         .panelMenuLook()
         .help("Delete after")
@@ -734,6 +741,16 @@ enum PanelLabels {
         guard let duration else { return String(localized: "Public link") }
         return String(localized: "Link: \(TemporaryLinkDuration.label(duration))")
     }
+
+    /// The short labels for a narrow picker, when the long one doesn't fit
+    /// in its language: "Forever", "7 days", "Public", "1 hour".
+    static func shortExpiry(days: Int) -> String {
+        days == 0 ? String(localized: "Forever") : UploadExpiry.label(days: days)
+    }
+
+    static func shortLink(_ duration: TemporaryLinkDuration?) -> String {
+        duration.map(TemporaryLinkDuration.label) ?? String(localized: "Public")
+    }
 }
 
 /// A row's second line: an optional icon and the text, in one colour.
@@ -758,6 +775,8 @@ private struct RowStatus: View {
 private struct JobRowView: View {
     let job: UploadJob
     @Environment(AppState.self) private var appState
+    /// With Reduce Motion on, the bar moves in 4% steps.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 10) {
@@ -771,7 +790,7 @@ private struct JobRowView: View {
                     .truncationMode(.middle)
                 status
                 if case .uploading(let progress) = job.state {
-                    ProgressView(value: progress)
+                    ProgressView(value: reduceMotion ? (progress * 25).rounded(.down) / 25 : progress)
                         .progressViewStyle(PanelProgressStyle())
                         .padding(.top, 5)
                 }
@@ -986,20 +1005,24 @@ private struct RecentRowView: View {
 private struct UndoButton: View {
     let deadline: Date
     let undo: () -> Void
+    /// With Reduce Motion on, only the number counts down.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
             let left = max(0, deadline.timeIntervalSince(context.date))
             Button(action: undo) {
                 HStack(spacing: 4) {
-                    ZStack {
-                        Circle().stroke(PanelColor.fill, lineWidth: 1.5)
-                        Circle()
-                            .trim(from: 0, to: left / UploadManager.undoWindow)
-                            .stroke(AktarColor.signalText, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
+                    if !reduceMotion {
+                        ZStack {
+                            Circle().stroke(PanelColor.fill, lineWidth: 1.5)
+                            Circle()
+                                .trim(from: 0, to: left / UploadManager.undoWindow)
+                                .stroke(AktarColor.signalText, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 10, height: 10)
                     }
-                    .frame(width: 10, height: 10)
                     Text("Undo \u{00B7} \(Int(left.rounded(.up)))s")
                         .font(.system(size: 11, weight: .semibold))
                         .monospacedDigit()

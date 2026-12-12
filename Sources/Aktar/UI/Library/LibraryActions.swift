@@ -574,6 +574,8 @@ struct LibraryBulkMenu: View {
 struct LibraryActionsPresenter: ViewModifier {
     @Bindable var actions: LibraryActions
     @Environment(\.undoManager) private var undoManager
+    /// With Reduce Motion on, the notice fades in instead of sliding up.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
@@ -583,10 +585,10 @@ struct LibraryActionsPresenter: ViewModifier {
                 if let notice = actions.notice {
                     NoticeBanner(notice: notice) { actions.undoNotice() } dismiss: { actions.notice = nil }
                         .padding(.bottom, 16)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: actions.notice?.id)
+            .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.2), value: actions.notice?.id)
             .sheet(item: Binding(get: { actions.progress.map(ProgressBox.init) }, set: { if $0 == nil { actions.progress = nil } })) { box in
                 BulkProgressSheet(progress: box.progress)
             }

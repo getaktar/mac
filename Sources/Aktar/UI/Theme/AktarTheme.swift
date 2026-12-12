@@ -211,3 +211,15 @@ private extension NSAppearance {
         } ?? false
     }
 }
+
+/// Reduce Motion (System Settings > Accessibility > Display): slides and
+/// scrolls jump or fade instead. Views with an environment use
+/// `accessibilityReduceMotion`; this is for actions outside a view body.
+enum Motion {
+    static var isReduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// `animation`, or none when Reduce Motion is on.
+    static func animation(_ animation: Animation = .default) -> Animation? {
+        isReduced ? nil : animation
+    }
+}

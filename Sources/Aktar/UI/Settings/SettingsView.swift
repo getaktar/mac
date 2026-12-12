@@ -364,7 +364,7 @@ private struct GeneralSettingsView: View {
                     }
                     Spacer()
                     Button(showsAllShortcuts ? "Show Fewer" : "Show All") {
-                        withAnimation(.easeOut(duration: 0.15)) { showsAllShortcuts.toggle() }
+                        withAnimation(Motion.animation(.easeOut(duration: 0.15))) { showsAllShortcuts.toggle() }
                     }
                     .buttonStyle(.link)
                     .font(.caption)

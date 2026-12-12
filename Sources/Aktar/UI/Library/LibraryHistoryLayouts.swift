@@ -791,7 +791,7 @@ struct LibraryViewerLayout: View {
             .frame(height: 78)
             .background(Color.black.opacity(0.9))
             .onChange(of: context.selection.wrappedValue) { _, ids in
-                if let id = ids.first { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+                if let id = ids.first { withAnimation(Motion.animation()) { proxy.scrollTo(id, anchor: .center) } }
             }
         }
     }
