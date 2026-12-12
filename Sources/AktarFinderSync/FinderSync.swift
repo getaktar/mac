@@ -81,12 +81,20 @@ final class FinderSync: FIFinderSync {
         let items = selection
         if items.count == 1, let url = items.first, let entry = index[url.path], entry.state == .uploaded {
             if entry.link != nil {
-                menu.addItem(item(String(localized: "Copy Link"), #selector(copyLink(_:))))
+                menu.addItem(item(String(localized: "Copy Link"), symbol: "link", #selector(copyLink(_:))))
             }
             if entry.temporaryLinks != false, entry.id != nil {
-                let temporary = NSMenuItem(title: String(localized: "Copy Temporary Link"), action: nil, keyEquivalent: "")
+                let temporary = item(String(localized: "Copy Temporary Link"), symbol: "timer", nil)
                 let submenu = NSMenu(title: "")
-                for (title, seconds) in [(String(localized: "Valid for 1 Hour"), 3600), (String(localized: "Valid for 1 Day"), 86_400), (String(localized: "Valid for 7 Days"), 604_800)] {
+                // The same durations as the Library's menu.
+                let durations = [
+                    (String(localized: "Valid for 5 Minutes"), 300),
+                    (String(localized: "Valid for 15 Minutes"), 900),
+                    (String(localized: "Valid for 1 Hour"), 3600),
+                    (String(localized: "Valid for 1 Day"), 86_400),
+                    (String(localized: "Valid for 7 Days"), 604_800),
+                ]
+                for (title, seconds) in durations {
                     let option = item(title, #selector(copyTemporaryLink(_:)))
                     option.tag = seconds
                     submenu.addItem(option)
@@ -95,20 +103,26 @@ final class FinderSync: FIFinderSync {
                 menu.addItem(temporary)
             }
             if entry.shortLink != nil {
-                menu.addItem(item(String(localized: "Copy Short Link"), #selector(copyShortLink(_:))))
+                menu.addItem(item(String(localized: "Copy Short Link"), symbol: "link.badge.plus", #selector(copyShortLink(_:))))
             }
             if entry.id != nil {
-                menu.addItem(item(String(localized: "Show in Aktar"), #selector(showInAktar(_:))))
+                menu.addItem(item(String(localized: "Show in Aktar"), symbol: "arrow.up.forward.app", #selector(showInAktar(_:))))
             }
         } else if !items.isEmpty {
-            menu.addItem(item(String(localized: "Upload with Aktar"), #selector(upload(_:))))
+            menu.addItem(item(String(localized: "Upload with Aktar"), symbol: "arrow.up.circle", #selector(upload(_:))))
         }
         return menu.items.isEmpty ? nil : menu
     }
 
-    private func item(_ title: String, _ action: Selector) -> NSMenuItem {
+    /// A menu item; `symbol` is its SF Symbol, drawn as a template like
+    /// Finder's own items.
+    private func item(_ title: String, symbol: String? = nil, _ action: Selector?) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
+        item.target = action == nil ? nil : self
+        if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+            image.isTemplate = true
+            item.image = image
+        }
         return item
     }
 

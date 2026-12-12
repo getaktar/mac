@@ -173,7 +173,8 @@ with the app):
   uploads (Finder Sync needs `directoryURLs`; at most 500 folders, the
   most recent ones).
 - **Right click** on such a file: **Copy Link**, **Copy Temporary Link**
-  (1 hour / 24 hours / 7 days), **Copy Short Link**, **Show in Aktar**.
+  (1 hour / 24 hours / 7 days; the Mac also has 5 and 15 minutes, as in
+  its Library), **Copy Short Link**, **Show in Aktar**.
   On any other file: **Upload with Aktar** (the existing service).
 - Off by default until the user enables the extension in System
   Settings; Settings > General shows its state with a button to open it.
@@ -503,8 +504,8 @@ unit tests as they are.
   files in the user's home outside containers (not Aktar's temporary
   copies, so a capture or a clipboard upload has no badge).
 - The menu: **Copy Link** and **Copy Short Link** are copied by the
-  extension from the index; **Copy Temporary Link** (1 hour, 1 day,
-  7 days) and **Show in Aktar** are asked of the app with a distributed
+  extension from the index; **Copy Temporary Link** (5 and 15 minutes,
+  1 hour, 1 day, 7 days, the Library's durations) and **Show in Aktar** are asked of the app with a distributed
   notification whose object is `action|id|seconds` (a sandboxed sender
   can't attach userInfo); the app acts only while Finder is in front.
   **Upload with Aktar** on other files calls the existing service with
@@ -516,10 +517,11 @@ unit tests as they are.
 
 - New target `AktarWidgets` (`Sources/AktarWidgets`, bundle id
   `com.getaktar.mac.widgets`), WidgetKit, macOS 14. Three widgets:
-  **Recent Uploads** (small: the last one; medium: 4; large: 8; clicking
-  a row runs `CopyUploadLinkIntent` in the widget, which copies the link
-  from the snapshot; the thumbnail opens it in the Library through
-  `aktar://widget/show?id=`), **Quick Upload** (Paste and Upload,
+  **Recent Uploads** (small: the last one; medium: 4 thumbnails in a
+  row, clicking one copies its link; large: 8; clicking a row runs
+  `CopyUploadLinkIntent` in the widget, which copies the link from the
+  snapshot; in small and large the thumbnail opens it in the Library
+  through `aktar://widget/show?id=`), **Quick Upload** (Paste and Upload,
   Capture, Record Screen) and **Storage** (small/medium: files and bytes
   uploaded this month per destination with the estimated monthly cost).
 - `Sources/Shared/WidgetSnapshot.swift` and
