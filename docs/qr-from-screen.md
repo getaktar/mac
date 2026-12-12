@@ -19,8 +19,12 @@ camera already reads codes), so it isn't there.
 2. The codes are read on the device: Vision (`VNDetectBarcodesRequest`, QR
    and Micro QR) on the Mac, the `rqrr` crate on Windows/Linux. Several codes
    come in reading order (top to bottom, then left to right), each once.
-3. A dialog shows what they say (the first 600 characters; Copy takes all):
-   - one web link (`http`/`https` with a host): Open Link, Copy, Cancel;
+3. A dialog shows what they say (the first 600 characters; Copy takes all).
+   On the Mac it's a card in the bottom-right corner instead, with a
+   scrolling preview, hidden from screenshots, that stays until a choice,
+   Close or Esc:
+   - one web link (`http`/`https` with a host): Open Link, Copy, Cancel
+     (the card shows the link's host);
    - anything else, or several codes: Copy (all of them, one per line),
      Cancel;
    - none: "No QR code found" with a hint to select the whole code.
@@ -33,6 +37,7 @@ camera already reads codes), so it isn't there.
 ## Where
 
 - Mac: `Capture/QRPayloads.swift` (decoding, tested), `Capture/QRCodeReader.swift`
-  (flow and alert), `KeyboardShortcuts.Name.readQRCode`.
+  (flow), `Capture/ScreenReadResult.swift` (the card, shared with Copy Text
+  from Screen), `KeyboardShortcuts.Name.readQRCode`.
 - Windows/Linux: `src-tauri/src/qr_reader.rs`, `capture::screenshot_for_reading`,
   `AppShortcut::ReadQrCode`, tray item `read-qr`, command `read_qr_code`.

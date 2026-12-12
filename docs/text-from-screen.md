@@ -26,8 +26,15 @@ screen to select from.
    - Linux: Tesseract (`tesseract <image> stdout -l <all installed>`) when
      it's installed; otherwise a dialog asks to install `tesseract-ocr`.
 3. Text found: it's copied, and a notification says how many lines. The
-   notification never shows the text, which may hold a secret.
-4. Nothing found: a dialog with a hint to select the text. On Windows the
+   notification never shows the text, which may hold a secret. On the Mac
+   a card in the bottom-right corner takes the notification's place: the
+   line count, a preview of what was copied and a Plain Text / Markdown /
+   JSON switch that copies this text again in that format (the setting
+   stays as it is). The card doesn't bring Aktar to the front, is hidden
+   from screenshots and recordings, and goes after 8 seconds unless the
+   pointer is on it; Esc closes it.
+4. Nothing found: a dialog (on the Mac, the same card) with a hint to
+   select the text. On Windows the
    clipboard goes back to what it held before the snipping bar.
 5. The screenshot file is deleted right away.
 
