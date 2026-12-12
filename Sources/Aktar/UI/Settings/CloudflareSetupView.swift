@@ -244,6 +244,7 @@ struct CloudflareSetupView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(bucketChoice == choice ? .isSelected : [])
     }
 
     /// The bucket picked, so the public link step can follow.
