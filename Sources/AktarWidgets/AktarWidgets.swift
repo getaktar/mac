@@ -83,6 +83,47 @@ struct RecentUploadsWidget: Widget {
     }
 }
 
+// MARK: - Look
+
+/// The app's design tokens, for the widget target (it can't see the app's
+/// AktarTheme): the brand blue, the type sizes and radii.
+private enum WidgetLook {
+    static let blue = Color(red: 0x12 / 255, green: 0x5E / 255, blue: 0xFE / 255)
+    static let title = Font.system(size: 12, weight: .semibold)
+    static let name = Font.system(size: 12, weight: .medium)
+    static let meta = Font.system(size: 11)
+    static let thumbnailRadius: CGFloat = 6
+    static let controlRadius: CGFloat = 7
+    /// The soft fill behind a row's icon or a secondary button.
+    static let soft = Color.primary.opacity(0.07)
+}
+
+/// The mark, a title and an optional note on the right, as the panel's
+/// top row.
+private struct WidgetHeader: View {
+    let title: Text
+    var note: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image("AktarMark")
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 14, height: 11)
+                .widgetAccentable()
+                .accessibilityHidden(true)
+            title.font(WidgetLook.title).lineLimit(1)
+            Spacer(minLength: 4)
+            if let note {
+                Text(verbatim: note)
+                    .font(WidgetLook.meta)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
 private struct Thumbnail: View {
     let upload: WidgetSnapshot.Upload
     let size: CGFloat
@@ -92,13 +133,27 @@ private struct Thumbnail: View {
             if let name = upload.thumbnail, let url = WidgetSnapshot.thumbnailURL(name), let image = NSImage(contentsOf: url) {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
-                Image(systemName: "doc").font(.system(size: size * 0.45)).foregroundStyle(.secondary)
+                Image(systemName: "doc").font(.system(size: size * 0.4)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.secondary.opacity(0.12))
+                    .background(WidgetLook.soft)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: WidgetLook.thumbnailRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: WidgetLook.thumbnailRadius, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+    }
+}
+
+private struct EmptyNote: View {
+    let symbol: String
+    let text: LocalizedStringKey
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(.secondary)
+            Text(text).font(WidgetLook.meta).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -114,50 +169,109 @@ struct RecentUploadsView: View {
         }
     }
 
+    private func showLink(_ upload: WidgetSnapshot.Upload) -> URL {
+        WidgetSnapshot.showLink(id: upload.id) ?? URL(string: "aktar://library")!
+    }
+
     var body: some View {
         let uploads = Array((entry.snapshot?.recent ?? []).prefix(limit))
-        if uploads.isEmpty {
-            VStack(spacing: 6) {
-                Image(systemName: "arrow.up.circle").font(.title)
-                Text("No uploads yet").font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            WidgetHeader(title: family == .systemSmall ? Text(verbatim: "Aktar") : Text("Recent Uploads"),
+                         note: family == .systemSmall ? nil : uploads.first?.destination)
+            if uploads.isEmpty {
+                EmptyNote(symbol: "arrow.up.circle", text: "No uploads yet")
+            } else if family == .systemSmall, let upload = uploads.first {
+                small(upload)
+            } else if family == .systemMedium {
+                medium(uploads)
+            } else {
+                large(uploads)
             }
-        } else if family == .systemSmall, let upload = uploads.first {
-            VStack(alignment: .leading, spacing: 6) {
-                Link(destination: WidgetSnapshot.showLink(id: upload.id) ?? URL(string: "aktar://library")!) {
-                    Thumbnail(upload: upload, size: 64)
-                }
-                Text(verbatim: upload.name).font(.caption.bold()).lineLimit(2)
-                Text(upload.date, style: .relative).font(.caption2).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                Button(intent: CopyUploadLinkIntent(uploadID: upload.id)) {
-                    Label("Copy Link", systemImage: "link").font(.caption)
-                }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func small(_ upload: WidgetSnapshot.Upload) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Link(destination: showLink(upload)) {
+                Thumbnail(upload: upload, size: 52)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Recent Uploads").font(.caption.bold()).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Text(verbatim: upload.name).font(WidgetLook.name).lineLimit(1).truncationMode(.middle)
+            Text(upload.date, style: .relative).font(WidgetLook.meta).foregroundStyle(.secondary).lineLimit(1)
+            Button(intent: CopyUploadLinkIntent(uploadID: upload.id)) {
+                Label("Copy Link", systemImage: "link")
+                    .font(WidgetLook.meta.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                    .background(WidgetLook.blue, in: RoundedRectangle(cornerRadius: WidgetLook.controlRadius, style: .continuous))
+                    .widgetAccentable()
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// A row of thumbnails; clicking one copies its link.
+    private func medium(_ uploads: [WidgetSnapshot.Upload]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
                 ForEach(uploads) { upload in
-                    HStack(spacing: 8) {
-                        Link(destination: WidgetSnapshot.showLink(id: upload.id) ?? URL(string: "aktar://library")!) {
-                            Thumbnail(upload: upload, size: family == .systemLarge ? 32 : 24)
+                    Button(intent: CopyUploadLinkIntent(uploadID: upload.id)) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Thumbnail(upload: upload, size: 64)
+                            Text(verbatim: upload.name)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(width: 64, alignment: .leading)
                         }
-                        Button(intent: CopyUploadLinkIntent(uploadID: upload.id)) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(verbatim: upload.name).font(.caption).lineLimit(1)
-                                    Text(upload.date, style: .relative).font(.caption2).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                                Image(systemName: "link").font(.caption2).foregroundStyle(.secondary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
                     }
+                    .buttonStyle(.plain)
                 }
                 Spacer(minLength: 0)
             }
+            Spacer(minLength: 0)
+            Text("Click one to copy its link.")
+                .font(WidgetLook.meta)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func large(_ uploads: [WidgetSnapshot.Upload]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(uploads.enumerated()), id: \.element.id) { index, upload in
+                if index > 0 { Divider().padding(.leading, 40) }
+                HStack(spacing: 8) {
+                    Link(destination: showLink(upload)) {
+                        Thumbnail(upload: upload, size: 32)
+                    }
+                    Button(intent: CopyUploadLinkIntent(uploadID: upload.id)) {
+                        HStack(spacing: 6) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: upload.name).font(WidgetLook.name).lineLimit(1).truncationMode(.middle)
+                                HStack(spacing: 3) {
+                                    Text(upload.date, style: .relative)
+                                    Text(verbatim: "\u{00B7} " + upload.destination)
+                                }
+                                .font(WidgetLook.meta)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "link")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(WidgetLook.blue)
+                                .widgetAccentable()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 4)
+            }
+            Spacer(minLength: 0)
         }
     }
 }
@@ -179,22 +293,31 @@ struct QuickUploadWidget: Widget {
 struct QuickUploadView: View {
     let entry: SnapshotEntry
 
-    private func button(_ action: WidgetSnapshot.Action, _ title: LocalizedStringKey, _ symbol: String) -> some View {
+    /// The first action is the primary one, filled like the panel's
+    /// Upload button; the others sit on the soft fill.
+    private func button(_ action: WidgetSnapshot.Action, _ title: LocalizedStringKey, _ symbol: String, primary: Bool = false) -> some View {
         Link(destination: entry.snapshot.flatMap { WidgetSnapshot.link(action, token: $0.token) } ?? URL(string: "aktar://library")!) {
             HStack(spacing: 6) {
-                Image(systemName: symbol).frame(width: 16)
-                Text(title).font(.caption).lineLimit(1)
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 16)
+                Text(title).font(WidgetLook.meta.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 6)
+            .foregroundStyle(primary ? Color.white : Color.primary)
+            .padding(.vertical, 7)
             .padding(.horizontal, 8)
-            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+            .background(primary ? WidgetLook.blue : WidgetLook.soft,
+                        in: RoundedRectangle(cornerRadius: WidgetLook.controlRadius, style: .continuous))
+            .widgetAccentable(primary)
         }
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            button(.paste, "Paste and Upload", "doc.on.clipboard")
+        VStack(alignment: .leading, spacing: 6) {
+            WidgetHeader(title: Text(verbatim: "Aktar"))
+            Spacer(minLength: 0)
+            button(.paste, "Paste and Upload", "doc.on.clipboard", primary: true)
             button(.capture, "Capture", "camera.viewfinder")
             button(.record, "Record Screen", "record.circle")
         }
@@ -220,23 +343,44 @@ struct StorageView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let rows = Array((entry.snapshot?.storage ?? []).prefix(family == .systemSmall ? 2 : 4))
-        VStack(alignment: .leading, spacing: 6) {
-            Text("This Month").font(.caption.bold()).foregroundStyle(.secondary)
+        let all = entry.snapshot?.storage ?? []
+        let rows = Array(all.prefix(family == .systemSmall ? 2 : 4))
+        // Bars are relative to the busiest destination.
+        let largest = max(rows.map(\.bytes).max() ?? 0, 1)
+        VStack(alignment: .leading, spacing: 8) {
+            WidgetHeader(title: Text("This Month"),
+                         note: all.isEmpty ? nil : WidgetSnapshot.size(all.reduce(0) { $0 + $1.bytes }))
             if rows.isEmpty {
-                Text("No uploads this month").font(.caption).foregroundStyle(.secondary)
+                EmptyNote(symbol: "externaldrive", text: "No uploads this month")
             }
             ForEach(rows) { row in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: row.name).font(.caption.bold()).lineLimit(1)
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 4) {
-                        Text("\(row.files) files").font(.caption2)
-                        Text(verbatim: "\u{00B7} " + WidgetSnapshot.size(row.bytes)).font(.caption2)
-                        if let cost = row.cost {
-                            Text(verbatim: "\u{00B7} " + cost).font(.caption2)
+                        Text(verbatim: row.name).font(WidgetLook.name).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(verbatim: WidgetSnapshot.size(row.bytes))
+                            .font(WidgetLook.meta.weight(.medium))
+                            .monospacedDigit()
+                    }
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(WidgetLook.soft)
+                            Capsule().fill(WidgetLook.blue)
+                                .frame(width: max(4, proxy.size.width * CGFloat(Double(row.bytes) / Double(largest))))
+                                .widgetAccentable()
                         }
                     }
+                    .frame(height: 4)
+                    .accessibilityHidden(true)
+                    HStack(spacing: 3) {
+                        Text("\(row.files) files")
+                        if let cost = row.cost {
+                            Text(verbatim: "\u{00B7} " + cost)
+                        }
+                    }
+                    .font(WidgetLook.meta)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
