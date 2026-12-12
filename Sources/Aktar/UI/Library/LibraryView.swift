@@ -720,7 +720,12 @@ struct LibraryView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Search help")
-            .popover(isPresented: $showsSearchHelp) { SearchHelpView() }
+            .popover(isPresented: $showsSearchHelp) {
+                SearchHelpView { term in
+                    let trimmed = searchText.trimmingCharacters(in: .whitespaces)
+                    searchText = trimmed.isEmpty ? term + " " : trimmed + " " + term + " "
+                }
+            }
             Spacer()
             if source == .brokenLinks {
                 Button(appState.linkHealth.isRunning
