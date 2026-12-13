@@ -99,8 +99,10 @@ private enum WidgetLook {
 }
 
 /// The mark, a title and an optional note on the right, as the panel's
-/// top row.
+/// top row. Every widget starts with it, `spacing` above its content.
 private struct WidgetHeader: View {
+    static let spacing: CGFloat = 8
+
     let title: Text
     var note: String?
 
@@ -113,14 +115,27 @@ private struct WidgetHeader: View {
                 .widgetAccentable()
                 .accessibilityHidden(true)
             title.font(WidgetLook.title).lineLimit(1)
+                .layoutPriority(1)
             Spacer(minLength: 4)
             if let note {
                 Text(verbatim: note)
                     .font(WidgetLook.meta)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .truncationMode(.middle)
             }
         }
+    }
+}
+
+extension View {
+    /// Pins a widget's content to the top of its content margins. Without
+    /// `minHeight: 0` the frame grows to fit content taller than the widget
+    /// and the system centers it, pushing the header past the top edge;
+    /// with it, anything that doesn't fit is cut at the bottom.
+    fileprivate func widgetContent() -> some View {
+        frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
     }
 }
 
@@ -161,11 +176,13 @@ struct RecentUploadsView: View {
     let entry: SnapshotEntry
     @Environment(\.widgetFamily) private var family
 
+    /// As many as fit under the header: the large widget's rows are 41
+    /// points, and seven of them fill its content area.
     private var limit: Int {
         switch family {
         case .systemSmall: 1
         case .systemMedium: 4
-        default: WidgetSnapshot.maxRecent
+        default: min(7, WidgetSnapshot.maxRecent)
         }
     }
 
@@ -175,7 +192,7 @@ struct RecentUploadsView: View {
 
     var body: some View {
         let uploads = Array((entry.snapshot?.recent ?? []).prefix(limit))
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: WidgetHeader.spacing) {
             WidgetHeader(title: family == .systemSmall ? Text(verbatim: "Aktar") : Text("Recent Uploads"),
                          note: family == .systemSmall ? nil : uploads.first?.destination)
             if uploads.isEmpty {
@@ -188,17 +205,23 @@ struct RecentUploadsView: View {
                 large(uploads)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .widgetContent()
     }
 
     private func small(_ upload: WidgetSnapshot.Upload) -> some View {
+        // The thumbnail beside the name keeps the Copy Link button inside
+        // the smallest content area (about 126 points high).
         VStack(alignment: .leading, spacing: 4) {
-            Link(destination: showLink(upload)) {
-                Thumbnail(upload: upload, size: 52)
+            HStack(alignment: .top, spacing: 8) {
+                Link(destination: showLink(upload)) {
+                    Thumbnail(upload: upload, size: 40)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: upload.name).font(WidgetLook.name).lineLimit(2).truncationMode(.middle)
+                    Text(upload.date, style: .relative).font(WidgetLook.meta).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
-            Text(verbatim: upload.name).font(WidgetLook.name).lineLimit(1).truncationMode(.middle)
-            Text(upload.date, style: .relative).font(WidgetLook.meta).foregroundStyle(.secondary).lineLimit(1)
             Button(intent: CopyUploadLinkIntent(uploadID: upload.id)) {
                 Label("Copy Link", systemImage: "link")
                     .font(WidgetLook.meta.weight(.semibold))
@@ -219,13 +242,13 @@ struct RecentUploadsView: View {
                 ForEach(uploads) { upload in
                     Button(intent: CopyUploadLinkIntent(uploadID: upload.id)) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Thumbnail(upload: upload, size: 64)
+                            Thumbnail(upload: upload, size: 58)
                             Text(verbatim: upload.name)
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                .frame(width: 64, alignment: .leading)
+                                .frame(width: 58, alignment: .leading)
                         }
                     }
                     .buttonStyle(.plain)
@@ -316,11 +339,13 @@ struct QuickUploadView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             WidgetHeader(title: Text(verbatim: "Aktar"))
+                .padding(.bottom, WidgetHeader.spacing - 6)
             Spacer(minLength: 0)
             button(.paste, "Paste and Upload", "doc.on.clipboard", primary: true)
             button(.capture, "Capture", "camera.viewfinder")
             button(.record, "Record Screen", "record.circle")
         }
+        .widgetContent()
     }
 }
 
@@ -344,46 +369,75 @@ struct StorageView: View {
 
     var body: some View {
         let all = entry.snapshot?.storage ?? []
+        // Small: two destinations under the title. Medium: four in two
+        // columns, with the month's total in the header (the small one has
+        // no room for it next to the title).
         let rows = Array(all.prefix(family == .systemSmall ? 2 : 4))
         // Bars are relative to the busiest destination.
         let largest = max(rows.map(\.bytes).max() ?? 0, 1)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: WidgetHeader.spacing) {
             WidgetHeader(title: Text("This Month"),
-                         note: all.isEmpty ? nil : WidgetSnapshot.size(all.reduce(0) { $0 + $1.bytes }))
+                         note: all.isEmpty || family == .systemSmall ? nil : WidgetSnapshot.size(all.reduce(0) { $0 + $1.bytes }))
             if rows.isEmpty {
                 EmptyNote(symbol: "externaldrive", text: "No uploads this month")
-            }
-            ForEach(rows) { row in
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 4) {
-                        Text(verbatim: row.name).font(WidgetLook.name).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(verbatim: WidgetSnapshot.size(row.bytes))
-                            .font(WidgetLook.meta.weight(.medium))
-                            .monospacedDigit()
-                    }
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(WidgetLook.soft)
-                            Capsule().fill(WidgetLook.blue)
-                                .frame(width: max(4, proxy.size.width * CGFloat(Double(row.bytes) / Double(largest))))
-                                .widgetAccentable()
+            } else if family == .systemSmall {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(rows) { StorageRow(row: $0, largest: largest) }
+                }
+            } else {
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+                    ForEach(Array(stride(from: 0, to: rows.count, by: 2)), id: \.self) { index in
+                        GridRow {
+                            StorageRow(row: rows[index], largest: largest)
+                            if index + 1 < rows.count {
+                                StorageRow(row: rows[index + 1], largest: largest)
+                            } else {
+                                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                            }
                         }
                     }
-                    .frame(height: 4)
-                    .accessibilityHidden(true)
-                    HStack(spacing: 3) {
-                        Text("\(row.files) files")
-                        if let cost = row.cost {
-                            Text(verbatim: "\u{00B7} " + cost)
-                        }
-                    }
-                    .font(WidgetLook.meta)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
                 }
             }
-            Spacer(minLength: 0)
+        }
+        .widgetContent()
+    }
+}
+
+/// A destination's month: name and bytes, a bar, files and cost.
+private struct StorageRow: View {
+    let row: WidgetSnapshot.Storage
+    let largest: Int64
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(verbatim: row.name).font(WidgetLook.name).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(verbatim: WidgetSnapshot.size(row.bytes))
+                    .font(WidgetLook.meta.weight(.medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(WidgetLook.soft)
+                    Capsule().fill(WidgetLook.blue)
+                        .frame(width: max(4, proxy.size.width * CGFloat(Double(row.bytes) / Double(largest))))
+                        .widgetAccentable()
+                }
+            }
+            .frame(height: 4)
+            .accessibilityHidden(true)
+            HStack(spacing: 3) {
+                Text("\(row.files) files")
+                if let cost = row.cost {
+                    Text(verbatim: "\u{00B7} " + cost)
+                }
+            }
+            .font(WidgetLook.meta)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
