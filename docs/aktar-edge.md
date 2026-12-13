@@ -611,12 +611,27 @@ Mac and desktop (mobile has no local API), read-only tokens allowed for GETs
 | `POST /v1/uploads?downloads=<1-100>` | E2 upload; the answer's `url` is the limited link |
 | `POST /v1/uploads/{id}/limited-link` `{"downloads"}` | `{"url"}` (E2) |
 | `POST /v1/destinations/{id}/links` `{key, expiresIn}` | over 7 days with Edge: the long link (E3), same reply shape |
+| `GET /v1/uploads/{id}/comments` | `{"enabled", "turnstile", "reactions": {"👍": 3, …}, "comments": [{"id", "name", "body", "at"}]}` (E4, `at` ISO, newest last, reactions in the widget's order) |
+| `PUT /v1/uploads/{id}/comments` `{"enabled": true\|false}` | `PUT pages {page, comments: enabled, reactions: enabled}`, then the same answer as GET |
+| `DELETE /v1/uploads/{id}/comments/{commentId}` | `DELETE comments?id=` → `{"ok": true}` |
+
+The comments routes use the record's share page key (the gallery page for
+a gallery record): 404 `{"error":"This upload's destination has no Aktar
+Edge."}` without Edge, 400 `{"error":"This upload has no share page."}`
+without a page, 503 with "Aktar Edge can't be reached right now." or the
+Worker's message (`Aktar Edge answered: …`) when the Worker fails.
+`turnstile` is whether the Worker has a Turnstile secret (`hasTurnstileSecret`
+from `GET status`'s config; false when unknown).
 
 CLI (`getaktar/cli`, through the local API): `aktar destinations` shows
 "Edge" next to destinations that have it, `aktar views <id>`,
 `aktar upload --downloads <n>`, `aktar link <id> --downloads <n>`,
-`aktar link <id> --expires 30d|1y|<YYYY-MM-DD>`; the MCP server gets the
-same as tool options (`downloads`, `expires`) and a `get_views` tool.
+`aktar link <id> --expires 30d|1y|<YYYY-MM-DD>`, `aktar comments <id>`
+(lists reactions and comments), `aktar comments <id> --on|--off` and
+`aktar comments <id> --delete <commentId>`; the MCP server gets the same as
+tool options (`downloads`, `expires`) and the tools `get_views`,
+`get_comments` (`id`), `set_comments` (`id`, `enabled`) and `delete_comment`
+(`id`, `commentId`).
 
 ## Strings
 
