@@ -27,6 +27,9 @@ struct DestinationFormView: View {
     @State private var outputMode: OutputMode?
     @State private var expiryDays: Int
     @State private var temporaryLink: TemporaryLinkDuration?
+    /// 30 or 365 with Aktar Edge (docs/aktar-edge.md, E3); saved in the
+    /// destination's `edge` with `temporaryLink` at 7 days as the fallback.
+    @State private var edgeLinkDays: Int?
     @State private var copiedLink: CopiedLink
     @State private var imageMetadata: ImageMetadataPolicy
     @State private var folderUpload: FolderUploadMode
@@ -160,6 +163,7 @@ struct DestinationFormView: View {
         _objectPathTemplate = State(initialValue: seed?.objectPathTemplate ?? DestinationConfig.defaultObjectPathTemplate)
         _outputMode = State(initialValue: seed?.outputMode)
         _temporaryLink = State(initialValue: seed?.temporaryLink)
+        _edgeLinkDays = State(initialValue: seed?.edge?.linkDays)
         _copiedLink = State(initialValue: seed?.copiedLink ?? .best)
         _imageMetadata = State(initialValue: seed?.imageMetadata ?? .default)
         _folderUpload = State(initialValue: seed?.folderUpload ?? .default)
@@ -1109,11 +1113,17 @@ struct DestinationFormView: View {
                 }
             }
             if capabilities.temporaryLinks {
-                Picker("Link", selection: $temporaryLink) {
-                    Text(TemporaryLinkDuration.label(nil)).tag(TemporaryLinkDuration?.none)
-                    ForEach(TemporaryLinkDuration.allCases) { duration in
-                        Text(TemporaryLinkDuration.label(duration)).tag(TemporaryLinkDuration?.some(duration))
+                let hasEdge = preset.kind == .s3 && savedEdge != nil
+                Picker("Link", selection: linkChoice) {
+                    ForEach(LinkChoice.choices(hasEdge: hasEdge)) { choice in
+                        Text(choice.label).tag(choice)
                     }
+                }
+                if hasEdge, edgeLinkDays != nil {
+                    Text("Share pages still use links valid for 7 days.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Picker("Link to copy", selection: $copiedLink) {
@@ -1865,8 +1875,23 @@ struct DestinationFormView: View {
         // from what's saved. It stays while the bucket does.
         if isS3, let edge = savedEdge, let existing, Connection(existing) == Connection(config) {
             config.edge = edge
+            // The Link picker's Edge choice (E3) is the form's.
+            config.edge?.linkDays = edgeLinkDays
+            if edgeLinkDays != nil { config.temporaryLink = .week }
         }
         return config
+    }
+
+    /// The Link picker's choice: `temporaryLink`, or with Edge 30 days or
+    /// 1 year (`edgeLinkDays`, `temporaryLink` at 7 days as the fallback).
+    private var linkChoice: Binding<LinkChoice> {
+        Binding(
+            get: { LinkChoice.current(temporaryLink: temporaryLink, linkDays: savedEdge == nil ? nil : edgeLinkDays) },
+            set: { choice in
+                temporaryLink = choice.temporaryLink
+                edgeLinkDays = choice.linkDays
+            }
+        )
     }
 
     /// The Edge saved for this destination right now (its sheet saves at once).

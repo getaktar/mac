@@ -35,6 +35,8 @@ struct RecordTemporaryLinkMenu: View {
                     }
                 }
             }
+            // 30 days, 1 year or a date with Aktar Edge (docs/aktar-edge.md, E3).
+            RecordLongLinkMenuItems(record: record)
             Divider()
             Menu("Show QR Code") {
                 ForEach(TemporaryLinkDuration.allCases) { duration in

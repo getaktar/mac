@@ -140,7 +140,13 @@ extension UploadManager {
         var link = publicURL
         var fileLink = fileURL
         var temporaryExpiresAt: Date?
-        if let duration = destination.temporaryLink, let s3 = provider.s3(for: \.temporaryLinks),
+        var longLink: EdgeLinkEntry?
+        if pageKey == nil, let long = edgeLongLink(forKey: objectKey, destination: destination), let longURL = URL(string: long.url) {
+            // 30 days or 1 year with Aktar Edge (docs/aktar-edge.md, E3).
+            link = longURL
+            temporaryExpiresAt = long.expiresAt
+            longLink = long
+        } else if let duration = destination.temporaryLink, let s3 = provider.s3(for: \.temporaryLinks),
            let signed = try? await s3.temporaryURL(for: linkKey, expiresIn: duration.rawValue) {
             link = signed
             temporaryExpiresAt = Date.now.addingTimeInterval(TimeInterval(duration.rawValue))
@@ -158,7 +164,7 @@ extension UploadManager {
                 isFolderFile: false,
                 explicit: job.input.shortLink == true
             )
-        var early = EarlyLink(objectKey: objectKey, link: link, temporaryExpiresAt: temporaryExpiresAt, copiedText: "", pageKey: pageKey)
+        var early = EarlyLink(objectKey: objectKey, link: link, temporaryExpiresAt: temporaryExpiresAt, copiedText: "", pageKey: pageKey, edgeLongLink: longLink)
         var shortURL: URL?
         switch shortening {
         case .created(let pending):

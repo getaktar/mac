@@ -154,6 +154,12 @@ final class UploadManager {
         if let short = shortLinks.active(for: record.id)?.url { return UploadRecord.appendingFragment(fragment, to: short) }
         // A limited upload's link is the limited one (docs/aktar-edge.md, E2).
         if record.isEdgeLimited { return record.publicURL }
+        // 30 days or 1 year with Aktar Edge (E3), for the file itself.
+        if record.sharePageKey == nil, !record.isEncrypted, let destination = destinationStore.destination(for: record),
+           let long = edgeLongLink(forKey: record.objectKey, destination: destination), let url = URL(string: long.url) {
+            noteEdgeLongLink(long, recordID: record.id)
+            return url
+        }
         if let destination = destinationStore.destination(for: record),
            let duration = destination.temporaryLink,
            let url = try? await temporaryURL(for: record, validFor: duration, page: record.sharePageKey != nil) {
@@ -996,7 +1002,13 @@ final class UploadManager {
                     // An earlier upload with a page: its page link is copied.
                     let reusedKey = record.isEncrypted ? record.objectKey : record.sharePageKey ?? record.objectKey
                     if record.sharePageKey != nil, !record.isEncrypted, let page = record.sharePageURL { link = page }
-                    if let duration = destination.temporaryLink, let s3 = provider.s3(for: \.temporaryLinks),
+                    if record.sharePageKey == nil, !record.isEncrypted, let long = self.edgeLongLink(forKey: reusedKey, destination: destination),
+                       let longURL = URL(string: long.url) {
+                        // A long private link (docs/aktar-edge.md, E3).
+                        link = longURL
+                        temporaryExpiresAt = long.expiresAt
+                        self.noteEdgeLongLink(long, recordID: record.id)
+                    } else if let duration = destination.temporaryLink, let s3 = provider.s3(for: \.temporaryLinks),
                        let signed = try? await s3.temporaryURL(for: reusedKey, expiresIn: duration.rawValue) {
                         link = signed
                         temporaryExpiresAt = Date.now.addingTimeInterval(TimeInterval(duration.rawValue))
@@ -1286,7 +1298,12 @@ final class UploadManager {
                     // endpoint, where the public URL is the better fallback.
                     var signedLink = result.publicURL
                     var temporaryExpiresAt: Date?
-                    if let duration = destination.temporaryLink, let s3 = provider.s3(for: \.temporaryLinks),
+                    if !encrypting, let long = self.edgeLongLink(forKey: result.objectKey, destination: destination), let longURL = URL(string: long.url) {
+                        // 30 days or 1 year with Aktar Edge (docs/aktar-edge.md, E3).
+                        signedLink = longURL
+                        temporaryExpiresAt = long.expiresAt
+                        job.edgeLongLink = long
+                    } else if let duration = destination.temporaryLink, let s3 = provider.s3(for: \.temporaryLinks),
                        let signed = try? await s3.temporaryURL(for: result.objectKey, expiresIn: duration.rawValue) {
                         signedLink = signed
                         temporaryExpiresAt = Date.now.addingTimeInterval(TimeInterval(duration.rawValue))
@@ -1327,6 +1344,10 @@ final class UploadManager {
                     // Listed in the record's Edge links with what's left.
                     EdgeLinkStore.shared.add(EdgeLinkEntry(recordId: recordID, kind: .limit, key: result.objectKey, url: result.publicURL.absoluteString,
                                                            max: job.input.edgeLimit, destinationId: destination.id))
+                }
+                // A long private link copied for it (E3), early or now.
+                if let long = job.edgeLongLink ?? job.earlyLink?.edgeLongLink, long.key == result.objectKey {
+                    self.noteEdgeLongLink(long, recordID: job.recordID)
                 }
                 // Copies on the mirrors, of exactly the bytes sent, in the
                 // background (docs/mirror-destinations.md). Not of a file

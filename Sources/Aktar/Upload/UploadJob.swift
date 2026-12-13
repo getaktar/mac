@@ -71,6 +71,9 @@ final class UploadJob: Identifiable {
     /// Set while the destination's fallback is trying the upload after it
     /// failed at `primary` (docs/mirror-destinations.md).
     var fallbackTry: FallbackTry?
+    /// A long private link (docs/aktar-edge.md, E3) copied for this upload,
+    /// listed under its record once that exists.
+    var edgeLongLink: EdgeLinkEntry?
 
     struct FallbackTry {
         /// The destination the upload was meant for, as it was then.

@@ -28,7 +28,7 @@ import SwiftData
 ///     PUT    /v1/destinations/{id}/objects?key=&filename=         (raw file bytes; writes over the object, the link stays)
 ///     POST   /v1/destinations/{id}/objects/move                {"from", "to"} ("shortLinkStatus" in the reply)
 ///     POST   /v1/destinations/{id}/folders                     {"prefix", "name"}
-///     POST   /v1/destinations/{id}/links                       {"key", "expiresIn"}
+///     POST   /v1/destinations/{id}/links                       {"key", "expiresIn"} (over 7 days with Aktar Edge: a long link, docs/aktar-edge.md, E3)
 ///     GET    /v1/destinations/{id}/thumbnail?key=&objectSize=&lastModified=&px=&generate=  (PNG; 204 when there's none)
 ///
 /// A thumbnail that doesn't exist yet is made, which can mean downloading
@@ -806,8 +806,22 @@ final class LocalAPIRouter {
             case ("POST", ["links"]):
                 let body = try decode(LinkBody.self, from: request)
                 if let problem = Self.problem(withExistingKey: body.key) { return .error(400, "key: \(problem)") }
-                // SigV4 presigned URLs are capped at seven days.
-                let seconds = min(max(body.expiresIn ?? 3600, 60), 604_800)
+                // SigV4 presigned URLs are capped at seven days; past that,
+                // a destination with Aktar Edge signs a long link (E3).
+                let maker = appState.uploadManager.edgeMaker(for: destination)
+                let seconds: Int64
+                switch EdgeLongLinks.apiLink(expiresIn: body.expiresIn, hasEdge: maker != nil) {
+                case .presigned(let presigned):
+                    seconds = presigned
+                case .tooLate:
+                    return .error(400, EdgeLongLinks.tooLateMessage)
+                case .long(let expires):
+                    guard let maker else { return .error(409, EdgeLinkMaker.MakerError.noEdge.errorDescription ?? "") }
+                    let record = appState.repository.records(key: body.key, destinationID: destination.id).max { $0.writtenAt < $1.writtenAt }
+                    let entry = maker.longLink(key: body.key, expires: expires, recordID: record?.id ?? UUID(), destinationID: destination.id)
+                    if record != nil { EdgeLinkStore.shared.add(entry) }
+                    return .json(200, LinkDTO(url: entry.url, expiresAt: Date(timeIntervalSince1970: TimeInterval(expires))))
+                }
                 guard let signer = storage.s3(for: \.temporaryLinks) else {
                     return .error(409, "This destination can't make temporary links.")
                 }

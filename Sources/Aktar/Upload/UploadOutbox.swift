@@ -20,6 +20,9 @@ struct EarlyLink: Codable, Sendable, Equatable {
     /// The share page `link` opens, written once the file is up; nil when
     /// the link is the file's own.
     var pageKey: String? = nil
+    /// When `link` is a long private link (docs/aktar-edge.md, E3): its
+    /// entry for the record's Edge links. Older outboxes have none.
+    var edgeLongLink: EdgeLinkEntry? = nil
 }
 
 /// A short link made at the provider for an early link.

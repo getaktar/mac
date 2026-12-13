@@ -311,21 +311,22 @@ struct MenuBarView: View {
     private var linkPicker: some View {
         let manager = appState.uploadManager
         let destination = appState.destinationStore.defaultDestination
+        // With Aktar Edge, also 30 days and 1 year (docs/aktar-edge.md, E3).
+        let current = destination.map(LinkChoice.current) ?? .presigned(nil)
         let selection = Binding(
-            get: { destination?.temporaryLink },
-            set: { duration in destination.map { manager.setTemporaryLink(duration, for: $0) } }
+            get: { current },
+            set: { choice in destination.map { manager.setLinkChoice(choice, for: $0) } }
         )
         return Menu {
             Picker("Link", selection: selection) {
-                Text(TemporaryLinkDuration.label(nil)).tag(TemporaryLinkDuration?.none)
-                ForEach(TemporaryLinkDuration.allCases) { duration in
-                    Text(TemporaryLinkDuration.label(duration)).tag(TemporaryLinkDuration?.some(duration))
+                ForEach(LinkChoice.choices(hasEdge: destination?.edge != nil)) { choice in
+                    Text(choice.label).tag(choice)
                 }
             }
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            pickerLabel(PanelLabels.link(destination?.temporaryLink), short: PanelLabels.shortLink(destination?.temporaryLink), systemImage: "link")
+            pickerLabel(PanelLabels.link(current), short: PanelLabels.shortLink(current), systemImage: "link")
         }
         .panelMenuLook()
         .disabled(destination == nil)
@@ -741,9 +742,9 @@ enum PanelLabels {
         days == 0 ? String(localized: "Keep forever") : String(localized: "Keep \(UploadExpiry.label(days: days))")
     }
 
-    static func link(_ duration: TemporaryLinkDuration?) -> String {
-        guard let duration else { return String(localized: "Public link") }
-        return String(localized: "Link: \(TemporaryLinkDuration.label(duration))")
+    static func link(_ choice: LinkChoice) -> String {
+        if case .presigned(nil) = choice { return String(localized: "Public link") }
+        return String(localized: "Link: \(choice.label)")
     }
 
     /// The short labels for a narrow picker, when the long one doesn't fit
@@ -752,8 +753,8 @@ enum PanelLabels {
         days == 0 ? String(localized: "Forever") : UploadExpiry.label(days: days)
     }
 
-    static func shortLink(_ duration: TemporaryLinkDuration?) -> String {
-        duration.map(TemporaryLinkDuration.label) ?? String(localized: "Public")
+    static func shortLink(_ choice: LinkChoice) -> String {
+        choice.label
     }
 }
 
