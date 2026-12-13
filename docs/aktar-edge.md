@@ -441,7 +441,7 @@ unguessable, and the setup sheet recommends a custom domain.
   synced in v1. Remaining downloads come from `GET limits` when the details
   open.
 - Deleting a record whose key is limited also does `DELETE limits`.
-- Local API: `POST /v1/upload?downloads=<1-100>` (upload with a limit; the
+- Local API: `POST /v1/uploads?downloads=<1-100>` (upload with a limit; the
   response's `url` is the limited link) and
   `POST /v1/uploads/{id}/limited-link {"downloads": n}` → `{url}`. 400 with
   "This destination has no Aktar Edge." when there's none. CLI:
@@ -482,9 +482,9 @@ the year 2100.
   Year** and **Until a Date…** (a date picker, tomorrow to 2100-12-31; the
   link ends at 23:59:59 local time that day). These are listed in the
   record's Edge links (E2) with Close.
-- Local API: `GET /v1/uploads/{id}/temporary-link?expires=<seconds|ISO
-  date>` accepts more than 7 days when the destination has Edge and then
-  answers the long link. CLI: `aktar link <id> --expires 30d|1y|<date>`.
+- Local API: `POST /v1/destinations/{id}/links` `{key, expiresIn}` accepts
+  more than 7 days (up to the year 2100) when the destination has Edge and
+  then answers the long link (same reply shape). CLI: `aktar link <id> --expires 30d|1y|<date>`.
 
 ## E4: Comments and reactions on share pages (AKT-82)
 
@@ -608,9 +608,9 @@ Mac and desktop (mobile has no local API), read-only tokens allowed for GETs
 |---|---|
 | `GET /v1/destinations` | each destination gets `"edge": {"url", "mode", "version"}` or `null` (never the key) |
 | `GET /v1/uploads/{id}/views` | `{"views", "downloads", "firstViewedAt"}` (ISO or null) or 404 `{"error":"This upload's destination has no Aktar Edge."}` |
-| `POST /v1/upload?downloads=<1-100>` | E2 upload; the answer's `url` is the limited link |
+| `POST /v1/uploads?downloads=<1-100>` | E2 upload; the answer's `url` is the limited link |
 | `POST /v1/uploads/{id}/limited-link` `{"downloads"}` | `{"url"}` (E2) |
-| `GET /v1/uploads/{id}/temporary-link?expires=<seconds or ISO date>` | over 7 days with Edge: the long link (E3) |
+| `POST /v1/destinations/{id}/links` `{key, expiresIn}` | over 7 days with Edge: the long link (E3), same reply shape |
 
 CLI (`getaktar/cli`, through the local API): `aktar destinations` shows
 "Edge" next to destinations that have it, `aktar views <id>`,
