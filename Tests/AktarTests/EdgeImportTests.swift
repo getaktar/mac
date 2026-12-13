@@ -130,6 +130,14 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertFalse(EdgeImport.reusesDuplicate(setting: false, imported: false))
     }
 
+    /// After Cancel (or an error) the sheet says the import stopped, not
+    /// that it's still importing.
+    func testProgressHeading() {
+        XCTAssertEqual(EdgeImport.progressHeading(target: "R2", running: true, stopped: false), "Importing to R2\u{2026}")
+        XCTAssertEqual(EdgeImport.progressHeading(target: "R2", running: false, stopped: true), "Import to R2 stopped")
+        XCTAssertEqual(EdgeImport.progressHeading(target: "R2", running: false, stopped: false), "Import to R2 finished")
+    }
+
     func testXBackBoneRows() throws {
         let xbackbone = try section("xbackbone")
         let base = try XCTUnwrap(xbackbone["base"] as? String)

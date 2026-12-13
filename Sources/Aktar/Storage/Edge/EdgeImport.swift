@@ -675,6 +675,13 @@ enum EdgeImport {
         return line + ", " + String(localized: "\(progress.failed) failed")
     }
 
+    /// The heading over the import's progress: "Importing to X…" while it
+    /// runs, then whether it was stopped (Cancel, an error) or finished.
+    static func progressHeading(target: String, running: Bool, stopped: Bool) -> String {
+        if running { return String(localized: "Importing to \(target)\u{2026}") }
+        return stopped ? String(localized: "Import to \(target) stopped") : String(localized: "Import to \(target) finished")
+    }
+
     /// "Imported 120 files, 3 failed, 14 short links."
     static func summaryText(imported: Int, failed: Int, shortLinks: Int) -> String {
         String(localized: "Imported \(imported.formatted()) files, \(failed.formatted()) failed, \(shortLinks.formatted()) short links.")

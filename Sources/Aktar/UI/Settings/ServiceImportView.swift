@@ -259,13 +259,22 @@ struct ServiceImportView: View {
             }
         } header: {
             if let target {
-                Text("Importing to \(target.name)\u{2026}")
+                Text(verbatim: EdgeImport.progressHeading(target: target.name, running: importer.isRunning, stopped: stopped))
             }
         } footer: {
             Text("Keep Aktar open while the files are imported. If it stops, import again with the same address: files already imported are skipped.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Cancelled, or ended by an error.
+    private var stopped: Bool {
+        switch importer.run {
+        case .failed: true
+        case .finished(let outcome): outcome.result.cancelled
+        default: false
         }
     }
 
