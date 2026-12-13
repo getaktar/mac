@@ -122,18 +122,3 @@ struct SearchHelpView: View {
         }
     }
 }
-
-/// The middle column while Statistics shows in the detail.
-struct StatisticsSummaryColumn: View {
-    var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "chart.bar").font(.system(size: 32)).foregroundStyle(.secondary)
-            Text("Statistics").font(.title3.bold())
-            Text("Counted from your history on this Mac, with an estimate of what your storage costs.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle("Statistics")
-    }
-}

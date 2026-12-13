@@ -99,7 +99,9 @@ struct LibraryView: View {
 
     var body: some View {
         Group {
-            if showsStandardLayout && source != .brokenLinks {
+            if source == .statistics {
+                statisticsSplit
+            } else if showsStandardLayout && source != .brokenLinks {
                 standardSplit
             } else {
                 alternateSplit
@@ -189,8 +191,6 @@ struct LibraryView: View {
                     TrashListView(model: trashModel)
                 } else if source == .galleries {
                     GalleriesView { ids in selectUploads(ids) }
-                } else if source == .statistics {
-                    StatisticsSummaryColumn()
                 } else {
                     sidebar
                 }
@@ -199,8 +199,6 @@ struct LibraryView: View {
         } detail: {
             if let browser = currentBrowser {
                 BucketDetailView(model: browser)
-            } else if source == .statistics {
-                StatisticsView { id in selectUploads([id]) }
             } else if source == .galleries {
                 Text("Right-click a gallery for its link and more.")
                     .foregroundStyle(.secondary)
@@ -216,6 +214,17 @@ struct LibraryView: View {
             } else {
                 detail
             }
+        }
+    }
+
+    /// Statistics fills the whole window next to the sidebar; a middle
+    /// column would only squeeze its cards.
+    private var statisticsSplit: some View {
+        NavigationSplitView {
+            sourceList
+                .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
+        } detail: {
+            StatisticsView { id in selectUploads([id]) }
         }
     }
 
