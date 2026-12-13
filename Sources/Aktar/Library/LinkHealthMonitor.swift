@@ -138,6 +138,9 @@ final class LinkHealthMonitor {
                   // A temporary link was copied: it isn't kept, and it's
                   // expected to stop.
                   destination.temporaryLink == nil,
+                  // A limited link (docs/aktar-edge.md, E2): checking it
+                  // could use up a download, and it's meant to stop.
+                  !record.isEdgeLimited,
                   // Deleted by Delete after: expected too.
                   record.expiresAt.map({ $0 > now }) ?? true else { continue }
             let link = record.shareURL

@@ -150,6 +150,15 @@ struct EdgeClient: Sendable {
     // MARK: - Requests
 
     private func request(_ method: String, _ path: String, admin: Bool = true, body: [String: Any]? = nil) async throws -> [String: Any] {
+        guard let object = try await send(method, path, admin: admin, body: body) else {
+            throw EdgeError.unreachable(String(localized: "This address doesn\u{2019}t answer as Aktar Edge."))
+        }
+        return object
+    }
+
+    /// One request. With `notFoundIsNil`, a 404 is nil rather than an error
+    /// (`GET limits` for a key without one).
+    func send(_ method: String, _ path: String, admin: Bool = true, body: [String: Any]? = nil, notFoundIsNil: Bool = false) async throws -> [String: Any]? {
         guard let url = URL(string: EdgeSettings.trimmedBase(base) + "/" + path) else {
             throw EdgeError.unreachable("")
         }
@@ -173,6 +182,7 @@ struct EdgeClient: Sendable {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         if status == 401 { throw EdgeError.refusedKey }
+        if status == 404, notFoundIsNil { return nil }
         guard (200..<300).contains(status) else {
             if let message = object?["error"] as? String, !message.isEmpty { throw EdgeError.answered(message) }
             throw EdgeError.unreachable("HTTP \(status)")

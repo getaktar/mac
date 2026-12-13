@@ -806,7 +806,7 @@ private struct LibraryViewerPreview: View {
     let record: UploadRecord
 
     var body: some View {
-        if LibraryViewKind.of(record) == .image, !record.isEncrypted, let url = record.publicURL {
+        if LibraryViewKind.of(record) == .image, !record.isEncrypted, let url = record.loadableURL {
             RemoteImage(url: url) { phase in
                 switch phase {
                 case .success(let image):

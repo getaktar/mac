@@ -14,6 +14,8 @@ extension UploadManager {
     /// The destination to try next after `job` failed with `error`, if the
     /// rules allow one.
     func fallbackDestination(for job: UploadJob, error: Error, destination: DestinationConfig) -> DestinationConfig? {
+        // Another destination couldn't keep a download limit (docs/aktar-edge.md, E2).
+        if job.input.edgeLimit != nil { return nil }
         let failure = MirrorRules.Failure(
             cancelled: error is CancellationError,
             refusedByRule: Self.isRefusedByRule(error),

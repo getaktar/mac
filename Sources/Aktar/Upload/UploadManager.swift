@@ -152,6 +152,8 @@ final class UploadManager {
     func shareLink(for record: UploadRecord) async -> URL? {
         let fragment = record.encryptionFragment
         if let short = shortLinks.active(for: record.id)?.url { return UploadRecord.appendingFragment(fragment, to: short) }
+        // A limited upload's link is the limited one (docs/aktar-edge.md, E2).
+        if record.isEdgeLimited { return record.publicURL }
         if let destination = destinationStore.destination(for: record),
            let duration = destination.temporaryLink,
            let url = try? await temporaryURL(for: record, validFor: duration, page: record.sharePageKey != nil) {
@@ -214,6 +216,44 @@ final class UploadManager {
             return input
         }
         upload(grouped, to: destination)
+    }
+
+    /// Upload with a Download Limit (docs/aktar-edge.md, E2): each file
+    /// straight to a new limited key on `destination`, which must have
+    /// Edge, its limit registered before the link is copied. Several
+    /// files' links are copied together.
+    func uploadWithDownloadLimit(_ inputs: [UploadInput], max: Int, to destination: DestinationConfig) throws {
+        guard destination.edge != nil, EdgeKeychain.load(for: destination.id) != nil else { throw EdgeLinkMaker.MakerError.noEdge }
+        guard destination.encryption == nil else { throw EdgeLinkMaker.MakerError.encrypted }
+        let inputs = Self.limitedInputs(inputs, max: max)
+        guard !inputs.isEmpty else { return }
+        var grouped = inputs
+        if inputs.count > 1 {
+            let groupID = UUID()
+            openGroups[groupID] = [:]
+            for index in grouped.indices {
+                grouped[index].group = UploadGroup(id: groupID, name: String(localized: "Uploads"), index: index, count: inputs.count, isDrop: true)
+            }
+        }
+        upload(grouped, to: destination)
+    }
+
+    /// The inputs of a limited upload: a new limited key each, no short
+    /// link, as a ZIP when it's a folder.
+    nonisolated static func limitedInputs(_ inputs: [UploadInput], max: Int) -> [UploadInput] {
+        guard EdgeLimits.downloads.contains(max) else { return [] }
+        return inputs.map { input in
+            var input = input
+            if FolderUpload.isFolder(input.fileURL), !input.originalFilename.lowercased().hasSuffix(".zip") {
+                input.asZip = true
+                input.originalFilename += ".zip"
+            }
+            input.objectKey = EdgeLimits.newKey(filename: input.originalFilename)
+            input.edgeLimit = max
+            input.shortLink = false
+            input.group = nil
+            return input
+        }
     }
 
     /// Split's parts (docs/checks-and-extras.md, part 4) as one group: a
@@ -512,10 +552,14 @@ final class UploadManager {
             repository.delete(record)
             return
         }
-        if toTrash, destination.usesTrash, !Trash.isTrashKey(record.objectKey) {
+        // A limited upload (docs/aktar-edge.md, E2) doesn't go to the trash:
+        // its limit is closed and the file deleted. Limited Link copies of
+        // any upload go with it.
+        if toTrash, destination.usesTrash, !Trash.isTrashKey(record.objectKey), !record.isEdgeLimited {
             try await moveToTrash(record, destination: destination, provider: provider)
             return
         }
+        await closeEdgeLinks(of: record, destination: destination, provider: provider)
         try await BucketThumbnails.delete(for: record.objectKey, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.deleteUpload(objectKey: record.objectKey, remote: record.remote)
         await deletePageIfUnused(of: record, provider: provider)
@@ -1139,7 +1183,7 @@ final class UploadManager {
                 // Cancelled or undone while the last bytes went: they're
                 // taken back out of the bucket.
                 try await self.takeBackIfCancelled(job, objectKey: objectKey, provider: provider, deletionURL: deletionURL, remote: sent?.remote)
-                let result: UploadResult
+                var result: UploadResult
                 if !hasKeys {
                     guard let sent else { throw StorageError.unsupported }
                     result = UploadResult(objectKey: sent.objectKey, publicURL: sent.publicURL, byteSize: Int(bodySize), deletionURL: sent.deletionURL, thumbnailURL: sent.thumbnailURL, remote: sent.remote)
@@ -1153,6 +1197,13 @@ final class UploadManager {
                         throw StorageError.invalidPublicBaseURL
                     }
                     result = UploadResult(objectKey: objectKey, publicURL: publicURL, byteSize: Int(bodySize), remote: sent?.remote)
+                }
+                // A download limit (docs/aktar-edge.md, E2): registered
+                // before anything is copied; when that fails the file is
+                // deleted again. The record's link is the limited one.
+                if let max = job.input.edgeLimit {
+                    let limited = try await self.registerEdgeLimit(key: objectKey, max: max, destination: destination, provider: provider)
+                    result = UploadResult(objectKey: objectKey, publicURL: limited, byteSize: Int(bodySize), remote: result.remote)
                 }
 
                 // A share page: its thumbnail goes to the bucket first, as
@@ -1197,7 +1248,11 @@ final class UploadManager {
 
                 let link: URL
                 let shortening: ShortLinkService.Attempt
-                if let early = job.earlyLink, early.objectKey == objectKey, share != nil || early.pageKey == nil {
+                if job.input.edgeLimit != nil {
+                    // The limited link as it is: no short link, no signing.
+                    link = result.publicURL
+                    shortening = .skipped
+                } else if let early = job.earlyLink, early.objectKey == objectKey, share != nil || early.pageKey == nil {
                     // Made when the link was copied.
                     link = early.link
                     shortening = early.attempt
@@ -1264,16 +1319,22 @@ final class UploadManager {
                 // A gallery's file: its thumbnail is in the bucket before the
                 // gallery is written.
                 var galleryThumbnailKey: String?
-                if share == nil, !encrypting, job.input.group?.isGallery == true {
+                if share == nil, !encrypting, job.input.group?.isGallery == true, job.input.edgeLimit == nil {
                     galleryThumbnailKey = await self.updateBucketThumbnails(thumbnail, objectKey: result.objectKey, destination: destination, provider: provider)
                 }
-                self.finish(job: job, result: result, destination: destination, link: link, shortening: shortening, uploadedFileURL: fileURL, filename: filename, contentHash: encrypting ? nil : hashes.sha256, thumbnail: thumbnail?.data, share: share, galleryThumbnailKey: galleryThumbnailKey)
+                self.finish(job: job, result: result, destination: destination, link: link, shortening: shortening, uploadedFileURL: fileURL, filename: filename, contentHash: encrypting || job.input.edgeLimit != nil ? nil : hashes.sha256, thumbnail: thumbnail?.data, share: share, galleryThumbnailKey: galleryThumbnailKey)
+                if job.input.edgeLimit != nil, let recordID = job.recordID {
+                    // Listed in the record's Edge links with what's left.
+                    EdgeLinkStore.shared.add(EdgeLinkEntry(recordId: recordID, kind: .limit, key: result.objectKey, url: result.publicURL.absoluteString,
+                                                           max: job.input.edgeLimit, destinationId: destination.id))
+                }
                 // Copies on the mirrors, of exactly the bytes sent, in the
-                // background (docs/mirror-destinations.md).
-                if let recordID = job.recordID {
+                // background (docs/mirror-destinations.md). Not of a file
+                // with a download limit: a copy elsewhere would have none.
+                if let recordID = job.recordID, job.input.edgeLimit == nil {
                     self.startMirrors(job: job, recordID: recordID, took: destination, file: bodyURL)
                 }
-                if share == nil, !encrypting, job.input.group?.isGallery != true {
+                if share == nil, !encrypting, job.input.group?.isGallery != true, job.input.edgeLimit == nil {
                     await self.updateBucketThumbnails(thumbnail, objectKey: result.objectKey, destination: destination, provider: provider)
                 }
                 await self.afterUpload(job: job, result: result, destination: destination, link: share.map { UploadRecord.appendingFragment($0.fragment, to: link) } ?? link, filename: filename, credentials: credentials, pageKey: share?.pageKey)

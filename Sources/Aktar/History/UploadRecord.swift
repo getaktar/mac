@@ -96,6 +96,10 @@ final class UploadRecord: Identifiable {
     /// Nil when it has none.
     var transcriptKey: String?
     var transcriptLang: String?
+    /// docs/aktar-edge.md, E2: uploaded with a download limit of this many
+    /// downloads (its key is under `aktar-limited/`); nil for a normal
+    /// upload. On this Mac only.
+    var edgeLimit: Int?
 
     var isStarred: Bool { starredAt != nil }
 

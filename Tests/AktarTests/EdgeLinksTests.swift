@@ -1,0 +1,257 @@
+import XCTest
+
+/// Download limits and one-time links (docs/aktar-edge.md, E2): limited
+/// keys against the vectors, registering, cleaning up after a failed
+/// registration, closing, the local list and the local API's checks.
+final class EdgeLinksTests: XCTestCase {
+    private func vectors() throws -> [String: Any] {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "edge-vectors", withExtension: "json"))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    }
+
+    private static let edge = EdgeSettings(url: "https://files.example.com", mode: .route, accountId: "acc", worker: "aktar-edge-aktar", databaseId: "db")
+    private static let edgeKey = "edge_test-vector-key-0000000000000000000000000000"
+
+    private func maker() -> EdgeLinkMaker {
+        EdgeLinkMaker(edge: Self.edge, edgeKey: Self.edgeKey, session: RESTStub.session())
+    }
+
+    /// Records the storage calls a step makes.
+    private final class Storage: @unchecked Sendable {
+        private let lock = NSLock()
+        private var calls: [String] = []
+        var log: [String] { lock.withLock { calls } }
+        func note(_ call: String) { lock.withLock { calls.append(call) } }
+    }
+
+    // MARK: - Keys
+
+    func testLimitedKeysMatchVectors() throws {
+        let keys = try XCTUnwrap(try vectors()["limitedKeys"] as? [[String: String]])
+        XCTAssertFalse(keys.isEmpty)
+        for entry in keys {
+            let random = try XCTUnwrap(entry["random"])
+            XCTAssertEqual(random.count, EdgeLimits.randomLength)
+            XCTAssertEqual(EdgeLimits.key(random: random, filename: try XCTUnwrap(entry["name"])), entry["key"])
+        }
+    }
+
+    func testNewLimitedKeys() {
+        let key = EdgeLimits.newKey(filename: "a/b report.pdf")
+        XCTAssertTrue(key.hasPrefix("aktar-limited/"))
+        XCTAssertTrue(EdgeLimits.isLimited(key))
+        let parts = key.split(separator: "/", omittingEmptySubsequences: false)
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertEqual(parts[1].count, 22)
+        XCTAssertTrue(parts[1].allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) })
+        // The name as uploaded, its slashes made hyphens.
+        XCTAssertEqual(parts[2], "a-b report.pdf")
+        XCTAssertNotEqual(key, EdgeLimits.newKey(filename: "a/b report.pdf"))
+        XCTAssertFalse(EdgeLimits.isLimited("2026/12/x.png"))
+
+        // Bytes past 247 are skipped so each character is as likely.
+        var calls = 0
+        let random = EdgeLimits.randomPart { count in
+            calls += 1
+            return Data(repeating: calls == 1 ? 255 : 61, count: count)
+        }
+        XCTAssertEqual(random, String(repeating: "z", count: 22))
+        XCTAssertEqual(calls, 2)
+    }
+
+    func testLimitedLinks() {
+        XCTAssertEqual(EdgeLimits.link(base: "https://files.example.com/", key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/report.pdf"),
+                       "https://files.example.com/aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/report.pdf")
+        XCTAssertEqual(EdgeLimits.link(base: "https://e.x.workers.dev", key: "aktar-limited/b7Hc2Jk9LmN4pQ6rS8tU0v/Ekran Görüntüsü 1.png"),
+                       "https://e.x.workers.dev/aktar-limited/b7Hc2Jk9LmN4pQ6rS8tU0v/Ekran%20G%C3%B6r%C3%BCnt%C3%BCs%C3%BC%201.png")
+    }
+
+    func testDownloadsChoice() {
+        XCTAssertEqual(EdgeLimits.downloads(from: "1"), 1)
+        XCTAssertEqual(EdgeLimits.downloads(from: " 100 "), 100)
+        XCTAssertNil(EdgeLimits.downloads(from: "0"))
+        XCTAssertNil(EdgeLimits.downloads(from: "101"))
+        XCTAssertNil(EdgeLimits.downloads(from: "2.5"))
+        XCTAssertNil(EdgeLimits.downloads(from: nil))
+    }
+
+    // MARK: - Registering
+
+    func testRegisteringPutsTheLimit() async throws {
+        RESTStub.shared.reset { request in
+            .json(["key": request.json?["key"] ?? "", "max": 3, "used": 0, "remaining": 3, "deleteFile": true, "createdAt": 1_800_000_000, "doneAt": NSNull()])
+        }
+        let storage = Storage()
+        let key = "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/report.pdf"
+        let link = try await maker().register(uploadedKey: key, max: 3) { storage.note("delete \($0)") }
+        XCTAssertEqual(link, "https://files.example.com/aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/report.pdf")
+        XCTAssertEqual(storage.log, [])
+        let request = try XCTUnwrap(RESTStub.shared.requests.first)
+        XCTAssertEqual(request.method, "PUT")
+        XCTAssertEqual(request.url.absoluteString, "https://files.example.com/_aktar/v1/admin/limits")
+        XCTAssertEqual(request.header("Authorization"), "Bearer \(Self.edgeKey)")
+        XCTAssertEqual(request.json?["key"] as? String, key)
+        XCTAssertEqual(request.json?["max"] as? Int, 3)
+        XCTAssertEqual(request.json?["deleteFile"] as? Bool, true)
+    }
+
+    func testFailedRegistrationDeletesTheUpload() async throws {
+        let storage = Storage()
+        let key = "aktar-limited/b7Hc2Jk9LmN4pQ6rS8tU0v/a.png"
+        for answer in [RESTStub.Answer.json(["error": "max must be 1 to 100"], status: 400), .status(500), .status(401)] {
+            RESTStub.shared.reset { _ in answer }
+            do {
+                _ = try await maker().register(uploadedKey: key, max: 1) { storage.note("delete \($0)") }
+                XCTFail("A link without a limit was handed out")
+            } catch {
+                XCTAssertNotNil(error as? EdgeError)
+            }
+        }
+        XCTAssertEqual(storage.log, Array(repeating: "delete \(key)", count: 3))
+
+        // Edge that can't be reached: the same.
+        let unreachable = EdgeLinkMaker(edge: Self.edge, edgeKey: Self.edgeKey, session: RESTStub.session())
+        RESTStub.shared.reset { _ in .status(503) }
+        await edgeAssertThrows(try await unreachable.register(uploadedKey: key, max: 1) { storage.note("delete \($0)") })
+        XCTAssertEqual(storage.log.count, 4)
+    }
+
+    func testLimitedLinkCopiesThenRegisters() async throws {
+        RESTStub.shared.reset { request in .json(["key": request.json?["key"] ?? "", "max": 2, "used": 0]) }
+        let storage = Storage()
+        let recordID = UUID(), destinationID = UUID()
+        let entry = try await maker().limitedCopy(
+            of: "2026/12/x7Kp2.png", filename: "Screen Shot.png", max: 2, recordID: recordID, destinationID: destinationID,
+            copy: { storage.note("copy \($0) \($1)") }, delete: { storage.note("delete \($0)") }
+        )
+        XCTAssertEqual(entry.kind, .limit)
+        XCTAssertEqual(entry.max, 2)
+        XCTAssertEqual(entry.recordId, recordID)
+        XCTAssertEqual(entry.destinationId, destinationID)
+        XCTAssertTrue(entry.key.hasPrefix("aktar-limited/") && entry.key.hasSuffix("/Screen Shot.png"))
+        XCTAssertEqual(entry.url, EdgeLimits.link(base: Self.edge.url, key: entry.key))
+        XCTAssertEqual(storage.log, ["copy 2026/12/x7Kp2.png \(entry.key)"])
+        XCTAssertEqual(RESTStub.shared.requests.first?.json?["key"] as? String, entry.key)
+
+        // Registering fails: the copy goes, the original stays.
+        RESTStub.shared.reset { _ in .json(["error": "nope"], status: 400) }
+        let failed = Storage()
+        await edgeAssertThrows(try await maker().limitedCopy(
+            of: "2026/12/x7Kp2.png", filename: "x.png", max: 1, recordID: recordID, destinationID: destinationID,
+            copy: { failed.note("copy \($0) \($1)") }, delete: { failed.note("delete \($0)") }
+        ))
+        XCTAssertEqual(failed.log.count, 2)
+        let copied = try XCTUnwrap(failed.log.first?.split(separator: " ").last.map(String.init))
+        XCTAssertTrue(EdgeLimits.isLimited(copied))
+        XCTAssertEqual(failed.log.last, "delete \(copied)")
+    }
+
+    func testClosing() async throws {
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        let storage = Storage()
+        let limit = EdgeLinkEntry(recordId: UUID(), kind: .limit, key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a b.pdf", url: "https://files.example.com/aktar-limited/x", max: 1)
+        try await maker().close(limit, deleteFile: true) { storage.note("delete \($0)") }
+        let deleted = try XCTUnwrap(RESTStub.shared.requests.first)
+        XCTAssertEqual(deleted.method, "DELETE")
+        XCTAssertEqual(deleted.path, "/_aktar/v1/admin/limits")
+        XCTAssertEqual(deleted.query["key"], limit.key)
+        XCTAssertEqual(storage.log, ["delete \(limit.key)"])
+
+        // Never a file outside aktar-limited/.
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        let normal = EdgeLinkEntry(recordId: UUID(), kind: .limit, key: "2026/12/a.png", url: "u", max: 1)
+        try await maker().close(normal, deleteFile: true) { storage.note("delete \($0)") }
+        XCTAssertEqual(storage.log.count, 1)
+
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        let signed = EdgeLinkEntry(recordId: UUID(), kind: .signed, key: "2026/12/a.png", token: "eyJ.sig", url: "https://files.example.com/_aktar/s/eyJ.sig/a.png", expires: 1_900_000_000)
+        try await maker().close(signed, deleteFile: true) { storage.note("delete \($0)") }
+        let revoked = try XCTUnwrap(RESTStub.shared.requests.first)
+        XCTAssertEqual(revoked.method, "POST")
+        XCTAssertEqual(revoked.path, "/_aktar/v1/admin/links/revoke")
+        XCTAssertEqual(revoked.json?["token"] as? String, "eyJ.sig")
+        XCTAssertEqual(storage.log.count, 1)
+    }
+
+    func testLimitStatus() async throws {
+        RESTStub.shared.reset { _ in .json(["key": "aktar-limited/k/a", "max": 3, "used": 1, "remaining": 2, "deleteFile": true, "createdAt": 1, "doneAt": NSNull()]) }
+        let limit = try await maker().client.limit(key: "aktar-limited/k/a b")
+        XCTAssertEqual(limit, EdgeLimit(key: "aktar-limited/k/a", max: 3, used: 1, remaining: 2, deleteFile: true, createdAt: 1, doneAt: nil))
+        XCTAssertEqual(RESTStub.shared.requests.first?.query["key"], "aktar-limited/k/a b")
+
+        RESTStub.shared.reset { _ in .json(["error": "No limit for this key."], status: 404) }
+        let missing = try await maker().client.limit(key: "aktar-limited/k/a")
+        XCTAssertNil(missing)
+    }
+
+    // MARK: - The local list
+
+    @MainActor
+    func testStoreRoundTripsAndSkipsWhatItCantRead() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("edge-links-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("edge-links.json")
+        let recordID = UUID()
+        let store = EdgeLinkStore(fileURL: file)
+        store.add(EdgeLinkEntry(recordId: recordID, kind: .limit, key: "aktar-limited/a/x.png", url: "https://f.example.com/aktar-limited/a/x.png", max: 1,
+                                createdAt: Date(timeIntervalSince1970: 1_800_000_000)))
+        store.add(EdgeLinkEntry(recordId: recordID, kind: .signed, key: "x.png", token: "p.s", url: "https://f.example.com/_aktar/s/p.s/x.png", expires: 1_900_000_000,
+                                createdAt: Date(timeIntervalSince1970: 1_800_000_100)))
+        XCTAssertEqual(store.links(for: recordID).map(\.kind), [.signed, .limit])
+        XCTAssertEqual(store.recordID(forKey: "aktar-limited/a/x.png"), recordID)
+
+        let again = EdgeLinkStore(fileURL: file)
+        XCTAssertEqual(again.entries, store.entries)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
+        XCTAssertEqual(json.first?["recordId"] as? String, recordID.uuidString)
+        XCTAssertEqual(json.first?["kind"] as? String, "limit")
+        XCTAssertEqual(json.last?["token"] as? String, "p.s")
+
+        // An entry of a kind this version doesn't know is skipped.
+        var raw = json
+        raw.append(["recordId": UUID().uuidString, "kind": "somethingNew", "key": "k", "url": "u", "createdAt": "2026-12-13T10:00:00Z"])
+        raw.append(["broken": true])
+        try JSONSerialization.data(withJSONObject: raw).write(to: file)
+        XCTAssertEqual(EdgeLinkStore(fileURL: file).entries.count, 2)
+
+        again.remove(again.entries[0])
+        XCTAssertEqual(EdgeLinkStore(fileURL: file).entries.count, 1)
+        again.removeAll(recordID: recordID)
+        XCTAssertTrue(EdgeLinkStore(fileURL: file).entries.isEmpty)
+    }
+
+    // MARK: - Local API
+
+    func testUploadLimitQuery() {
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["filename": "a.png"], hasEdge: false, encrypts: false), .none)
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "3"], hasEdge: true, encrypts: false), .limit(3))
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "3", "expires": "0"], hasEdge: true, encrypts: false), .limit(3))
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "3"], hasEdge: false, encrypts: false), .problem("This destination has no Aktar Edge."))
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "0"], hasEdge: true, encrypts: false), .problem(EdgeLocalAPI.badDownloads))
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "abc"], hasEdge: true, encrypts: false), .problem(EdgeLocalAPI.badDownloads))
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "1"], hasEdge: true, encrypts: true), .problem(EdgeLocalAPI.encrypted))
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "1", "expires": "7"], hasEdge: true, encrypts: false), .problem(EdgeLocalAPI.combined))
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "1", "prefix": "a/"], hasEdge: true, encrypts: false), .problem(EdgeLocalAPI.combined))
+        XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "1", "short": "1"], hasEdge: true, encrypts: false), .problem(EdgeLocalAPI.combined))
+    }
+
+    func testLimitedLinkBody() {
+        XCTAssertEqual(EdgeLocalAPI.limitedLinkDownloads(body: Data()), 1)
+        XCTAssertEqual(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{}"#.utf8)), 1)
+        XCTAssertEqual(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{"downloads":7}"#.utf8)), 7)
+        XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{"downloads":0}"#.utf8)))
+        XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{"downloads":101}"#.utf8)))
+        XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{"downloads":2.5}"#.utf8)))
+        XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{"downloads":true}"#.utf8)))
+        XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{"downloads":"3"}"#.utf8)))
+        XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data("nope".utf8)))
+    }
+}
+
+/// `XCTAssertThrowsError` for async calls that return something.
+func edgeAssertThrows<T>(_ expression: @autoclosure () async throws -> T, file: StaticString = #filePath, line: UInt = #line) async {
+    do {
+        _ = try await expression()
+        XCTFail("No error was thrown", file: file, line: line)
+    } catch {}
+}

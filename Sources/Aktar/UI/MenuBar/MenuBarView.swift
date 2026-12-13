@@ -153,6 +153,10 @@ struct MenuBarView: View {
             if !appState.uploadManager.shareOnceDestinations().isEmpty {
                 Button("Share Text Once\u{2026}") { ShareOnceWindowController.shared.show(appState: appState) }
             }
+            // Aktar Edge's download limits (docs/aktar-edge.md, E2).
+            if appState.uploadManager.edgeLimitDestination != nil {
+                Button("Upload with a Download Limit\u{2026}") { EdgeLinkActions.uploadWithLimit(appState: appState) }
+            }
             Divider()
             Button("Copy Text from Screen\u{2026}") {
                 NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
@@ -968,6 +972,7 @@ private struct RecentRowView: View {
             Button("Copy Markdown") { copy(mode: .markdown) }
             Button("Copy HTML") { copy(mode: .html) }
             RecordTemporaryLinkMenu(record: record)
+            RecordLimitedLinkMenuItem(record: record)
             Button("Show QR Code") {
                 QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
             }

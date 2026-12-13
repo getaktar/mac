@@ -146,7 +146,7 @@ final class RemoteThumbnailLoader {
               !historyInFlight.contains(id), store.image(for: id) == nil, !store.isUnavailable(id) else { return }
         let name = record.localFilename
         let isMedia = UTType(filenameExtension: (name as NSString).pathExtension).map { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? false
-        let source = record.thumbnailURL.flatMap(URL.init(string:)) ?? (isMedia && Int64(record.byteSize) <= Self.maxSourceBytes ? record.publicURL : nil)
+        let source = record.thumbnailURL.flatMap(URL.init(string:)) ?? (isMedia && Int64(record.byteSize) <= Self.maxSourceBytes ? record.loadableURL : nil)
         guard let source, ["https", "http"].contains(source.scheme?.lowercased() ?? "") else {
             store.markUnavailable(id)
             return

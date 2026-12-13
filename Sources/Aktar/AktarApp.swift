@@ -19,6 +19,13 @@ struct AktarApp: App {
                 Button("Check for Updates\u{2026}") { appDelegate.appState.updater.checkForUpdates() }
                     .disabled(!appDelegate.appState.updater.canCheckForUpdates)
             }
+            // Aktar Edge's download limits (docs/aktar-edge.md, E2): shown
+            // when a destination has Edge.
+            CommandGroup(after: .newItem) {
+                if appDelegate.appState.uploadManager.edgeLimitDestination != nil {
+                    Button("Upload with a Download Limit\u{2026}") { EdgeLinkActions.uploadWithLimit(appState: appDelegate.appState) }
+                }
+            }
         }
 
         Window("Settings", id: "settings") {

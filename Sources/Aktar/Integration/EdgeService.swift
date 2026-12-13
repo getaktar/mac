@@ -194,6 +194,11 @@ final class EdgeEventsPoller {
             // A gallery's page is shared: the first record stands for it.
             if let page = record.sharePageKey, byKey[page] == nil { byKey[page] = ref }
         }
+        // Limited Link copies (E2) belong to the record they were made from.
+        let refs = Dictionary(records.map { ($0.id, EdgeEventPlanner.RecordRef(id: $0.id, name: $0.localFilename)) }, uniquingKeysWith: { a, _ in a })
+        for entry in EdgeLinkStore.shared.entries where entry.kind == .limit && byKey[entry.key] == nil {
+            if let ref = refs[entry.recordId] { byKey[entry.key] = ref }
+        }
         return { byKey[$0] }
     }
 }

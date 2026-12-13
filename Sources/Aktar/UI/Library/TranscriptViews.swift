@@ -166,7 +166,7 @@ struct TranscriptView: View {
         self.record = record
         self.queue = queue
         self.uploads = uploads
-        _playback = State(initialValue: TranscriptPlayback(url: record.publicURL))
+        _playback = State(initialValue: TranscriptPlayback(url: record.loadableURL))
     }
 
     private var edited: [TranscriptCue] {

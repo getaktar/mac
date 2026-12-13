@@ -78,6 +78,11 @@ struct UploadInput: Sendable {
     /// history entry this file was read back from, deleted once this
     /// upload is done. A failed or cancelled upload leaves it alone.
     var movingFrom: UUID? = nil
+    /// Upload with a Download Limit (docs/aktar-edge.md, E2): `objectKey`
+    /// is a new limited key and the Worker is told this many downloads
+    /// before the link is copied. No share page, short link, early link,
+    /// mirror or fallback.
+    var edgeLimit: Int? = nil
 
     /// The same upload with another file (a blurred or masked copy).
     func withFile(_ url: URL, filename: String) -> UploadInput {
@@ -97,6 +102,7 @@ struct UploadInput: Sendable {
         copy.captureID = captureID
         copy.skipsSensitiveCheck = skipsSensitiveCheck
         copy.movingFrom = movingFrom
+        copy.edgeLimit = edgeLimit
         return copy
     }
 }

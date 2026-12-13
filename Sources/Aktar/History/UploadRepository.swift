@@ -57,6 +57,7 @@ final class UploadRepository {
             watchedFolderName: input.watch?.folderName
         )
         record.captureId = input.captureID?.uuidString
+        record.edgeLimit = input.edgeLimit
         modelContext.insert(record)
         try? modelContext.save()
         onRecorded?(record, input.fileURL)
@@ -205,8 +206,8 @@ final class UploadRepository {
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
         return ((try? modelContext.fetch(descriptor)) ?? []).first { record in
-            // A closed link isn't handed out again.
-            if record.sharePageClosed == true { return false }
+            // A closed link isn't handed out again, nor a limited one (E2).
+            if record.sharePageClosed == true || record.isEdgeLimited { return false }
             if let expiryDays {
                 guard let expiresAt = record.expiresAt, expiresAt > now else { return false }
                 guard UploadExpiry.days(forKey: record.objectKey) == expiryDays else { return false }

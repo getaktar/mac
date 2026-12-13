@@ -863,6 +863,7 @@ struct LibraryView: View {
             Button("Copy Markdown") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown)) }
             Button("Copy HTML") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .html)) }
             RecordTemporaryLinkMenu(record: record)
+            RecordLimitedLinkMenuItem(record: record)
             Button("Show QR Code") {
                 QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
             }
@@ -1887,6 +1888,7 @@ private struct UploadDetailView: View {
                 linkSection
                 ShortLinkSection(record: record)
                 EdgeStatsSection(record: record)
+                EdgeLinksSection(record: record)
                 LibraryDetailSection(record: record)
                 detailsSection
             }
@@ -1923,7 +1925,7 @@ private struct UploadDetailView: View {
 
     /// The public link, or for WebDAV and SFTP what `BackendPreview` found.
     private var previewSource: URL? {
-        guard backendDestination != nil else { return record.publicURL }
+        guard backendDestination != nil else { return record.loadableURL }
         return resolvedPreview?.id == record.id ? resolvedPreview?.url : nil
     }
 
@@ -2060,7 +2062,7 @@ private struct UploadDetailView: View {
                         media: true
                     )
                 }
-                return (try? await appState.uploadManager.temporaryURL(for: record, validFor: .hour)) ?? record.publicURL
+                return (try? await appState.uploadManager.temporaryURL(for: record, validFor: .hour)) ?? record.loadableURL
             }
             .id(record.id)
             .frame(maxWidth: .infinity)
@@ -2250,6 +2252,7 @@ private struct UploadDetailView: View {
                 RecordShortLinkMenuItems(record: record)
                 Button("Copy Object Key") { ClipboardService.copy(record.objectKey) }
                 RecordTemporaryLinkMenu(record: record)
+                RecordLimitedLinkMenuItem(record: record)
                 Button("Show QR Code") {
                     QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
                 }
@@ -2331,7 +2334,7 @@ private struct ZoomedPreviewView: View {
                 Button("Done", action: dismiss)
             }
             .padding()
-            RemoteImage(url: source ?? record.publicURL) { phase in
+            RemoteImage(url: source ?? record.loadableURL) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().aspectRatio(contentMode: .fit)
@@ -2359,7 +2362,7 @@ private struct ZoomedPreviewView: View {
         .task(id: record.id) {
             // As in the detail view: WebDAV and SFTP may need a copy.
             guard let destination = appState.destinationStore.destination(for: record).flatMap({ $0.kind != .s3 ? $0 : nil }) else {
-                source = .some(record.publicURL)
+                source = .some(record.loadableURL)
                 return
             }
             source = .some(await BackendPreview.url(

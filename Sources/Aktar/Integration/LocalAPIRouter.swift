@@ -13,13 +13,15 @@ import SwiftData
 ///     PATCH  /v1/uploads/{id}                               {"starred", "note", "addTags", "removeTags", "addCollections", "removeCollections"}
 ///     GET    /v1/tags
 ///     GET    /v1/collections
-///     POST   /v1/uploads?filename=&destinationId=&prefix=&expires=&short=     (raw file bytes; "reused" in the reply)
+///     POST   /v1/uploads?filename=&destinationId=&prefix=&expires=&short=&downloads=     (raw file bytes; "reused" in the reply;
+///                                                           downloads=1-100: a download limit with Aktar Edge, `url` is the limited link)
 ///     POST   /v1/uploads/clipboard?destinationId=&expires=&short=
 ///     DELETE /v1/uploads/{id}
 ///     GET    /v1/uploads/{id}/short-link                          (the active short link with its stats, or null)
 ///     POST   /v1/uploads/{id}/short-link                          (makes one, or returns the active one: 201 / 200)
 ///     GET    /v1/uploads/{id}/thumbnail?px=&generate=             (PNG; 204 when there's none)
 ///     GET    /v1/uploads/{id}/views                               ({views, downloads, firstViewedAt}; 404 without Aktar Edge)
+///     POST   /v1/uploads/{id}/limited-link                        {"downloads"} -> {url} (a limited copy, docs/aktar-edge.md, E2)
 ///     POST   /v1/uploads/{id}/replace?filename=                   (raw file bytes; writes over the upload, the link stays)
 ///     GET    /v1/destinations/{id}/objects?prefix=&continuationToken=
 ///     DELETE /v1/destinations/{id}/objects?key=
@@ -100,6 +102,8 @@ final class LocalAPIRouter {
             return await replaceUpload(id: route[1], request: request)
         case ("GET", 3) where route[0] == "uploads" && route[2] == "views":
             return await uploadViews(id: route[1])
+        case ("POST", 3) where route[0] == "uploads" && route[2] == "limited-link":
+            return await limitedLink(id: route[1], request: request)
         case ("GET", 3) where route[0] == "uploads" && route[2] == "thumbnail":
             return await uploadThumbnail(id: route[1], request: request)
         case ("GET", 1) where route[0] == "watched-folders":
@@ -243,6 +247,28 @@ final class LocalAPIRouter {
             return .json(200, ViewsDTO(views: stats.views, downloads: stats.downloads, firstViewedAt: stats.firstViewedAt))
         } catch {
             return .error(502, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+
+    /// A limited copy of an upload (docs/aktar-edge.md, E2): `{url}`.
+    private func limitedLink(id: String, request: HTTPRequest) async -> HTTPResponse {
+        guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
+            return .error(404, "No upload with that ID.")
+        }
+        if let conflict = notHere(record) { return conflict }
+        guard let downloads = EdgeLocalAPI.limitedLinkDownloads(body: request.body) else {
+            return .error(400, EdgeLocalAPI.badDownloads)
+        }
+        guard let destination = appState.destinationStore.destination(for: record), destination.edge != nil,
+              EdgeKeychain.load(for: destination.id) != nil else {
+            return .error(400, EdgeLocalAPI.noEdge)
+        }
+        if record.isEncrypted { return .error(400, EdgeLocalAPI.encrypted) }
+        do {
+            let entry = try await appState.uploadManager.limitedLink(for: record, max: downloads)
+            return .json(200, ["url": entry.url])
+        } catch {
+            return failure(error)
         }
     }
 
@@ -417,6 +443,14 @@ final class LocalAPIRouter {
         let (short, shortProblem) = Self.shortOverride(request)
         if let shortProblem { return shortProblem }
         if let problem = Self.checkShortLinks(short, destination: destination) { return problem }
+        // A download limit (docs/aktar-edge.md, E2).
+        let hasEdge = destination.edge != nil && EdgeKeychain.load(for: destination.id) != nil
+        var downloads: Int?
+        switch EdgeLocalAPI.uploadLimit(query: request.query, hasEdge: hasEdge, encrypts: destination.encryption != nil) {
+        case .none: break
+        case .limit(let value): downloads = value
+        case .problem(let message): return .error(400, message)
+        }
 
         guard let fileURL = Self.stage(request, filename: filename) else {
             return .error(500, "Could not stage the file for upload.")
@@ -425,6 +459,9 @@ final class LocalAPIRouter {
 
         var input = UploadInput(fileURL: fileURL, originalFilename: filename, source: .filePicker)
         input.shortLink = short
+        if let downloads, let limited = UploadManager.limitedInputs([input], max: downloads).first {
+            return await run(limited, to: destination, expiryDays: 0)
+        }
         if let rawPrefix = request.query["prefix"] {
             guard destination.capabilities.keys else {
                 return .error(409, "This destination is a custom uploader: its server names the file, so there is no folder to upload into (docs/custom-uploaders.md).")
