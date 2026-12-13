@@ -666,13 +666,26 @@ Short links (Zipline URLs) become redirects only (no upload).
   as it is. Destinations that aren't https are skipped (the Worker takes
   https targets only) and counted in the summary.
 - **Counts.** `POST stats/import` with the new object key of each file and
-  the service's views (as `views`), in batches of 5000; redirects in
-  batches of 1000.
-- **Resume.** `import-<service>-<hash of the address>.json` next to the
-  app's data: `{service, base, targetId, done: {<source id>: <new link>}}`;
+  the service's views (as `views`), in batches of 5000, only for files with
+  views above 0 and only once per file (the Worker adds them up, so the
+  state's `counted` list keeps a second run from doubling them); redirects
+  in batches of 1000, every run (they replace by host and path).
+- **Resume.** `import-<service>-<first 16 hex characters of the SHA-256 of
+  the normalized address, lowercased>.json` next to the app's data:
+  `{service, base, targetId, done: {<source id>: <new link>}, keys:
+  {<source id>: <new object key>}, counted: [<source id>]}` (a state for
+  another target starts over);
   a second run skips done ids and still sends all redirects and counts.
   Removed when an import finishes with nothing failed.
-- **Token.** The service token is used for the import only, never saved.
+- **Token.** The service token is used for the import only, never saved,
+  and sent only to the service's own address (not to a CDN host in a
+  file's `url`).
+- **Imported uploads** get no Delete After, no copied link, no notification,
+  no short link and no share page; the record keeps the service's date and
+  the redirect target is the permanent public link (not a signed one).
+- **Extra hosts.** A route made by **Add <old host> to Edge…** is kept in
+  `edge.hosts` (`[{"host", "zoneId", "routeId"}]`, optional) so Remove
+  Edge deletes it too.
 - **Summary.** "Imported 120 files, 3 failed, 14 short links." with
   **Export Redirect Map…** and, with Edge on the target, **Add <old host>
   to Edge…**.
