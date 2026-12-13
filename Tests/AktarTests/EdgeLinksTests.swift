@@ -247,6 +247,19 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data("nope".utf8)))
     }
 
+    /// Copy is hidden for used-up or closed limited links and expired
+    /// private links; shown while a limit's state is still loading.
+    func testCopyOfferedOnlyWhileTheLinkWorks() {
+        let limit = EdgeLinkEntry(recordId: UUID(), kind: .limit, key: "l/k", url: "https://files.example.com/l/k", max: 1)
+        XCTAssertTrue(limit.offersCopy(limitOpen: true))
+        XCTAssertFalse(limit.offersCopy(limitOpen: false))
+        XCTAssertTrue(limit.offersCopy(limitOpen: nil))
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let signed = EdgeLinkEntry(recordId: UUID(), kind: .signed, key: "a.png", token: "t", url: "https://files.example.com/_aktar/s/t", expires: 2_000_000_100)
+        XCTAssertTrue(signed.offersCopy(limitOpen: nil, now: now))
+        XCTAssertFalse(signed.offersCopy(limitOpen: nil, now: now.addingTimeInterval(200)))
+    }
+
     /// The app's own reads (previews, the viewer, the transcript player)
     /// of a destination with Edge go to the bucket, never the Edge link.
     func testOwnReadsOfAnEdgeDestinationReadTheBucket() {

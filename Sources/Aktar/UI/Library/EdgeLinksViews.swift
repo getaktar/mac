@@ -223,19 +223,31 @@ struct EdgeLinksSection: View {
                     .help(entry.url)
             }
             Spacer(minLength: 8)
-            Button(justCopied == entry.url ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy")) {
-                ClipboardService.copy(entry.url)
-                justCopied = entry.url
-                Task {
-                    try? await Task.sleep(for: .seconds(1.5))
-                    if justCopied == entry.url { justCopied = nil }
+            // A used-up or closed link isn't offered to copy.
+            if entry.offersCopy(limitOpen: limitOpen(entry)) {
+                Button(justCopied == entry.url ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy")) {
+                    ClipboardService.copy(entry.url)
+                    justCopied = entry.url
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        if justCopied == entry.url { justCopied = nil }
+                    }
                 }
+                .controlSize(.small)
             }
-            .controlSize(.small)
             Button("Close", role: .destructive) { close(entry) }
                 .controlSize(.small)
                 .disabled(closing.contains(entry.url))
                 .help("The link stops working.")
+        }
+    }
+
+    /// A limited link's state: nil while it isn't known.
+    private func limitOpen(_ entry: EdgeLinkEntry) -> Bool? {
+        switch limits[entry.url] {
+        case .open(let limit)?: limit.remaining > 0
+        case .usedUp?: false
+        case .failed?, .loading?, nil: nil
         }
     }
 

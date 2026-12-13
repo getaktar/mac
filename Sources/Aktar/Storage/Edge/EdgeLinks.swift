@@ -164,6 +164,17 @@ struct EdgeLinkEntry: Codable, Equatable, Identifiable, Sendable {
         guard let expires else { return false }
         return Int(now.timeIntervalSince1970) > expires
     }
+
+    /// Whether its row in the details offers Copy: only while the link
+    /// still works, so not for a limited link that's used up or closed
+    /// (`limitOpen` false; nil while its state isn't known) or a private
+    /// link past its date. The row itself stays.
+    func offersCopy(limitOpen: Bool?, now: Date = .now) -> Bool {
+        switch kind {
+        case .limit: limitOpen ?? true
+        case .signed: !isExpired(now: now)
+        }
+    }
 }
 
 /// edge-links.json next to destinations.json. Entries of an unknown kind
