@@ -7,6 +7,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-13
+
+### Added
+
+- New look across the app: a new accent color and status colors, and
+  redesigned windows from the menu bar panel to Settings.
+- Library views: besides the standard sidebar, list and details, the
+  View menu offers twelve more layouts (Grid, Table, Wall, Timeline,
+  Calendar, Board, Viewer, Columns, Collections, Overview, Storage map
+  and Photos). Each window remembers its view; set the default in
+  Settings > General.
+- Board: one column per destination. Drag a card to another column to
+  copy the file to that destination; the column shows the upload with
+  its progress until the new card arrives.
+- Storage map: shows what takes up the space per destination and can
+  move old files to another destination. Small tiles hide their label,
+  long destination names are cut in the middle, and the legend wraps and
+  folds into "+N more" after eight destinations.
+- Broken Links page with Ignore, and filters in Clean Up.
+
+### Changed
+
+- Menu bar panel: new destination card, drop zone tiles, status strips
+  and rows.
+- Welcome screen with Connect Storage, import and the guided Cloudflare
+  R2 setup. Connect Storage and Add Destination open a provider grid,
+  and the R2 setup has four steps with a step indicator and a bucket
+  list.
+- Destination form: an Essentials tab and an Advanced tab with a section
+  sidebar that marks changed sections, sections per destination type,
+  uploader import and JSON editing, and Test Connection results as a
+  capability grid.
+- Settings opens larger with colored sidebar tiles and card surfaces.
+  General starts with an App group (language, open at login, updates),
+  then Capture and the shortcuts. Destinations show provider tiles, a
+  Default badge, one import menu and a Use For summary. Output picks the
+  format with a segmented control, inserts template variables and shows
+  a live preview.
+- Redesigned capture overlay, quick access card, Pin, sensitive info
+  review, recording controls, trim editor, transcripts, Combine and
+  Split, the editor, Request Files, Share Text Once, Statistics, gallery
+  editing, the bucket browser and Check Bucket.
+- Statistics fills the window next to the Library sidebar.
+- Library at narrow windows: side panels narrow and then fold behind a
+  Details button, and the selection bar and View button shorten.
+- Search help as grouped cards with term chips that add a filter or a
+  date to the search.
+- Copy Text from Screen and Read QR Code show their result in a
+  floating card with a preview, a format switch for text, and Open Link
+  and Copy for codes.
+- Import from Another Device with a camera card and scan frame; the
+  import review sums up what is ready, needs a key or can't be imported.
+- Permission windows for Input Monitoring, camera, microphone and speech
+  recognition, QR share, watched folder sheet and share page layout
+  (top bar actions, design presets, footer) in the new design.
+- Widgets with the Aktar mark and a title row, a thumbnail row in medium
+  Recent Uploads, a filled Quick Upload button and per-destination bars
+  in Storage.
+- Finder menu items have symbols, and Copy Temporary Link in Finder
+  offers the Library's five durations (5 and 15 minutes added).
+- Reduce Motion: the countdown shows only the number, notices fade, and
+  scrolling and progress no longer animate.
+- German: Capture is now "Erfassen", so it differs from Record.
+
+### Fixed
+
+- Widgets: the large Recent Uploads and medium Storage headers stay
+  inside the widget; small Storage drops the total beside its title and
+  medium Storage shows four destinations in two columns.
+- Settings shows the Finder extension as on when it is running, also on
+  macOS 27 where the system reports it as off.
+- Board: a card copied to another column no longer disappears into the
+  Outbox, which listed uploads under way as Waiting.
+- Cloudflare setup: the chosen bucket row reads as selected.
+
 ## [0.30.0] - 2026-12-11
 
 ### Added
