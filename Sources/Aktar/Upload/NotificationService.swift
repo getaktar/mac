@@ -277,6 +277,17 @@ enum NotificationService {
     static let shortLinkFailedCategory = "aktar.short-link.failed"
     static let retryShortLinkActionID = "aktar.short-link.retry"
     static let uploadIDKey = "uploadID"
+    /// An Aktar Edge event's record, opened in the Library when clicked.
+    static let edgeRecordKey = "edgeRecordID"
+
+    /// A first view, a used-up download limit or a comment (docs/aktar-edge.md, E1).
+    static func notifyEdgeEvent(title: String, body: String, recordID: UUID) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.userInfo = [edgeRecordKey: recordID.uuidString]
+        post(content)
+    }
 
     /// Rule 3: the short link couldn't be made, so the original link was
     /// copied. Retry makes one and copies it.

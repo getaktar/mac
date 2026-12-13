@@ -66,6 +66,7 @@ final class DestinationStore {
         destinations = remaining.map { MirrorRules.sanitized($0, among: remaining) }
         try? KeychainService.delete(for: destination.id)
         EdgeKeychain.delete(for: destination.id)
+        EdgeEventsStore.forget(destination.id)
         ExpiryRuleStore.shared.set(destination.id, active: false)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id)
         KeyboardShortcuts.reset(.uploadToDestination(destination.id))

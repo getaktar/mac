@@ -19,6 +19,15 @@ struct EdgeFormSection: View {
 
     @State private var health: Health = .checking
     @State private var sheet: EdgeSetupView.Mode?
+    /// Also send to (E1): the Worker's own settings, read when the section opens.
+    @State private var notifyURL = ""
+    @State private var notifyFormat: EdgeRemoteConfig.Format = .ntfy
+    @State private var sendState: SendState = .idle
+
+    private enum SendState: Equatable {
+        case idle, loading, saving, saved
+        case failed(String)
+    }
 
     private var destination: DestinationConfig? {
         appState.destinationStore.destinations.first { $0.id == destinationID }
@@ -89,6 +98,9 @@ struct EdgeFormSection: View {
         }
         .task(id: edge.url) { await checkHealth(edge) }
 
+        notificationsSection(edge)
+        alsoSendToSection(edge)
+
         Section {
             HStack {
                 Button("Remove Edge\u{2026}") { sheet = .remove }
@@ -140,6 +152,120 @@ struct EdgeFormSection: View {
         }
     }
 
+    // MARK: - Notifications (E1)
+
+    private func notifyBinding(_ keyPath: WritableKeyPath<EdgeSettings.Notify, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { destination?.edge?.effectiveNotify[keyPath: keyPath] ?? true },
+            set: { value in
+                appState.destinationStore.updateEdge(for: destinationID) { edge in
+                    var notify = edge.effectiveNotify
+                    notify[keyPath: keyPath] = value
+                    edge.notify = notify
+                }
+                // The Worker sends the same kinds to Also send to; best effort.
+                if let edge = destination?.edge, let key = EdgeKeychain.load(for: destinationID) {
+                    let kinds = edge.effectiveNotify.kinds
+                    Task { try? await EdgeClient(base: edge.url, edgeKey: key).putConfig(["notifyKinds": kinds]) }
+                }
+            }
+        )
+    }
+
+    private func notificationsSection(_ edge: EdgeSettings) -> some View {
+        Section {
+            Toggle("First view", isOn: notifyBinding(\.firstView))
+            Toggle("Download limit reached", isOn: notifyBinding(\.limit))
+            Toggle("New comment", isOn: notifyBinding(\.comments))
+        } header: {
+            Text("Notifications")
+        } footer: {
+            Text("Aktar checks for new events when it starts and every 15 minutes while it\u{2019}s running.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func alsoSendToSection(_ edge: EdgeSettings) -> some View {
+        Section {
+            TextField("Address", text: $notifyURL, prompt: Text(verbatim: "https://ntfy.sh/your-topic"))
+                .onChange(of: notifyURL) { if sendState != .loading { sendState = .idle } }
+            Picker("Format", selection: $notifyFormat) {
+                Text(verbatim: "ntfy").tag(EdgeRemoteConfig.Format.ntfy)
+                Text("Webhook (JSON)").tag(EdgeRemoteConfig.Format.json)
+            }
+            .onChange(of: notifyFormat) { if sendState != .loading { sendState = .idle } }
+            HStack {
+                switch sendState {
+                case .loading, .saving:
+                    ProgressView().controlSize(.small)
+                case .saved:
+                    Label("Saved", systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                case .failed(let message):
+                    Text(verbatim: message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                case .idle:
+                    EmptyView()
+                }
+                Spacer()
+                Button("Save") { Task { await saveAlsoSendTo(edge) } }
+                    .disabled(sendState == .loading || sendState == .saving || !isNotifyURLValid)
+            }
+        } header: {
+            Text("Also send to")
+        } footer: {
+            Text("Edge sends each event here as it happens, also while Aktar is closed, so it reaches your phone too. ntfy gets a short message, a webhook the event as JSON. Leave it empty to send nothing.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .task(id: edge.url) { await loadAlsoSendTo(edge) }
+    }
+
+    private var trimmedNotifyURL: String {
+        notifyURL.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isNotifyURLValid: Bool {
+        trimmedNotifyURL.isEmpty || (trimmedNotifyURL.lowercased().hasPrefix("https://") && URL(string: trimmedNotifyURL)?.host != nil && !trimmedNotifyURL.contains(" "))
+    }
+
+    private func loadAlsoSendTo(_ edge: EdgeSettings) async {
+        guard let key = EdgeKeychain.load(for: destinationID) else { return }
+        sendState = .loading
+        do {
+            let status = try await EdgeClient(base: edge.url, edgeKey: key).status()
+            notifyURL = status.config.notifyUrl ?? ""
+            notifyFormat = status.config.notifyUrl == nil ? .ntfy : status.config.notifyFormat
+            sendState = .idle
+        } catch {
+            sendState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+
+    private func saveAlsoSendTo(_ edge: EdgeSettings) async {
+        guard let key = EdgeKeychain.load(for: destinationID) else {
+            sendState = .failed(EdgeError.refusedKey.errorDescription ?? "")
+            return
+        }
+        sendState = .saving
+        let url = trimmedNotifyURL
+        let values: [String: Any] = [
+            "notifyUrl": url.isEmpty ? NSNull() : url,
+            "notifyFormat": notifyFormat.rawValue,
+            "notifyKinds": edge.effectiveNotify.kinds,
+        ]
+        do {
+            try await EdgeClient(base: edge.url, edgeKey: key).putConfig(values)
+            sendState = .saved
+        } catch {
+            sendState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+
     private func checkHealth(_ edge: EdgeSettings) async {
         health = .checking
         do {
@@ -151,5 +277,16 @@ struct EdgeFormSection: View {
         } catch {
             health = .failing(error.localizedDescription)
         }
+    }
+}
+
+extension DestinationStore {
+    /// Changes a destination's Edge settings in place (the notification
+    /// toggles), saved at once.
+    func updateEdge(for destinationID: UUID, _ change: (inout EdgeSettings) -> Void) {
+        guard var config = destinations.first(where: { $0.id == destinationID }), var edge = config.edge else { return }
+        change(&edge)
+        config.edge = edge
+        update(config)
     }
 }

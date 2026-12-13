@@ -91,10 +91,11 @@ struct EdgeClient: Sendable {
         )
     }
 
-    /// `GET admin/status`: the config and counts.
-    func status() async throws -> (version: String, config: EdgeRemoteConfig) {
+    /// `GET admin/status`: the version, the config and the newest event id.
+    func status() async throws -> (version: String, config: EdgeRemoteConfig, lastEvent: Int) {
         let object = try await request("GET", "_aktar/v1/admin/status")
-        return (object["version"] as? String ?? "", EdgeRemoteConfig(object["config"] as? [String: Any] ?? [:]))
+        let counts = object["counts"] as? [String: Any] ?? [:]
+        return (object["version"] as? String ?? "", EdgeRemoteConfig(object["config"] as? [String: Any] ?? [:]), (counts["lastEvent"] as? NSNumber)?.intValue ?? 0)
     }
 
     /// A partial update: keys left out stay, `NSNull` clears.

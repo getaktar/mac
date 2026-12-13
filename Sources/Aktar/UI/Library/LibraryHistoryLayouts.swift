@@ -152,6 +152,12 @@ struct LibraryTableLayout: View {
                     TagDots(tags: appState.repository.library.snapshot.tags(of: record.id))
                 }
                 .width(min: 40, ideal: 60)
+                // Aktar Edge's counts (docs/aktar-edge.md, E1); empty
+                // for destinations without it.
+                TableColumn("Views") { record in
+                    EdgeViewsCell(record: record)
+                }
+                .width(min: 44, ideal: 60)
             }
             .tableStyle(.inset)
             .overlay {

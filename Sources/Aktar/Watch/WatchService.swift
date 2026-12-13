@@ -711,6 +711,12 @@ final class WatchNotificationActions: NSObject, UNUserNotificationCenterDelegate
             await MainActor.run { undoUpload?(actionID, uploadID) }
             return
         }
+        // An Aktar Edge event: its upload in the Library.
+        if let raw = info[NotificationService.edgeRecordKey] as? String, let recordID = UUID(uuidString: raw),
+           action == UNNotificationDefaultActionIdentifier {
+            await MainActor.run { LibraryNavigator.show(recordID) }
+            return
+        }
         // "Received 3 files": the Library, where they are now.
         if info[NotificationService.openLibraryKey] != nil, action == UNNotificationDefaultActionIdentifier {
             await MainActor.run {

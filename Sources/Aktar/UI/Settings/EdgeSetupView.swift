@@ -577,6 +577,11 @@ extension DestinationStore {
     /// Removing takes `linkDays` with it; `temporaryLink` stays.
     func setEdge(_ edge: EdgeSettings?, key: String?, for destinationID: UUID) {
         guard var config = destinations.first(where: { $0.id == destinationID }) else { return }
+        // A new Worker's events start over: the first pull only stores the id.
+        if config.edge?.databaseId != edge?.databaseId {
+            EdgeEventsStore.forget(destinationID)
+            EdgeStatsCache.shared.forget(destinationID: destinationID)
+        }
         if let edge, let key {
             try? EdgeKeychain.save(key, for: destinationID)
             config.edge = edge

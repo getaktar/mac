@@ -19,6 +19,7 @@ import SwiftData
 ///     GET    /v1/uploads/{id}/short-link                          (the active short link with its stats, or null)
 ///     POST   /v1/uploads/{id}/short-link                          (makes one, or returns the active one: 201 / 200)
 ///     GET    /v1/uploads/{id}/thumbnail?px=&generate=             (PNG; 204 when there's none)
+///     GET    /v1/uploads/{id}/views                               ({views, downloads, firstViewedAt}; 404 without Aktar Edge)
 ///     POST   /v1/uploads/{id}/replace?filename=                   (raw file bytes; writes over the upload, the link stays)
 ///     GET    /v1/destinations/{id}/objects?prefix=&continuationToken=
 ///     DELETE /v1/destinations/{id}/objects?key=
@@ -97,6 +98,8 @@ final class LocalAPIRouter {
             return await createShortLink(id: route[1])
         case ("POST", 3) where route[0] == "uploads" && route[2] == "replace":
             return await replaceUpload(id: route[1], request: request)
+        case ("GET", 3) where route[0] == "uploads" && route[2] == "views":
+            return await uploadViews(id: route[1])
         case ("GET", 3) where route[0] == "uploads" && route[2] == "thumbnail":
             return await uploadThumbnail(id: route[1], request: request)
         case ("GET", 1) where route[0] == "watched-folders":
@@ -224,6 +227,23 @@ final class LocalAPIRouter {
         guard let active = service.active(for: uuid) else { return .json(200, ShortLinkReply(shortLink: nil)) }
         await service.refreshStats(active)
         return .json(200, ShortLinkReply(shortLink: ShortLinkDTO(active)))
+    }
+
+    /// Aktar Edge's counts for an upload (docs/aktar-edge.md, E1).
+    private func uploadViews(id: String) async -> HTTPResponse {
+        guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
+            return .error(404, "No upload with that ID.")
+        }
+        guard let destination = appState.destinationStore.destination(for: record), destination.edge != nil,
+              EdgeKeychain.load(for: destination.id) != nil else {
+            return .error(404, "This upload's destination has no Aktar Edge.")
+        }
+        do {
+            let stats = try await EdgeStatsCache.shared.fetch(record, destination: destination)
+            return .json(200, ViewsDTO(views: stats.views, downloads: stats.downloads, firstViewedAt: stats.firstViewedAt))
+        } catch {
+            return .error(502, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
     }
 
     /// Makes a short link for the upload, or returns its active one.
@@ -1046,6 +1066,24 @@ private struct DestinationDTO: Encodable {
     /// Aktar Edge (docs/aktar-edge.md): `{url, mode, version}` or null,
     /// never the key.
     let edge: EdgeDTO
+}
+
+/// `GET /v1/uploads/{id}/views`: `firstViewedAt` is null until the first view.
+private struct ViewsDTO: Encodable {
+    let views: Int
+    let downloads: Int
+    let firstViewedAt: Date?
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(views, forKey: .views)
+        try container.encode(downloads, forKey: .downloads)
+        try container.encode(firstViewedAt, forKey: .firstViewedAt)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case views, downloads, firstViewedAt
+    }
 }
 
 /// Written as null when there's no Edge, rather than left out.

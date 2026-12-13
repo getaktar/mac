@@ -57,10 +57,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
+    private var edgePoller: EdgeEventsPoller?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBarController = MenuBarPanelController(appState: appState)
         LocalAPIService.shared.configure(appState: appState)
         appState.watchService.start()
+        // Aktar Edge's events: at launch, then every 15 minutes.
+        let edgePoller = EdgeEventsPoller(appState: appState)
+        self.edgePoller = edgePoller
+        edgePoller.start()
 
         // "Upload with Aktar" in Finder's right-click menu; see FinderService.
         let finderService = FinderService(appState: appState)
