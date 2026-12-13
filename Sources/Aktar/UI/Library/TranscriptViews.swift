@@ -116,14 +116,19 @@ final class TranscriptWindowController: NSObject, NSWindowDelegate {
 @MainActor
 @Observable
 final class TranscriptPlayback {
-    let player: AVPlayer?
+    private(set) var player: AVPlayer?
     var time: Double = 0
     var duration: Double = 0
     var isPlaying = false
     @ObservationIgnored private var observer: Any?
 
-    init(url: URL?) {
-        player = url.map { AVPlayer(url: $0) }
+    /// Nothing loads until `load(_:)`: with Aktar Edge the link is a
+    /// presigned one made first (`EdgeOwnReads`).
+    init() {}
+
+    func load(_ url: URL?) {
+        guard player == nil, let url else { return }
+        player = AVPlayer(url: url)
         observer = player?.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] now in
             MainActor.assumeIsolated {
                 guard let self, let player = self.player else { return }
@@ -166,7 +171,7 @@ struct TranscriptView: View {
         self.record = record
         self.queue = queue
         self.uploads = uploads
-        _playback = State(initialValue: TranscriptPlayback(url: record.loadableURL))
+        _playback = State(initialValue: TranscriptPlayback())
     }
 
     private var edited: [TranscriptCue] {
@@ -205,6 +210,9 @@ struct TranscriptView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 460)
+        .task {
+            playback.load(await uploads.ownReadURL(for: record))
+        }
         .task {
             guard let vtt = await queue.transcriptText(record) else {
                 failed = true

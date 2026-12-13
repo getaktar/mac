@@ -284,6 +284,8 @@ struct LibraryColumnsLayout: View {
     /// Opened folders, outermost first ("2026/", "2026/12/").
     @State private var path: [String] = []
     @State private var objectKey: String?
+    /// The selected object's presigned link with Aktar Edge.
+    @State private var ownRead: (key: String, url: URL?)?
 
     private var destinations: [DestinationConfig] {
         appState.destinationStore.destinations.filter(\.capabilities.list)
@@ -407,13 +409,24 @@ struct LibraryColumnsLayout: View {
                     Group {
                         if let record {
                             LibraryFillThumbnail(record: record, contentMode: .fit)
-                        } else if let url = bucket.publicURL(for: object.key), (object.name as NSString).pathExtension.lowercased().range(of: "^(png|jpe?g|gif|webp|heic)$", options: .regularExpression) != nil {
-                            RemoteImage(url: url) { phase in
+                        } else if (object.name as NSString).pathExtension.lowercased().range(of: "^(png|jpe?g|gif|webp|heic)$", options: .regularExpression) != nil,
+                                  EdgeOwnReads.readsBucket(destination) || bucket.publicURL(for: object.key) != nil {
+                            // With Aktar Edge, a presigned link to the bucket:
+                            // the public one would count a download.
+                            let readsBucket = EdgeOwnReads.readsBucket(destination)
+                            let readKey = destination.id.uuidString + "\n" + object.key
+                            let resolved = ownRead?.key == readKey
+                            RemoteImage(url: readsBucket ? (resolved ? ownRead?.url : nil) : bucket.publicURL(for: object.key),
+                                        pending: readsBucket && !resolved) { phase in
                                 if case .success(let image) = phase {
                                     image.resizable().aspectRatio(contentMode: .fit)
                                 } else {
                                     KindTile(filename: object.name)
                                 }
+                            }
+                            .task(id: readKey) {
+                                guard readsBucket else { return }
+                                ownRead = (readKey, await bucket.previewURL(for: object.key))
                             }
                         } else {
                             KindTile(filename: object.name)

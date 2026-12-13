@@ -145,6 +145,25 @@ final class UploadManager {
         return try await provider.temporaryURL(for: key, expiresIn: duration.rawValue)
     }
 
+    /// Where Aktar itself loads an upload's file from (`EdgeOwnReads`):
+    /// with Aktar Edge a presigned link to the bucket, valid for an hour
+    /// and reused for 50 minutes; otherwise its `loadableURL`. Nil when
+    /// signing fails: the Edge link isn't used instead.
+    func ownReadURL(for record: UploadRecord) async -> URL? {
+        switch EdgeOwnReads.source(loadableURL: record.loadableURL, destination: destinationStore.destination(for: record)) {
+        case .link(let url):
+            return url
+        case .bucket:
+            let cacheKey = record.destinationID.uuidString + "\n" + record.objectKey
+            if let cached = Self.ownReadLinks[cacheKey], cached.expires > .now { return cached.url }
+            guard let url = try? await temporaryURL(for: record, validFor: .hour) else { return nil }
+            Self.ownReadLinks[cacheKey] = (url, Date.now.addingTimeInterval(3000))
+            return url
+        }
+    }
+
+    private static var ownReadLinks: [String: (url: URL, expires: Date)] = [:]
+
     /// The link copying an upload would give now: its active short link,
     /// a fresh temporary link when its destination is set to them,
     /// otherwise the public URL (also when the destination is gone or

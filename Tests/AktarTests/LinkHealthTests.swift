@@ -24,6 +24,8 @@ final class LinkHealthTests: XCTestCase {
     func testFallback() throws {
         for vector in try XCTUnwrap(section("request")["fallbackCases"] as? [[String: Any]]) {
             XCTAssertEqual(LinkHealth.usesFallback(headStatus: vector["headStatus"] as! Int), vector["fallback"] as? Bool, "\(vector)")
+            // Through Aktar Edge a GET would count a download: never.
+            XCTAssertFalse(LinkHealth.usesFallback(headStatus: vector["headStatus"] as! Int, throughEdge: true), "\(vector)")
         }
     }
 

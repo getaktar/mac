@@ -52,8 +52,11 @@ enum LinkHealth {
     // MARK: - Requests
 
     /// HEAD answered this: try a ranged GET instead.
-    static func usesFallback(headStatus: Int) -> Bool {
-        headStatus == 405 || headStatus == 501
+    /// Never for a link through Aktar Edge: a GET there counts a download
+    /// (docs/aktar-edge.md, "The owner's own clicks count too"), and the
+    /// Worker answers HEAD anyway.
+    static func usesFallback(headStatus: Int, throughEdge: Bool = false) -> Bool {
+        !throughEdge && (headStatus == 405 || headStatus == 501)
     }
 
     /// Whether this answer counts toward the 3-run rule (5xx, network,

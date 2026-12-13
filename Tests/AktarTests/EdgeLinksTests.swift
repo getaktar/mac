@@ -246,6 +246,29 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{"downloads":"3"}"#.utf8)))
         XCTAssertNil(EdgeLocalAPI.limitedLinkDownloads(body: Data("nope".utf8)))
     }
+
+    /// The app's own reads (previews, the viewer, the transcript player)
+    /// of a destination with Edge go to the bucket, never the Edge link.
+    func testOwnReadsOfAnEdgeDestinationReadTheBucket() {
+        func r2(edge: EdgeSettings?) -> DestinationConfig {
+            DestinationConfig(name: "R2", preset: .cloudflareR2, accountID: "acc", endpoint: "https://acc.r2.cloudflarestorage.com", region: "auto",
+                              bucket: "aktar", publicBaseURL: "https://files.example.com", objectPathTemplate: "{short}.{ext}",
+                              forcePathStyle: false, isDefault: true, edge: edge)
+        }
+        let link = URL(string: "https://files.example.com/a.png")!
+        XCTAssertTrue(EdgeOwnReads.readsBucket(r2(edge: Self.edge)))
+        XCTAssertEqual(EdgeOwnReads.source(loadableURL: link, destination: r2(edge: Self.edge)), .bucket)
+        // A limited upload has no loadable link but is read from the bucket.
+        XCTAssertEqual(EdgeOwnReads.source(loadableURL: nil, destination: r2(edge: Self.edge)), .bucket)
+        // Without Edge, or without its destination here: the link as before.
+        XCTAssertFalse(EdgeOwnReads.readsBucket(r2(edge: nil)))
+        XCTAssertEqual(EdgeOwnReads.source(loadableURL: link, destination: r2(edge: nil)), .link(link))
+        XCTAssertEqual(EdgeOwnReads.source(loadableURL: link, destination: nil), .link(link))
+        let webdav = DestinationConfig(name: "DAV", preset: .webdav, endpoint: "https://dav.example.com", region: "", bucket: "",
+                                       publicBaseURL: "https://dav.example.com", objectPathTemplate: "{filename}", forcePathStyle: false,
+                                       isDefault: false, edge: Self.edge)
+        XCTAssertFalse(EdgeOwnReads.readsBucket(webdav))
+    }
 }
 
 /// `XCTAssertThrowsError` for async calls that return something.

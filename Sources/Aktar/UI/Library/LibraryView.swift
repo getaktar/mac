@@ -1472,17 +1472,20 @@ enum RemoteImagePhase {
 
 struct RemoteImage<Content: View>: View {
     let url: URL?
+    /// The link is still being made (a presigned one): stays `.empty`.
+    var pending = false
     @ViewBuilder let content: (RemoteImagePhase) -> Content
 
     @State private var phase: RemoteImagePhase = .empty
 
     var body: some View {
         content(phase)
-            .task(id: url) { await load() }
+            .task(id: [url?.absoluteString ?? "", pending ? "pending" : ""]) { await load() }
     }
 
     private func load() async {
         phase = .empty
+        if pending { return }
         guard let url else { phase = .failure; return }
         var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad)
         request.timeoutInterval = 15
@@ -1899,7 +1902,12 @@ private struct UploadDetailView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .toolbar { toolbarContent }
         .task(id: record.id) {
-            guard let destination = backendDestination, !record.isEncrypted else { return }
+            guard !record.isEncrypted else { return }
+            if readsBucket {
+                resolvedPreview = (record.id, await appState.uploadManager.ownReadURL(for: record))
+                return
+            }
+            guard let destination = backendDestination else { return }
             let url = await BackendPreview.url(
                 for: record.objectKey,
                 destination: destination,
@@ -1924,14 +1932,21 @@ private struct UploadDetailView: View {
         appState.destinationStore.destination(for: record).flatMap { $0.kind != .s3 ? $0 : nil }
     }
 
-    /// The public link, or for WebDAV and SFTP what `BackendPreview` found.
+    /// With Aktar Edge, previews read the bucket directly, so opening the
+    /// details doesn't count a view or a download (`EdgeOwnReads`).
+    private var readsBucket: Bool {
+        EdgeOwnReads.readsBucket(appState.destinationStore.destination(for: record))
+    }
+
+    /// The public link, or for WebDAV and SFTP what `BackendPreview` found,
+    /// or with Aktar Edge a presigned link to the bucket.
     private var previewSource: URL? {
-        guard backendDestination != nil else { return record.loadableURL }
+        guard backendDestination != nil || readsBucket else { return record.loadableURL }
         return resolvedPreview?.id == record.id ? resolvedPreview?.url : nil
     }
 
     private var isResolvingPreview: Bool {
-        backendDestination != nil && !record.isEncrypted && resolvedPreview?.id != record.id
+        (backendDestination != nil || readsBucket) && !record.isEncrypted && resolvedPreview?.id != record.id
     }
 
     private var header: some View {
@@ -2063,6 +2078,8 @@ private struct UploadDetailView: View {
                         media: true
                     )
                 }
+                // With Aktar Edge, never the link through the Worker.
+                if readsBucket { return await appState.uploadManager.ownReadURL(for: record) }
                 return (try? await appState.uploadManager.temporaryURL(for: record, validFor: .hour)) ?? record.loadableURL
             }
             .id(record.id)
@@ -2335,7 +2352,10 @@ private struct ZoomedPreviewView: View {
                 Button("Done", action: dismiss)
             }
             .padding()
-            RemoteImage(url: source ?? record.loadableURL) { phase in
+            // With Aktar Edge nothing loads before the presigned link is
+            // there: the public one would count a view.
+            let readsBucket = EdgeOwnReads.readsBucket(appState.destinationStore.destination(for: record))
+            RemoteImage(url: source ?? (readsBucket ? nil : record.loadableURL), pending: source == nil && readsBucket) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().aspectRatio(contentMode: .fit)
@@ -2361,7 +2381,12 @@ private struct ZoomedPreviewView: View {
         }
         .frame(minWidth: 480, idealWidth: 760, minHeight: 360, idealHeight: 600)
         .task(id: record.id) {
-            // As in the detail view: WebDAV and SFTP may need a copy.
+            // As in the detail view: with Aktar Edge the bucket itself,
+            // WebDAV and SFTP may need a copy.
+            if EdgeOwnReads.readsBucket(appState.destinationStore.destination(for: record)) {
+                source = .some(await appState.uploadManager.ownReadURL(for: record))
+                return
+            }
             guard let destination = appState.destinationStore.destination(for: record).flatMap({ $0.kind != .s3 ? $0 : nil }) else {
                 source = .some(record.loadableURL)
                 return

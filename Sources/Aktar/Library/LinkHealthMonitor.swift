@@ -120,6 +120,8 @@ final class LinkHealthMonitor {
         /// A short link and what it should redirect to.
         let shortLink: URL?
         let shortTarget: URL?
+        /// Its destination has Aktar Edge: HEAD only.
+        let throughEdge: Bool
     }
 
     /// The uploads to check, newest first, at most 300.
@@ -150,7 +152,8 @@ final class LinkHealthMonitor {
             let short = shortLinks.filter { $0.uploadID == record.id && $0.status == .active && !ShortLinkRules.isPastExpiry($0.snapshot) }
                 .max { $0.createdAt < $1.createdAt }
             result.append(Target(id: record.id, name: record.localFilename, link: link,
-                                 shortLink: short?.url, shortTarget: short.flatMap { URL(string: $0.targetUrl) }))
+                                 shortLink: short?.url, shortTarget: short.flatMap { URL(string: $0.targetUrl) },
+                                 throughEdge: destination.edge != nil))
             if result.count == LinkHealth.maxPerRun { break }
         }
         return result
@@ -173,7 +176,7 @@ final class LinkHealthMonitor {
             func addNext() {
                 guard let target = iterator.next() else { return }
                 let consecutive = previous[target.id]?.consecutive ?? 0
-                group.addTask { (target, await Probe.check(target.link, shortLink: target.shortLink, shortTarget: target.shortTarget, consecutive: consecutive)) }
+                group.addTask { (target, await Probe.check(target.link, shortLink: target.shortLink, shortTarget: target.shortTarget, consecutive: consecutive, throughEdge: target.throughEdge)) }
             }
             for _ in 0..<LinkHealth.parallel { addNext() }
             for await (target, result) in group {
@@ -254,7 +257,7 @@ enum Probe {
         var certificateEnd: Date?
     }
 
-    static func check(_ link: URL, shortLink: URL?, shortTarget: URL?, consecutive: Int) async -> Result {
+    static func check(_ link: URL, shortLink: URL?, shortTarget: URL?, consecutive: Int, throughEdge: Bool = false) async -> Result {
         var url = link
         if let shortLink, let shortTarget {
             let answer = await request(shortLink, method: "GET", followRedirects: false)
@@ -273,7 +276,7 @@ enum Probe {
             }
         }
         var answer = await request(url, method: "HEAD", followRedirects: true)
-        if let status = answer.status, LinkHealth.usesFallback(headStatus: status) {
+        if let status = answer.status, LinkHealth.usesFallback(headStatus: status, throughEdge: throughEdge) {
             answer = await request(url, method: "GET", followRedirects: true)
         }
         if answer.offline { return Result(outcome: .init(state: .unchanged), transient: false, offline: true) }

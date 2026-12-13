@@ -317,6 +317,34 @@ extension UploadRecord {
     var loadableURL: URL? { isEdgeLimited ? nil : publicURL }
 }
 
+/// Aktar's own reads of an upload (docs/aktar-edge.md, "The owner's own
+/// clicks count too"): previews, the viewer, the transcript player and
+/// Combine. With Aktar Edge they never load the public link, which goes
+/// through the Worker and would count a view or a download (and make a
+/// `first_view` event): they read the bucket directly with a presigned
+/// request. Without Edge the public link is used as before.
+enum EdgeOwnReads {
+    enum Source: Equatable {
+        /// A presigned request to the bucket itself.
+        case bucket
+        /// The upload's own link (nil: nothing to load).
+        case link(URL?)
+    }
+
+    /// Whether Aktar reads `destination`'s files from the bucket.
+    static func readsBucket(_ destination: DestinationConfig?) -> Bool {
+        guard let destination else { return false }
+        return destination.edge != nil && destination.kind == .s3
+    }
+
+    /// Where an upload with `loadableURL` on `destination` is read from.
+    /// A limited upload is read from the bucket too: that doesn't use up
+    /// one of its downloads.
+    static func source(loadableURL: URL?, destination: DestinationConfig?) -> Source {
+        readsBucket(destination) ? .bucket : .link(loadableURL)
+    }
+}
+
 // MARK: - Local API
 
 /// The checks of the local API's E2 routes (docs/aktar-edge.md, "Local

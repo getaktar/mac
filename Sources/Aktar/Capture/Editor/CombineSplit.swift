@@ -53,12 +53,15 @@ enum CaptureCombiner {
     }
 
     /// The image of a Library upload: its capture as it looks now, else
-    /// the file through its public link (encrypted ones can't be read).
-    static func image(for record: UploadRecord) async -> CGImage? {
+    /// the file through its public link, or with Aktar Edge from the
+    /// bucket so it isn't counted (encrypted ones can't be read).
+    static func image(for record: UploadRecord, uploads: UploadManager) async -> CGImage? {
         if let id = record.captureId.flatMap(UUID.init(uuidString:)), let image = CaptureCenter.shared.currentImage(id) {
             return image
         }
-        guard !record.isEncrypted, record.mimeType.hasPrefix("image/"), let url = URL(string: record.publicURLString) else { return nil }
+        guard !record.isEncrypted, record.mimeType.hasPrefix("image/") else { return nil }
+        let readsBucket = EdgeOwnReads.readsBucket(uploads.destinationStore.destination(for: record))
+        guard let url = readsBucket ? await uploads.ownReadURL(for: record) : URL(string: record.publicURLString) else { return nil }
         guard let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 100_000_000 else { return nil }
         return CaptureImageIO.load(data).flatMap(CaptureImageIO.normalized)
@@ -329,7 +332,7 @@ extension CombineWindowController {
     /// A Library selection of images, all ticked.
     static func showRecords(_ records: [UploadRecord], appState: AppState) {
         let candidates = records.filter { $0.mimeType.hasPrefix("image/") }.prefix(CombineLayout.maxImages).map { record in
-            CombineCandidate(id: record.id.uuidString, name: record.localFilename, thumbnail: nil, load: { await CaptureCombiner.image(for: record) })
+            CombineCandidate(id: record.id.uuidString, name: record.localFilename, thumbnail: nil, load: { await CaptureCombiner.image(for: record, uploads: appState.uploadManager) })
         }
         show(candidates: Array(candidates), selected: Set(candidates.map(\.id)), appState: appState)
     }

@@ -805,9 +805,18 @@ struct LibraryViewerLayout: View {
 private struct LibraryViewerPreview: View {
     let record: UploadRecord
 
+    @Environment(AppState.self) private var appState
+    /// With Aktar Edge, the presigned link to the bucket (`EdgeOwnReads`).
+    @State private var ownRead: (id: UUID, url: URL?)?
+
+    private var readsBucket: Bool {
+        EdgeOwnReads.readsBucket(appState.destinationStore.destination(for: record))
+    }
+
     var body: some View {
-        if LibraryViewKind.of(record) == .image, !record.isEncrypted, let url = record.loadableURL {
-            RemoteImage(url: url) { phase in
+        if LibraryViewKind.of(record) == .image, !record.isEncrypted, readsBucket || record.loadableURL != nil {
+            let resolved = ownRead?.id == record.id
+            RemoteImage(url: readsBucket ? (resolved ? ownRead?.url : nil) : record.loadableURL, pending: readsBucket && !resolved) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().aspectRatio(contentMode: .fit)
@@ -817,6 +826,10 @@ private struct LibraryViewerPreview: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .id(record.id)
+            .task(id: record.id) {
+                guard readsBucket else { return }
+                ownRead = (record.id, await appState.uploadManager.ownReadURL(for: record))
+            }
         } else {
             LibraryFillThumbnail(record: record, contentMode: .fit)
                 .aspectRatio(LibraryFillThumbnail.aspect(record) ?? 4 / 3, contentMode: .fit)
