@@ -484,14 +484,28 @@ struct DestinationFormView: View {
                 }
                 .listStyle(.sidebar)
                 .scrollContentBackground(.hidden)
-                HStack(spacing: 6) {
-                    Circle().fill(AktarColor.signal).frame(width: 6, height: 6)
-                    Text("Changed from default")
+                .frame(maxHeight: .infinity)
+                // The note's space is kept out of the list, so its last
+                // item (Aktar Edge) scrolls fully into view above it.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    HStack(spacing: 6) {
+                        Circle().fill(AktarColor.signal).frame(width: 6, height: 6)
+                        Text("Changed from default")
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+                    .background {
+                        // Opaque, as the column looks: rows scroll under it.
+                        ZStack {
+                            Color(nsColor: .windowBackgroundColor)
+                            Color(nsColor: .underPageBackgroundColor).opacity(0.5)
+                        }
+                    }
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 10)
             }
             .frame(width: 168)
             .background(Color(nsColor: .underPageBackgroundColor).opacity(0.5))
