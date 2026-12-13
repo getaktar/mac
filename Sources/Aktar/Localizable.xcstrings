@@ -2104,102 +2104,264 @@
         }
       }
     },
-    "%@ short links don’t go to an https address and were skipped." : {
+    "%lld short links aren’t https addresses and were skipped." : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ Kurzlinks führen nicht zu einer https-Adresse und wurden übersprungen."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Kurzlink ist keine https-Adresse und wurde übersprungen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Kurzlinks sind keine https-Adressen und wurden übersprungen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld short link isn’t an https address and was skipped."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld short links aren’t https addresses and were skipped."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ enlaces cortos no llevan a una dirección https y se omitieron."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld enlace corto no es una dirección https y se omitió."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld enlaces cortos no son direcciones https y se omitieron."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ liens courts ne mènent pas à une adresse https et ont été ignorés."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lien court n’est pas une adresse https et a été ignoré."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld liens courts ne sont pas des adresses https et ont été ignorés."
+                }
+              }
+            }
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ tautan pendek tidak mengarah ke alamat https dan dilewati."
+            "value" : "%lld tautan pendek bukan alamat https dan dilewati."
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ link brevi non portano a un indirizzo https e sono stati saltati."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld link breve non è un indirizzo https ed è stato saltato."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld link brevi non sono indirizzi https e sono stati saltati."
+                }
+              }
+            }
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "短縮リンク %@ 件は https のアドレスではないためスキップしました。"
+            "value" : "短縮リンク %lld 件は https のアドレスではないためスキップしました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "짧은 링크 %@개는 https 주소로 연결되지 않아 건너뛰었습니다."
+            "value" : "짧은 링크 %lld개는 https 주소가 아니어서 건너뛰었습니다."
           }
         },
         "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ korte links gaan niet naar een https-adres en zijn overgeslagen."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld korte link is geen https-adres en is overgeslagen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld korte links zijn geen https-adressen en zijn overgeslagen."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pominięto krótkie linki, które nie prowadzą na adres https: %@."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pominięto %lld krótki link, który nie jest adresem https."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pominięto %lld krótkie linki, które nie są adresami https."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pominięto %lld krótkich linków, które nie są adresami https."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pominięto %lld krótkiego linku, który nie jest adresem https."
+                }
+              }
+            }
           }
         },
         "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ links curtos não levam a um endereço https e foram pulados."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld link curto não é um endereço https e foi pulado."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld links curtos não são endereços https e foram pulados."
+                }
+              }
+            }
           }
         },
         "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пропущено коротких ссылок, ведущих не на https: %@."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пропущена %lld короткая ссылка: это не https-адрес."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пропущены %lld короткие ссылки: это не https-адреса."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пропущено %lld коротких ссылок: это не https-адреса."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пропущено %lld короткой ссылки: это не https-адреса."
+                }
+              }
+            }
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ kısa bağlantı https adresine gitmediği için atlandı."
+            "value" : "%lld kısa bağlantı https adresi olmadığı için atlandı."
           }
         },
         "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пропущено коротких посилань, що ведуть не на https: %@."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пропущено %lld коротке посилання: це не https-адреса."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пропущено %lld короткі посилання: це не https-адреси."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пропущено %lld коротких посилань: це не https-адреси."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пропущено %lld короткого посилання: це не https-адреси."
+                }
+              }
+            }
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ liên kết ngắn không trỏ tới địa chỉ https nên đã bị bỏ qua."
+            "value" : "%lld liên kết ngắn không phải địa chỉ https nên đã bị bỏ qua."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 个短链接未指向 https 地址，已跳过。"
+            "value" : "%lld 个短链接不是 https 地址，已跳过。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 個短連結未指向 https 位址，已略過。"
+            "value" : "%lld 個短連結不是 https 位址，已略過。"
           }
         }
       }

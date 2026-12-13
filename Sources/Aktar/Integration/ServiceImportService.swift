@@ -124,8 +124,8 @@ final class ServiceImportService {
                     self?.run = .listing(count)
                 }
             }
-            var short: (shortLinks: [ImportShortLink], skipped: [String]) = ([], [])
-            if service == .zipline { short = EdgeImport.ziplineShortLinks(try await client.json(EdgeImport.ziplineURLsPath)) }
+            var shortLinks: [ImportShortLink] = []
+            if service == .zipline { shortLinks = EdgeImport.ziplineAllShortLinks(try await client.json(EdgeImport.ziplineURLsPath)) }
 
             // Every file not done yet.
             let uploads = appState.uploadManager
@@ -142,9 +142,12 @@ final class ServiceImportService {
                 report: { [weak self] in self?.run = .importing($0) },
                 isCancelled: { [weak self] in self?.cancelled ?? true }
             )
-            let entries = EdgeImport.redirectEntries(base: base, items: items, done: result.state.done, shortLinks: short.shortLinks)
-            var outcome = Outcome(service: service, targetID: targetID, result: result, shortLinks: short.shortLinks.count,
-                                  skippedShortLinks: short.skipped.count, entries: entries, edge: .none)
+            // Short links are matched to the imported files first, then
+            // the ones still not https are skipped.
+            let redirects = EdgeImport.redirects(base: base, items: items, done: result.state.done, shortLinks: shortLinks)
+            let entries = redirects.entries
+            var outcome = Outcome(service: service, targetID: targetID, result: result, shortLinks: redirects.shortLinks,
+                                  skippedShortLinks: redirects.skippedShortLinks, entries: entries, edge: .none)
             if result.cancelled {
                 run = .finished(outcome)
                 return

@@ -316,6 +316,28 @@ final class EdgeImportTests: XCTestCase {
 
     // MARK: - Old links and counts
 
+    /// A short link to an imported file's old URL is matched before the
+    /// https check, also when it's written with http://; the ones still not
+    /// https after that are skipped and counted.
+    func testShortLinksMatchedBeforeTheHTTPSCheck() {
+        let base = "https://zip.example.com"
+        let items = [Self.item("Kq3x9")]
+        let done = ["Kq3x9": "https://files.example.com/2026/Kq3x9.png"]
+        let json: [[String: Any]] = [
+            ["code": "abc", "destination": "http://zip.example.com/u/Kq3x9.png", "views": 3],
+            ["vanity": "plain", "destination": "http://example.com/page"],
+            ["code": "ok", "destination": "https://example.com/docs"],
+        ]
+        let all = EdgeImport.ziplineAllShortLinks(json)
+        XCTAssertEqual(all.map(\.path), ["/go/abc", "/go/plain", "/go/ok"])
+        let result = EdgeImport.redirects(base: base, items: items, done: done, shortLinks: all)
+        XCTAssertEqual(result.shortLinks, 2)
+        XCTAssertEqual(result.skippedShortLinks, 1)
+        XCTAssertTrue(result.entries.contains(.init(old: "https://zip.example.com/go/abc", new: "https://files.example.com/2026/Kq3x9.png")))
+        XCTAssertTrue(result.entries.contains(.init(old: "https://zip.example.com/go/ok", new: "https://example.com/docs")))
+        XCTAssertFalse(result.entries.contains { $0.old.hasSuffix("/go/plain") })
+    }
+
     func testRedirectEntriesAndShortLinks() throws {
         let base = "https://zip.example.com"
         let items = [Self.item("Kq3x9"), Self.item("gone")]

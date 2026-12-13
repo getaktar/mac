@@ -246,22 +246,26 @@ enum EdgeImport {
     }
 
     /// Zipline's `GET /api/user/urls`: short links with an https
-    /// destination, and the paths of the ones skipped.
+    /// destination, and the paths of the ones skipped, before any is
+    /// matched to an imported file (the import itself uses
+    /// `ziplineAllShortLinks` and `redirects`, which match first).
     static func ziplineShortLinks(_ json: Any?) -> (shortLinks: [ImportShortLink], skipped: [String]) {
+        let all = ziplineAllShortLinks(json)
+        return (all.filter { isHTTPS($0.destination) }, all.filter { !isHTTPS($0.destination) }.map(\.path))
+    }
+
+    /// Every short link of `GET /api/user/urls`, whatever its destination.
+    static func ziplineAllShortLinks(_ json: Any?) -> [ImportShortLink] {
         let list = json as? [Any] ?? (json as? [String: Any])?["urls"] as? [Any] ?? []
-        var shortLinks: [ImportShortLink] = []
-        var skipped: [String] = []
-        for entry in list {
+        return list.compactMap { entry in
             guard let url = entry as? [String: Any], let code = text(url["vanity"]) ?? text(url["code"]),
-                  let destination = text(url["destination"]) else { continue }
-            let path = encodePath("/go/" + code)
-            if destination.lowercased().hasPrefix("https://") {
-                shortLinks.append(ImportShortLink(path: path, destination: destination, views: count(url["views"]) ?? 0))
-            } else {
-                skipped.append(path)
-            }
+                  let destination = text(url["destination"]) else { return nil }
+            return ImportShortLink(path: encodePath("/go/" + code), destination: destination, views: count(url["views"]) ?? 0)
         }
-        return (shortLinks, skipped)
+    }
+
+    private static func isHTTPS(_ url: String) -> Bool {
+        url.lowercased().hasPrefix("https://")
     }
 
     /// XBackBone uploads from the vectors' query.
@@ -494,6 +498,16 @@ enum EdgeImport {
     /// destination. Unpublished XBackBone files are imported but get no
     /// redirects: their old links were open to their owner only.
     static func redirectEntries(base: String, items: [ImportItem], done: [String: String], shortLinks: [ImportShortLink]) -> [RedirectEntry] {
+        redirects(base: base, items: items, done: done, shortLinks: shortLinks).entries
+    }
+
+    /// `redirectEntries`, with the short links whose target still isn't an
+    /// https address once matched (the Worker takes https only) left out
+    /// and counted. A short link to an imported file's old URL is matched
+    /// first, also when it's written with `http://` and the file's old URL
+    /// with `https://`, so it gets the file's new https link.
+    static func redirects(base: String, items: [ImportItem], done: [String: String],
+                          shortLinks: [ImportShortLink]) -> (entries: [RedirectEntry], shortLinks: Int, skippedShortLinks: Int) {
         var entries: [RedirectEntry] = []
         var byOldURL: [String: String] = [:]
         for item in items where item.published != false {
@@ -503,11 +517,25 @@ enum EdgeImport {
                 byOldURL[old] = link
             }
         }
-        for short in shortLinks {
-            let target = byOldURL[short.destination] ?? encodeOldURL(short.destination).flatMap { byOldURL[$0] } ?? short.destination
-            entries.append(RedirectEntry(old: base + short.path, new: target))
+        func imported(_ url: String) -> String? {
+            byOldURL[url] ?? encodeOldURL(url).flatMap { byOldURL[$0] }
         }
-        return entries
+        var made = 0
+        var skipped = 0
+        for short in shortLinks {
+            var target = imported(short.destination)
+            if target == nil, short.destination.lowercased().hasPrefix("http://") {
+                target = imported("https://" + short.destination.dropFirst("http://".count))
+            }
+            let resolved = target ?? short.destination
+            guard isHTTPS(resolved) else {
+                skipped += 1
+                continue
+            }
+            entries.append(RedirectEntry(old: base + short.path, new: resolved))
+            made += 1
+        }
+        return (entries, made, skipped)
     }
 
     /// The old hosts the redirects are for (lowercased, in order of first use).

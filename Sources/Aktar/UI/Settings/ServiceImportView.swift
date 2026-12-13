@@ -298,7 +298,7 @@ struct ServiceImportView: View {
                     .foregroundStyle(outcome.result.progress.failed == 0 ? .green : .orange)
                     .fixedSize(horizontal: false, vertical: true)
                 if outcome.skippedShortLinks > 0 {
-                    Text("\(outcome.skippedShortLinks.formatted()) short links don\u{2019}t go to an https address and were skipped.")
+                    Text("\(outcome.skippedShortLinks) short links aren\u{2019}t https addresses and were skipped.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
