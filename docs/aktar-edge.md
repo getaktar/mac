@@ -361,7 +361,11 @@ don't start at byte 0 count as nothing (a video seeking isn't a new view).
 The first counted request of a key makes a `first_view` event.
 
 The owner's own clicks count too (there's no way to tell); the app notes
-"Includes your own visits." under the numbers.
+"Includes your own visits." under the numbers. The apps' own reads never
+go through Edge: Library previews, thumbnails, Quick Look, link health
+checks and copies read the bucket directly (signed S3 requests, or the
+backend's own API), so opening a record doesn't count a view or a download
+and never makes a `first_view` event.
 
 Rejected: Cloudflare's GraphQL Analytics without a Worker. It needs a token
 with analytics read kept on every device, counts per URL only on paid
@@ -649,7 +653,9 @@ to Edge…** (route mode only, token sheet, `POST /zones/{z}/workers/routes`
 for `<old host>/*` when it's a zone in the account). Without Edge, or as
 well, **Export Redirect Map…** saves the map as CSV (`old URL,new URL`), as a
 Cloudflare/Netlify `_redirects` file (`/path new-url 301`) or as an nginx
-`map` block, the user's choice.
+`map` block, the user's choice. The suggested file names are `redirects.csv`,
+`_redirects` (exactly, no extension: Pages and Netlify read only that
+name) and `redirects.nginx.conf`, and the save panel keeps them as they are.
 
 Short links (Zipline URLs) become redirects only (no upload).
 
@@ -671,8 +677,11 @@ Short links (Zipline URLs) become redirects only (no upload).
 - **Short links.** Each Zipline URL becomes a redirect from
   `/go/<vanity or code>`; when its destination is the old URL of an
   imported file the target is that file's new link, else the destination
-  as it is. Destinations that aren't https are skipped (the Worker takes
-  https targets only) and counted in the summary.
+  as it is (the old URL is matched before the https check, so a short
+  link to an `http://` old file URL still gets the file's new https
+  link). Destinations that are still not https after that are skipped (the
+  Worker takes https targets only) and counted in the summary ("1 short
+  link isn't" / "{n} short links aren't" an https address).
 - **Counts.** `POST stats/import` with the new object key of each file and
   the service's views (as `views`), in batches of 5000, only for files with
   views above 0 and only once per file (the Worker adds them up, so the
@@ -693,7 +702,9 @@ Short links (Zipline URLs) become redirects only (no upload).
   and sent only to the service's own address (not to a CDN host in a
   file's `url`).
 - **Imported uploads** get no Delete After, no copied link, no notification,
-  no short link and no share page; the record keeps the service's date and
+  no short link and no share page, and never reuse an existing upload's
+  link (Reuse Links for Duplicate Files is ignored: every imported file is
+  uploaded and gets its own record); the record keeps the service's date and
   the redirect target is the permanent public link (not a signed one).
 - **Extra hosts.** A route made by **Add <old host> to Edge…** is kept in
   `edge.hosts` (`[{"host", "zoneId", "routeId"}]`, optional) so Remove
