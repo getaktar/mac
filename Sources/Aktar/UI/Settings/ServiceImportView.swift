@@ -354,8 +354,9 @@ struct ServiceImportView: View {
     private func export(_ entries: [EdgeImport.RedirectEntry], format: EdgeImport.MapFormat) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = format.fileName
-        panel.allowedContentTypes = format == .csv ? [.commaSeparatedText] : [.plainText]
+        panel.allowedContentTypes = format.savePanelTypes
         panel.allowsOtherFileTypes = true
+        panel.isExtensionHidden = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try Data(EdgeImport.redirectMap(entries, format: format).utf8).write(to: url, options: .atomic)

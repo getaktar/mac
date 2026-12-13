@@ -1,4 +1,5 @@
 import SQLite3
+import UniformTypeIdentifiers
 import XCTest
 
 /// Import from Zipline, XBackBone and chibisafe (docs/aktar-edge.md, N4)
@@ -147,6 +148,16 @@ final class EdgeImportTests: XCTestCase {
         let rows = try XCTUnwrap((xbackbone["input"] as? [String: Any])?["rows"] as? [[String: Any]])
         let expected = try XCTUnwrap(xbackbone["expected"] as? [String: Any])
         Self.assertItems(EdgeImport.xbackboneItems(rows, base: base), try XCTUnwrap(expected["items"] as? [[String: Any]]))
+    }
+
+    /// The save panel keeps the names as they are: no ".txt" added.
+    func testRedirectMapFileNames() {
+        XCTAssertEqual(EdgeImport.MapFormat.csv.fileName, "redirects.csv")
+        XCTAssertEqual(EdgeImport.MapFormat.redirects.fileName, "_redirects")
+        XCTAssertEqual(EdgeImport.MapFormat.nginx.fileName, "redirects.nginx.conf")
+        XCTAssertEqual(EdgeImport.MapFormat.csv.savePanelTypes, [.commaSeparatedText])
+        XCTAssertEqual(EdgeImport.MapFormat.redirects.savePanelTypes, [])
+        XCTAssertEqual(EdgeImport.MapFormat.nginx.savePanelTypes, [])
     }
 
     func testRedirectMaps() throws {

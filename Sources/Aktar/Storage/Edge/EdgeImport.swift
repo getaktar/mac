@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SQLite3
+import UniformTypeIdentifiers
 
 // N4 (docs/aktar-edge.md, "Import from Zipline, XBackBone and chibisafe"):
 // reading another service's listing, the old URLs of its files and short
@@ -629,6 +630,16 @@ enum EdgeImport {
             case .csv: "redirects.csv"
             case .redirects: "_redirects"
             case .nginx: "redirects.nginx.conf"
+            }
+        }
+
+        /// The save panel's file types. None for `_redirects` and the nginx
+        /// file: a plain text type made the panel add ".txt", and Pages and
+        /// Netlify read only a file named exactly `_redirects`.
+        var savePanelTypes: [UTType] {
+            switch self {
+            case .csv: [.commaSeparatedText]
+            case .redirects, .nginx: []
             }
         }
 
