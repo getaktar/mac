@@ -65,6 +65,14 @@ hyphen, cut to 63 characters, no trailing hyphen), with:
 | `BUCKET` | R2 bucket | The destination's bucket (R2 destinations; absent when every origin is S3, O4) |
 | `EDGE_KEY` | secret text | The edge key (below) |
 
+**One destination per Worker.** Before setup the app compares the name it
+would use with `edge.worker` of every other destination on this device; on
+a match (the old bucket after a move, or two buckets with the same name at
+different services) **Set Up Aktar Edge…** is disabled with "This bucket's
+Worker already serves {destination}. Remove Edge there first." (no request
+is made). Setting up again on the destination that has it (reinstall) stays
+allowed.
+
 Two ways to reach it, picked by the app:
 
 - **Route** (`mode: "route"`): the destination's public base URL is a
@@ -677,6 +685,10 @@ Short links (Zipline URLs) become redirects only (no upload).
   another target starts over);
   a second run skips done ids and still sends all redirects and counts.
   Removed when an import finishes with nothing failed.
+- **Targets.** Any destination the app can upload to, except ones that
+  encrypt uploads (their files can't be opened from a redirect).
+- **Unpublished XBackBone files** (`published` 0) are imported but get no
+  redirects (their old links were open to their owner only).
 - **Token.** The service token is used for the import only, never saved,
   and sent only to the service's own address (not to a CDN host in a
   file's `url`).
