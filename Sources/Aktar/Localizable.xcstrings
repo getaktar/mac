@@ -96448,7 +96448,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu bucket’ın erişim anahtarların Worker’da, edge anahtarıyla şifrelenmiş olarak saklanır."
+            "value" : "Bu bucket’ın erişim anahtarları Worker’da, edge anahtarıyla şifrelenmiş olarak saklanır."
           }
         },
         "uk" : {
