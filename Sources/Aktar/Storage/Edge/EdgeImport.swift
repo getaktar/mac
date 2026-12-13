@@ -483,11 +483,12 @@ enum EdgeImport {
     /// Every old URL of an imported file to its new link, then each short
     /// link from `/go/<code>` on the service's address: to the new link
     /// when its destination is an imported file's old URL, else to the
-    /// destination.
+    /// destination. Unpublished XBackBone files are imported but get no
+    /// redirects: their old links were open to their owner only.
     static func redirectEntries(base: String, items: [ImportItem], done: [String: String], shortLinks: [ImportShortLink]) -> [RedirectEntry] {
         var entries: [RedirectEntry] = []
         var byOldURL: [String: String] = [:]
-        for item in items {
+        for item in items where item.published != false {
             guard let link = done[item.sourceId] else { continue }
             for old in item.oldURLs {
                 entries.append(RedirectEntry(old: old, new: link))

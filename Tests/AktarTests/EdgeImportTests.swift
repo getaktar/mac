@@ -327,6 +327,19 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertEqual(redirects[0], .init(host: "zip.example.com", path: "/u/Kq3x9.png", target: "https://files.example.com/2026/Kq3x9.png", source: "zipline"))
     }
 
+    func testUnpublishedXBackBoneFilesGetNoRedirects() throws {
+        let xbackbone = try section("xbackbone")
+        let base = try XCTUnwrap(xbackbone["base"] as? String)
+        let rows = try XCTUnwrap((xbackbone["input"] as? [String: Any])?["rows"] as? [[String: Any]])
+        let items = EdgeImport.xbackboneItems(rows, base: base)
+        XCTAssertEqual(items.map(\.published), [true, false])
+        let done = ["5f8a2b": "https://files.example.com/diagram%20final.png", "9e7d": "https://files.example.com/notes"]
+        let entries = EdgeImport.redirectEntries(base: base, items: items, done: done, shortLinks: [])
+        XCTAssertEqual(entries.map(\.old), items[0].oldURLs, "only the published file")
+        XCTAssertFalse(EdgeImport.redirectMap(entries, format: .csv).contains("9e7d"), "left out of the map too")
+        XCTAssertTrue(EdgeImport.edgeRedirects(entries, source: .xbackbone).allSatisfy { !$0.path.contains("9e7d") })
+    }
+
     func testSendToEdgeBatchesAndCountsOnce() async throws {
         let items = (0..<6001).map { Self.item("f\($0)", views: $0 == 0 ? 0 : 1) }
         var state = ImportState(service: .zipline, base: "https://zip.example.com", targetId: "T")
