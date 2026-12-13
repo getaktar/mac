@@ -350,6 +350,14 @@ struct LibrarySkeletonRows: View {
     }
 }
 
+extension UploadJob {
+    /// Going up right now (not waiting, offline or done).
+    var isSending: Bool {
+        if case .uploading = state { return true }
+        return false
+    }
+}
+
 /// Uploads that failed or wait in the queue, for the views that show them.
 extension UploadManager {
     var failedJobs: [UploadJob] {

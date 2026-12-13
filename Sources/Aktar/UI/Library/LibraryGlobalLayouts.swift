@@ -35,7 +35,9 @@ struct LibraryBoardLayout: View {
     var body: some View {
         let columns = columns
         let largest = max(1, columns.map(\.bytes).max() ?? 1)
-        let queued = appState.uploadManager.queuedJobs + appState.uploadManager.failedJobs
+        // Uploads under way show in their destination's column; the Outbox
+        // keeps what waits or failed.
+        let queued = appState.uploadManager.queuedJobs.filter { !$0.isSending } + appState.uploadManager.failedJobs
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(columns) { column in
@@ -83,6 +85,10 @@ struct LibraryBoardLayout: View {
                 .font(.caption).foregroundStyle(.secondary)
             ScrollView {
                 LazyVStack(spacing: 8) {
+                    // A copy dragged here (or any upload to it) while it goes up.
+                    ForEach(appState.uploadManager.jobs.filter { $0.isSending && $0.destination.id == column.id }) { job in
+                        sendingCard(job)
+                    }
                     ForEach(column.records) { record in card(record) }
                 }
             }
@@ -142,6 +148,32 @@ struct LibraryBoardLayout: View {
         .contextMenu { context.menu(record) }
         .draggable(context.dragPayload(for: record))
         .help(copyHelp(record))
+    }
+
+    /// An upload going to this column's destination, with its progress.
+    private func sendingCard(_ job: UploadJob) -> some View {
+        HStack(spacing: 10) {
+            KindTile(filename: job.displayName)
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(job.displayName).lineLimit(1).truncationMode(.middle)
+                if case .uploading(let progress) = job.state {
+                    ProgressView(value: progress).tint(AktarColor.signal)
+                }
+                if job.isDownloading {
+                    Text("Downloading the link\u{2026}").font(.caption).foregroundStyle(.secondary)
+                } else if job.resuming {
+                    Text("Resuming upload\u{2026}").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Uploading\u{2026}").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(AktarColor.signal.opacity(0.35)))
     }
 
     private func outbox(_ jobs: [UploadJob]) -> some View {
