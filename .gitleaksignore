@@ -17,3 +17,8 @@ Tests/AktarTests/MirrorDestinationsTests.swift:generic-api-key:165
 Tests/AktarTests/MirrorDestinationsTests.swift:generic-api-key:166
 docs/sensitive-info-vectors.json:stripe-access-token:152
 docs/sensitive-info-vectors.json:jwt:234
+# Aktar Edge test vectors: the link key and signed link tokens made from a test key.
+docs/edge/edge-vectors.json:generic-api-key:11
+docs/edge/edge-vectors.json:generic-api-key:19
+docs/edge/edge-vectors.json:generic-api-key:28
+docs/edge/edge-vectors.json:generic-api-key:37
