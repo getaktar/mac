@@ -100,6 +100,7 @@ struct EdgeFormSection: View {
 
         notificationsSection(edge)
         alsoSendToSection(edge)
+        commentsSection(edge)
 
         Section {
             HStack {
@@ -183,6 +184,34 @@ struct EdgeFormSection: View {
             Text("Aktar checks for new events when it starts and every 15 minutes while it\u{2019}s running.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Comments (E4)
+
+    private var commentsBinding: Binding<Bool> {
+        Binding(
+            get: { destination?.edge?.comments ?? false },
+            set: { value in appState.destinationStore.updateEdge(for: destinationID) { $0.comments = value } }
+        )
+    }
+
+    private func commentsSection(_ edge: EdgeSettings) -> some View {
+        Section {
+            Toggle("Comments and reactions on new share pages", isOn: commentsBinding)
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(edge.turnstileSiteKey != nil
+                    ? LocalizedStringKey("Comments are checked by Turnstile.")
+                    : LocalizedStringKey("Comments are checked by rate limits only."))
+                Text("Turn them on or off for one page, and delete comments, in the Library details.")
+                if edge.mode == .workersDev {
+                    Text("A page with comments is copied with its workers.dev link, since only pages served by Edge show them.")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

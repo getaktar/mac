@@ -510,18 +510,21 @@ extension UploadManager {
         )
         let days = deleteAfterDays.flatMap { $0 > 0 && ExpiryRuleStore.shared.durations(host.id).contains($0) ? $0 : nil }
         let pageKey = LibraryGalleryBuilder.pageKey(deleteAfterDays: days)
-        let (pageLink, pageSignedUntil) = try await link(toKey: pageKey, destination: host, provider: hostProvider)
+        let (bucketPageLink, pageSignedUntil) = try await link(toKey: pageKey, destination: host, provider: hostProvider)
         let pageExpiry = days.map { Date.now.addingTimeInterval(TimeInterval($0) * 86_400) }
         let expires = Self.pageExpiry(fileExpiries + [pageSignedUntil, pageExpiry])
         let page = SharePage(kind: .gallery, lang: Self.pageLanguage, created: .now, expires: expires, files: files)
         try await writePage(page, key: pageKey, provider: hostProvider, destination: host)
+        // Comments and reactions when the host's Edge turns them on (E4).
+        let feedbackOn = turnOnEdgeFeedback(kind: page.kind, pageKey: pageKey, destination: host)
+        let pageLink = edgeFeedbackLink(bucketPageLink, pageKey: pageKey, destination: host, commentsOn: feedbackOn)
         let title = LibraryGalleryBuilder.title(members)
         let gallery = LibraryGallery(destinationID: host.id, pageKey: pageKey, memberIDs: members.map(\.id), title: title,
                                      expiresAt: expires, pageURL: pageLink.absoluteString)
         repository.library.insertGallery(gallery)
         // The shortener shortens it when the host shortens links.
         var copied = pageLink
-        if case .created(let pending) = await shortLinks.shorten(pageLink, destination: host, temporaryExpiresAt: pageSignedUntil,
+        if case .created(let pending) = await shortLinks.shorten(pageLink, destination: host, temporaryExpiresAt: pageLink == bucketPageLink ? pageSignedUntil : nil,
                                                                  uploadExpiresAt: pageExpiry, isFolderFile: false),
            let short = URL(string: pending.created.shortUrl) {
             shortLinks.store(pending, uploadID: gallery.id)

@@ -32,7 +32,7 @@ final class EdgeEventsTests: XCTestCase {
         XCTAssertEqual(result.notes.map(\.recordID), [record1, record2, record1])
         XCTAssertEqual(result.notes[0].body, "a.png was opened for the first time.")
         XCTAssertEqual(result.notes[1].body, "report.pdf: the last allowed download is done. The file was deleted.")
-        XCTAssertEqual(result.notes[2].body, "a.png: " + String(repeating: "x", count: 100))
+        XCTAssertEqual(result.notes[2].body, "a.png: " + String(repeating: "x", count: 100) + "\u{2026}")
         XCTAssertEqual(result.state.last, 10)
         XCTAssertEqual(result.state.firstViews, [record1])
 

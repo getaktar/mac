@@ -1889,6 +1889,7 @@ private struct UploadDetailView: View {
                 ShortLinkSection(record: record)
                 EdgeStatsSection(record: record)
                 EdgeLinksSection(record: record)
+                EdgeCommentsSection(record: record)
                 LibraryDetailSection(record: record)
                 detailsSection
             }

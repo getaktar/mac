@@ -231,7 +231,7 @@ extension UploadManager {
                 expiries.append(entry.expiresAt)
                 expiries.append(signedUntil)
             }
-            let (pageLink, pageSignedUntil) = try await link(toKey: pageKey, destination: destination, provider: provider)
+            let (bucketPageLink, pageSignedUntil) = try await link(toKey: pageKey, destination: destination, provider: provider)
             expiries.append(pageSignedUntil)
             var page = SharePage(
                 kind: single ? .file : .gallery, lang: Self.pageLanguage, created: .now,
@@ -242,6 +242,8 @@ extension UploadManager {
                 page.steps = true
             }
             try await writePage(page, key: pageKey, provider: provider, destination: destination)
+            let feedbackOn = action?.isUndoing == true ? false : turnOnEdgeFeedback(kind: page.kind, pageKey: pageKey, destination: destination)
+            let pageLink = edgeFeedbackLink(bucketPageLink, pageKey: pageKey, destination: destination, commentsOn: feedbackOn)
             for entry in entries where entry.isNew {
                 if let id = entry.recordID, let record = repository.record(id: id) { record.sharePageKey = pageKey }
             }
@@ -392,9 +394,10 @@ extension UploadManager {
         )
         let pageKey = SharePages.pageKey(forFileKey: record.objectKey)
         try await writePage(page, key: pageKey, provider: provider, destination: destination)
+        let feedbackOn = turnOnEdgeFeedback(kind: page.kind, pageKey: pageKey, destination: destination)
         record.sharePageKey = pageKey
         repository.save()
         guard let url = record.sharePageURL else { throw StorageError.invalidPublicBaseURL }
-        return (url, true)
+        return (edgeFeedbackLink(url, pageKey: pageKey, destination: destination, commentsOn: feedbackOn), true)
     }
 }

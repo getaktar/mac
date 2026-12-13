@@ -1223,6 +1223,8 @@ final class UploadManager {
                 let thumbnail = await thumbnailTask?.value
                 var share: ShareOutcome?
                 var shareFailure: String?
+                // Comments and reactions turned on for the new page (E4).
+                var feedbackOn = false
                 if encrypting || ownPage {
                     try await self.takeBackIfCancelled(job, objectKey: objectKey, provider: provider)
                     let thumbnailKey = encrypting ? nil : await self.updateBucketThumbnails(thumbnail, objectKey: objectKey, destination: destination, provider: provider)
@@ -1245,6 +1247,9 @@ final class UploadManager {
                         )
                         // While its link is closed the page is rebuilt aside.
                         try await self.writePage(page, key: self.pageWriteKey(pageKey, destinationID: destination.id), provider: provider, destination: destination)
+                        if job.input.replacing == nil {
+                            feedbackOn = self.turnOnEdgeFeedback(kind: page.kind, pageKey: pageKey, destination: destination)
+                        }
                         share = ShareOutcome(pageKey: pageKey, fileLink: fileLink, fragment: encryptionKeys?.fragment, keys: encryptionKeys)
                     } catch let error as CancellationError {
                         throw error
@@ -1272,13 +1277,15 @@ final class UploadManager {
                     // The page's link (without an encrypted one's key) is what's
                     // shortened and copied.
                     let (pageLink, pageSignedUntil) = try await self.link(toKey: share.pageKey, destination: destination, provider: provider)
-                    link = pageLink
+                    // In workers.dev mode a page with comments is copied
+                    // with the Edge host, so it goes through the Worker.
+                    link = self.edgeFeedbackLink(pageLink, pageKey: share.pageKey, destination: destination, commentsOn: feedbackOn)
                     shortening = job.input.shortLink == false
                         ? .skipped
                         : await self.shortLinks.shorten(
-                            pageLink,
+                            link,
                             destination: destination,
-                            temporaryExpiresAt: pageSignedUntil,
+                            temporaryExpiresAt: link == pageLink ? pageSignedUntil : nil,
                             uploadExpiresAt: job.expiryDays.map { Date.now.addingTimeInterval(TimeInterval($0) * 86_400) },
                             isFolderFile: false,
                             explicit: job.input.shortLink == true

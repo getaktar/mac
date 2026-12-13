@@ -120,8 +120,10 @@ enum EdgeEventPlanner {
                             ? String(localized: "\(ref.name): the last allowed download is done. The file was deleted.")
                             : String(localized: "\(ref.name): the last allowed download is done."))
         case .comment:
-            let text = String((detail ?? "").prefix(100))
-            return Note(kind: kind, recordID: ref.id, title: String(localized: "New comment"), body: "\(ref.name): \(text)")
+            // The comment on one line, cut at 100 characters; the Worker
+            // sends up to 140 of it.
+            let text = EdgeFeedback.snippet(detail ?? "")
+            return Note(kind: kind, recordID: ref.id, title: String(localized: "New comment"), body: text.isEmpty ? ref.name : "\(ref.name): \(text)")
         }
     }
 }
