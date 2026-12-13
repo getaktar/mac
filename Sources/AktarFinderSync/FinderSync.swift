@@ -25,6 +25,17 @@ final class FinderSync: FIFinderSync {
         controller.setBadgeImage(Self.badge("clock.fill", color: .systemOrange), label: "Uploading", forBadgeIdentifier: Self.pendingBadge)
         reload()
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(indexChanged), name: FinderRequest.indexChanged, object: nil)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(pinged), name: FinderRequest.ping, object: nil)
+        Self.pong()
+    }
+
+    /// Tells the app's Settings the extension is on (`FinderRequest.ping`).
+    private static func pong() {
+        DistributedNotificationCenter.default().postNotificationName(FinderRequest.pong, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+
+    @objc private func pinged(_ notification: Notification) {
+        Self.pong()
     }
 
     deinit {

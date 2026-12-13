@@ -99,6 +99,13 @@ struct FinderRequest: Equatable, Sendable {
     static let notification = Notification.Name("com.getaktar.mac.finder-request")
     /// Posted by the app when it wrote a new index.
     static let indexChanged = Notification.Name("com.getaktar.mac.finder-index")
+    /// Posted by the app to ask whether the extension runs; a running
+    /// extension answers with `pong`, and also posts it when Finder starts
+    /// it. `FIFinderSyncController.isExtensionEnabled` alone can't be
+    /// trusted: on macOS 27 it said no while the extension was on and
+    /// running.
+    static let ping = Notification.Name("com.getaktar.mac.finder-ping")
+    static let pong = Notification.Name("com.getaktar.mac.finder-pong")
 
     enum Action: String, Sendable {
         case copyTemporaryLink = "temporary-link"

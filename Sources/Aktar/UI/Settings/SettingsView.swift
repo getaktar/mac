@@ -1086,9 +1086,16 @@ private struct OutputSettingsView: View {
 }
 
 /// Finder badges and menu (docs/checks-and-extras.md, part 5): the
-/// extension is off until the user turns it on in System Settings.
+/// extension is off until the user turns it on in System Settings. It
+/// counts as on when the system says so or when the running extension
+/// answers a ping (`FinderRequest.ping`): on macOS 27
+/// `isExtensionEnabled` said no while the extension was on and running.
 private struct FinderExtensionSection: View {
-    @State private var enabled = FIFinderSyncController.isExtensionEnabled
+    @State private var systemSaysOn = FIFinderSyncController.isExtensionEnabled
+    @State private var answered = false
+    @State private var pongObserver: NSObjectProtocol?
+
+    private var enabled: Bool { systemSaysOn || answered }
 
     var body: some View {
         SettingsSection(title: "Finder") {
@@ -1098,9 +1105,10 @@ private struct FinderExtensionSection: View {
                         Text("Badges and menu in Finder")
                         Text(enabled
                              ? "On: uploaded files show a badge, and right-clicking them copies their link."
-                             : "Off: turn on Aktar under Finder in System Settings to see which files were uploaded and copy their links from Finder.")
+                             : "Off: click Turn On\u{2026} and switch on Aktar in System Settings to see which files were uploaded and copy their links from Finder.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     Button(enabled ? "Manage\u{2026}" : "Turn On\u{2026}") {
@@ -1110,8 +1118,26 @@ private struct FinderExtensionSection: View {
                 .padding(12)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            enabled = FIFinderSyncController.isExtensionEnabled
+        .onAppear {
+            pongObserver = DistributedNotificationCenter.default().addObserver(forName: FinderRequest.pong, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { answered = true }
+            }
+            check()
         }
+        .onDisappear {
+            if let pongObserver { DistributedNotificationCenter.default().removeObserver(pongObserver) }
+            pongObserver = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            check()
+        }
+    }
+
+    /// Asks again, back from System Settings: the extension stops when it's
+    /// turned off, so only a fresh answer counts.
+    private func check() {
+        systemSaysOn = FIFinderSyncController.isExtensionEnabled
+        answered = false
+        DistributedNotificationCenter.default().postNotificationName(FinderRequest.ping, object: nil, userInfo: nil, deliverImmediately: true)
     }
 }

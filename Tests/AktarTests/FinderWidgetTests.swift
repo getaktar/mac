@@ -52,6 +52,15 @@ final class FinderWidgetTests: XCTestCase {
         XCTAssertNil(FinderRequest("show|\(id.uuidString)"))
     }
 
+    func testPingAndPongAreDistinctAppNotifications() {
+        XCTAssertNotEqual(FinderRequest.ping, FinderRequest.pong)
+        for name in [FinderRequest.ping, FinderRequest.pong] {
+            XCTAssertTrue(name.rawValue.hasPrefix("com.getaktar.mac."))
+            XCTAssertNotEqual(name, FinderRequest.notification)
+            XCTAssertNotEqual(name, FinderRequest.indexChanged)
+        }
+    }
+
     func testWidgetLinks() {
         XCTAssertEqual(WidgetSnapshot.link(.paste, token: "abc")?.absoluteString, "aktar://widget/paste?token=abc")
         XCTAssertEqual(WidgetSnapshot.showLink(id: "X")?.absoluteString, "aktar://widget/show?id=X")
