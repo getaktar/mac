@@ -19,6 +19,8 @@ struct EdgeFormSection: View {
 
     @State private var health: Health = .checking
     @State private var sheet: EdgeSetupView.Mode?
+    /// Move and Keep Links (O4): true to pick a target, false for the saved move.
+    @State private var moveSheet: Bool?
     /// Also send to (E1): the Worker's own settings, read when the section opens.
     @State private var notifyURL = ""
     @State private var notifyFormat: EdgeRemoteConfig.Format = .ntfy
@@ -47,6 +49,24 @@ struct EdgeFormSection: View {
                     .environment(appState)
             }
         }
+        .sheet(item: Binding(get: { moveSheet.map(MoveSheetItem.init) }, set: { moveSheet = $0?.picking })) { item in
+            if let destination {
+                EdgeMoveView(destination: destination, picking: item.picking)
+                    .environment(appState)
+            }
+        }
+    }
+
+    private struct MoveSheetItem: Identifiable {
+        let picking: Bool
+        var id: Bool { picking }
+    }
+
+    private var moveService: EdgeMoveService { EdgeMoveService.shared }
+
+    /// The move this destination is part of, as source or target.
+    private var liveMove: EdgeMoveState? {
+        moveService.liveState(for: destinationID, store: appState.destinationStore)
     }
 
     private struct SheetItem: Identifiable {
@@ -55,12 +75,24 @@ struct EdgeFormSection: View {
     }
 
     private var setUpSection: some View {
-        Section {
+        let option = destination.flatMap(EdgeMove.setupOption) ?? .r2
+        return Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Counts, download limits, longer private links and comments, run by a Worker in your own Cloudflare account.")
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Set Up Aktar Edge\u{2026}") { sheet = .install }
-                    .disabled(!isSaved)
+                if case .unavailable(let reason) = option {
+                    Text(verbatim: reason)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if liveMove == nil {
+                    // A move's destinations get Edge from the move.
+                    Button("Set Up Aktar Edge\u{2026}") { sheet = .install }
+                        .disabled(!isSaved)
+                }
+            }
+            if let move = liveMove {
+                moveRows(move)
             }
         } header: {
             Text(verbatim: "Aktar Edge")
@@ -69,6 +101,65 @@ struct EdgeFormSection: View {
                 Text("Save the destination first, then set up Aktar Edge.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else if option == .s3, liveMove == nil {
+                Text("Edge runs on this destination\u{2019}s own domain, which has to be on your Cloudflare account.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: - Move and Keep Links (O4)
+
+    /// Offered in route mode (links on the destination's own domain).
+    @ViewBuilder
+    private func moveSection(_ edge: EdgeSettings, destination: DestinationConfig) -> some View {
+        if let move = liveMove {
+            Section {
+                moveRows(move)
+            } header: {
+                Text("Move and Keep Links")
+            }
+        } else if EdgeMove.canMove(destination), moveService.liveState(appState.destinationStore) == nil {
+            // One move at a time on this Mac.
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Copy the files to another S3-compatible destination. Links on \(edge.host) keep working during and after the move.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Move and Keep Links\u{2026}") { moveSheet = true }
+                }
+            } header: {
+                Text("Move and Keep Links")
+            }
+        }
+    }
+
+    /// "Moving to <target>…" with Continue Move…, or after it finished
+    /// Stop Reading the Old Bucket.
+    @ViewBuilder
+    private func moveRows(_ move: EdgeMoveState) -> some View {
+        let destinations = appState.destinationStore.destinations
+        let source = destinations.first { $0.id.uuidString == move.sourceId }
+        let target = destinations.first { $0.id.uuidString == move.targetId }
+        switch move.phase {
+        case .copying:
+            VStack(alignment: .leading, spacing: 8) {
+                Text(move.sourceId == destinationID.uuidString
+                    ? String(localized: "Moving to \(target?.name ?? "")\u{2026}")
+                    : String(localized: "Moving from \(source?.name ?? "")\u{2026}"))
+                if case .copying(let progress) = moveService.run {
+                    Text(verbatim: progress.listing ? EdgeMove.listingText(progress.total) : EdgeMove.copiedText(progress))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Button(moveService.isRunning ? LocalizedStringKey("Show Progress") : LocalizedStringKey("Continue Move\u{2026}")) { moveSheet = false }
+            }
+        case .finished:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Moved to \(target?.name ?? ""). Edge still reads \(source?.name ?? "") for anything missing.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Stop Reading the Old Bucket") { moveSheet = false }
             }
         }
     }
@@ -101,6 +192,7 @@ struct EdgeFormSection: View {
         notificationsSection(edge)
         alsoSendToSection(edge)
         commentsSection(edge)
+        moveSection(edge, destination: destination)
 
         Section {
             HStack {

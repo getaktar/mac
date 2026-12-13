@@ -359,6 +359,8 @@ struct EdgeInstaller: Sendable {
 
     /// Steps 1 to 6. `existingKey` is kept (a reinstall keeps links signed
     /// with it valid); `existing` is a previous Edge of this destination.
+    /// `origins` (O4, a non-R2 destination: itself with its keys) is sent
+    /// with `PUT origins` after the check.
     func install(
         account: String,
         bucket: String,
@@ -367,6 +369,7 @@ struct EdgeInstaller: Sendable {
         existingKey: String?,
         existing: EdgeSettings?,
         script: Data,
+        origins: [EdgeOrigin]? = nil,
         progress: @MainActor @Sendable (Stage) -> Void = { _ in }
     ) async throws -> Result {
         let worker = EdgeNames.worker(bucket: bucket)
@@ -416,6 +419,9 @@ struct EdgeInstaller: Sendable {
         edge.version = info.version
         if let turnstile {
             try await client.putConfig(["turnstileSiteKey": turnstile.siteKey, "turnstileSecret": turnstile.secret])
+        }
+        if let origins, !origins.isEmpty {
+            try await client.putOrigins(origins)
         }
         _ = try await client.status()
         return Result(edge: edge, edgeKey: edgeKey, turnstileSkipped: turnstileSkipped)

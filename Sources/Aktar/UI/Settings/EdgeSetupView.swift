@@ -274,12 +274,20 @@ struct EdgeSetupView: View {
                         .textSelection(.enabled)
                 }
             } footer: {
-                Text("Workers Free covers 100,000 requests a day. Aktar runs no server and gets no data: counts stay in your Cloudflare account.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    if !isR2 {
+                        Label("Your access keys for this bucket are kept in the Worker, encrypted with the edge key.", systemImage: "lock")
+                    }
+                    Text("Workers Free covers 100,000 requests a day. Aktar runs no server and gets no data: counts stay in your Cloudflare account.")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
+
+    private var isR2: Bool { destination.preset == .cloudflareR2 }
 
     private var workersDevReason: String {
         if EdgeInstaller.routableHost(publicBaseURL: destination.publicBaseURL) == nil {
@@ -294,7 +302,13 @@ struct EdgeSetupView: View {
         plan = nil
         defer { isPlanning = false }
         do {
-            plan = try await installer.plan(publicBaseURL: destination.publicBaseURL, account: accountID)
+            let made = try await installer.plan(publicBaseURL: destination.publicBaseURL, account: accountID)
+            // A non-R2 destination needs route mode (O4).
+            if let problem = EdgeMove.planProblem(made, isR2: isR2) {
+                planError = problem
+            } else {
+                plan = made
+            }
         } catch {
             planError = message(for: error)
         }
@@ -374,14 +388,18 @@ struct EdgeSetupView: View {
                 switch mode {
                 case .install:
                     guard let plan else { return }
+                    let r2 = destination.preset == .cloudflareR2
+                    // O4: a non-R2 destination is the Worker's only origin, with its keys.
+                    let origins = r2 ? nil : [try EdgeMove.origin(for: destination, credentials: try KeychainService.load(for: destination.id))]
                     let result = try await installer.install(
                         account: accountID,
                         bucket: destination.bucket,
-                        r2: destination.preset == .cloudflareR2,
+                        r2: r2,
                         plan: plan,
                         existingKey: EdgeKeychain.load(for: destination.id),
                         existing: destination.edge,
-                        script: script
+                        script: script,
+                        origins: origins
                     ) { stage in
                         finishRunning(as: .done)
                         progress[stage] = .running
@@ -395,7 +413,10 @@ struct EdgeSetupView: View {
                         throw EdgeError.refusedKey
                     }
                     progress[.worker] = .running
-                    let version = try await installer.update(edge: edge, bucket: destination.bucket, r2: destination.preset == .cloudflareR2, edgeKey: key, script: script)
+                    // After a move from R2 the old bucket stays bound until Edge stops reading it.
+                    let store = appState.destinationStore
+                    let binding = EdgeMove.r2BindingBucket(for: destination, state: EdgeMoveService.shared.liveState(store), destinations: store.destinations)
+                    let version = try await installer.update(edge: edge, bucket: binding ?? destination.bucket, r2: binding != nil, edgeKey: key, script: script)
                     progress[.worker] = .done
                     progress[.check] = .done
                     var updated = edge

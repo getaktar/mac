@@ -8374,6 +8374,106 @@
         }
       }
     },
+    "Add another S3-compatible destination first, then move the files there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge zuerst ein anderes S3-kompatibles Ziel hinzu und verschiebe die Dateien dann dorthin."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade primero otro destino compatible con S3 y luego mueve los archivos allí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez d’abord une autre destination compatible S3, puis déplacez-y les fichiers."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan dulu tujuan lain yang kompatibel dengan S3, lalu pindahkan file ke sana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi prima un’altra destinazione compatibile con S3, poi sposta lì i file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まず別のS3互換アップロード先を追加してから、そこへファイルを移動してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "먼저 다른 S3 호환 대상을 추가한 다음 파일을 그곳으로 옮기세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg eerst een andere S3-compatibele bestemming toe en verplaats de bestanden daarheen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Najpierw dodaj inne miejsce docelowe zgodne z S3, a potem przenieś tam pliki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicione primeiro outro destino compatível com S3 e depois mova os arquivos para ele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала добавьте другое место назначения, совместимое с S3, затем перенесите туда файлы."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce S3 uyumlu başka bir hedef ekle, sonra dosyaları oraya taşı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спочатку додайте іншу ціль, сумісну з S3, а потім перенесіть туди файли."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy thêm một đích tương thích S3 khác trước, rồi di chuyển tệp sang đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先添加另一个兼容 S3 的上传目标，再把文件移到那里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先新增另一個相容 S3 的目的地，再把檔案移到那裡。"
+          }
+        }
+      }
+    },
     "Add Rule" : {
       "localizations" : {
         "de" : {
@@ -10174,6 +10274,106 @@
         }
       }
     },
+    "Aktar Edge needs this destination’s public domain on Cloudflare." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge braucht die öffentliche Domain dieses Ziels auf Cloudflare."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge necesita el dominio público de este destino en Cloudflare."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge a besoin que le domaine public de cette destination soit sur Cloudflare."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge memerlukan domain publik tujuan ini di Cloudflare."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge ha bisogno del dominio pubblico di questa destinazione su Cloudflare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edgeを使うには、このアップロード先の公開ドメインがCloudflareにある必要があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge를 사용하려면 이 대상의 공개 도메인이 Cloudflare에 있어야 합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge heeft het openbare domein van deze bestemming op Cloudflare nodig."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge wymaga, aby publiczna domena tego miejsca docelowego była w Cloudflare."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Aktar Edge precisa do domínio público deste destino na Cloudflare."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для Aktar Edge публичный домен этого места назначения должен быть в Cloudflare."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge için bu hedefin herkese açık alan adının Cloudflare’de olması gerekir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для Aktar Edge публічний домен цієї цілі має бути в Cloudflare."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge cần tên miền công khai của đích này nằm trên Cloudflare."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge 需要此上传目标的公开域名位于 Cloudflare 上。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar Edge 需要此目的地的公開網域位於 Cloudflare 上。"
+          }
+        }
+      }
+    },
     "Aktar Edge was removed." : {
       "localizations" : {
         "de" : {
@@ -10370,6 +10570,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktar 在其中發現了 %@。如果這不該被分享，請檢查該上傳。"
+          }
+        }
+      }
+    },
+    "Aktar gives the Worker %@’s access keys, encrypted with the edge key, so it can read the files." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar gibt dem Worker die Zugriffsschlüssel von %@, mit dem Edge-Schlüssel verschlüsselt, damit er die Dateien lesen kann."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar da al Worker las claves de acceso de %@, cifradas con la clave de Edge, para que pueda leer los archivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar transmet au Worker les clés d’accès de %@, chiffrées avec la clé Edge, pour qu’il puisse lire les fichiers."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar memberikan kunci akses %@ ke Worker, dienkripsi dengan kunci edge, agar Worker dapat membaca file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar fornisce al Worker le chiavi di accesso di %@, cifrate con la chiave Edge, così può leggere i file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktarは、ファイルを読めるように%@のアクセスキーをEdgeキーで暗号化してWorkerに渡します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar는 Worker가 파일을 읽을 수 있도록 %@의 액세스 키를 Edge 키로 암호화해 전달합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar geeft de Worker de toegangssleutels van %@, versleuteld met de Edge-sleutel, zodat hij de bestanden kan lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar przekazuje Workerowi klucze dostępu do %@, zaszyfrowane kluczem Edge, aby mógł czytać pliki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Aktar passa ao Worker as chaves de acesso de %@, criptografadas com a chave do Edge, para que ele possa ler os arquivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar передаёт Worker ключи доступа %@, зашифрованные ключом Edge, чтобы он мог читать файлы."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar, dosyaları okuyabilmesi için %@ erişim anahtarlarını edge anahtarıyla şifreleyerek Worker’a verir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar передає Worker ключі доступу %@, зашифровані ключем Edge, щоб він міг читати файли."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar trao cho Worker khóa truy cập của %@, được mã hóa bằng khóa edge, để Worker đọc được tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar 会把 %@ 的访问密钥用 Edge 密钥加密后交给 Worker，以便它读取文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktar 會把 %@ 的存取金鑰用 Edge 金鑰加密後交給 Worker，以便它讀取檔案。"
           }
         }
       }
@@ -23174,6 +23474,106 @@
         }
       }
     },
+    "Continue Move…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschieben fortsetzen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar traslado…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre le déplacement…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lanjutkan Pemindahan…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua spostamento…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動を続ける…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이동 계속…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verplaatsen hervatten…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontynuuj przenoszenie…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar mudança…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить перенос…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taşımaya Devam Et…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продовжити перенесення…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiếp tục di chuyển…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续移动…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "繼續移動…"
+          }
+        }
+      }
+    },
     "Copied %@" : {
       "localizations" : {
         "de" : {
@@ -23270,6 +23670,206 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已拷貝 %@"
+          }
+        }
+      }
+    },
+    "Copied %@ of %@ files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ von %2$@ Dateien kopiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiados %1$@ de %2$@ archivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ fichiers copiés sur %2$@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disalin %1$@ dari %2$@ file"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiati %1$@ di %2$@ file"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@件中%1$@件のファイルをコピーしました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 %2$@개 중 %1$@개 복사됨"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ van %2$@ bestanden gekopieerd"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skopiowano %1$@ z %2$@ plików"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@ arquivos copiados"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировано файлов: %1$@ из %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ dosyanın %1$@ tanesi kopyalandı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано файлів: %1$@ з %2$@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã sao chép %1$@/%2$@ tệp"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已复制 %1$@/%2$@ 个文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷貝 %1$@/%2$@ 個檔案"
+          }
+        }
+      }
+    },
+    "Copied %@ of %@ files, %@ failed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ von %2$@ Dateien kopiert, %3$@ fehlgeschlagen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiados %1$@ de %2$@ archivos, %3$@ con errores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ fichiers copiés sur %2$@, %3$@ en échec."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disalin %1$@ dari %2$@ file, %3$@ gagal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiati %1$@ di %2$@ file, %3$@ non riusciti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@件中%1$@件のファイルをコピーしました。%3$@件は失敗しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 %2$@개 중 %1$@개 복사됨, %3$@개 실패."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ van %2$@ bestanden gekopieerd, %3$@ mislukt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skopiowano %1$@ z %2$@ plików, nieudane: %3$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@ arquivos copiados, %3$@ falharam."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировано файлов: %1$@ из %2$@, с ошибкой: %3$@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ dosyanın %1$@ tanesi kopyalandı, %3$@ tanesi başarısız."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано файлів: %1$@ з %2$@, з помилкою: %3$@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã sao chép %1$@/%2$@ tệp, %3$@ tệp lỗi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已复制 %1$@/%2$@ 个文件，%3$@ 个失败。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷貝 %1$@/%2$@ 個檔案，%3$@ 個失敗。"
           }
         }
       }
@@ -24070,6 +24670,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文字複製格式"
+          }
+        }
+      }
+    },
+    "Copy the files to another S3-compatible destination. Links on %@ keep working during and after the move." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiere die Dateien zu einem anderen S3-kompatiblen Ziel. Links auf %@ funktionieren während und nach dem Verschieben weiter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia los archivos a otro destino compatible con S3. Los enlaces en %@ siguen funcionando durante y después del traslado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiez les fichiers vers une autre destination compatible S3. Les liens sur %@ continuent de fonctionner pendant et après le déplacement."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salin file ke tujuan lain yang kompatibel dengan S3. Tautan di %@ tetap berfungsi selama dan setelah pemindahan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia i file in un’altra destinazione compatibile con S3. I link su %@ continuano a funzionare durante e dopo lo spostamento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを別のS3互換アップロード先にコピーします。%@のリンクは移動中も移動後も使えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일을 다른 S3 호환 대상으로 복사합니다. %@의 링크는 이동 중에도, 이동 후에도 계속 작동합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopieer de bestanden naar een andere S3-compatibele bestemming. Links op %@ blijven werken tijdens en na het verplaatsen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skopiuj pliki do innego miejsca docelowego zgodnego z S3. Linki w %@ działają w trakcie przenoszenia i po nim."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copie os arquivos para outro destino compatível com S3. Os links em %@ continuam funcionando durante e depois da mudança."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопируйте файлы в другое место назначения, совместимое с S3. Ссылки на %@ работают во время переноса и после него."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosyaları S3 uyumlu başka bir hedefe kopyala. %@ üzerindeki bağlantılar taşıma sırasında ve sonrasında çalışmaya devam eder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіюйте файли до іншої цілі, сумісної з S3. Посилання на %@ працюють під час перенесення й після нього."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sao chép tệp sang một đích tương thích S3 khác. Liên kết trên %@ vẫn hoạt động trong và sau khi di chuyển."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把文件复制到另一个兼容 S3 的上传目标。%@ 上的链接在移动期间和之后都能继续使用。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把檔案拷貝到另一個相容 S3 的目的地。%@ 上的連結在移動期間和之後都能繼續使用。"
           }
         }
       }
@@ -30574,6 +31274,406 @@
         }
       }
     },
+    "Edge reads only from %@ now." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge liest jetzt nur noch von %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge ahora solo lee de %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge ne lit plus que depuis %@."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge sekarang hanya membaca dari %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ora Edge legge solo da %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edgeは今後%@からのみ読み取ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이제 Edge는 %@에서만 읽습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge leest nu alleen nog van %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge czyta teraz tylko z %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora o Edge só lê de %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теперь Edge читает только из %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge artık yalnızca %@ hedefinden okuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тепер Edge читає лише з %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giờ Edge chỉ đọc từ %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 现在只从 %@ 读取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 現在只從 %@ 讀取。"
+          }
+        }
+      }
+    },
+    "Edge reads only from an https endpoint without a folder after the domain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge liest nur von einem https-Endpunkt ohne Ordner nach der Domain."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge solo lee de un endpoint https sin carpeta después del dominio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge ne lit qu’un point de terminaison https sans dossier après le domaine."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge hanya membaca dari endpoint https tanpa folder setelah domain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge legge solo da un endpoint https senza cartella dopo il dominio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edgeが読み取れるのは、ドメインの後ろにフォルダがないhttpsエンドポイントだけです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge는 도메인 뒤에 폴더가 없는 https 엔드포인트에서만 읽습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge leest alleen van een https-endpoint zonder map na het domein."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge odczytuje tylko z punktu końcowego https bez folderu po domenie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Edge só lê de um endpoint https sem pasta depois do domínio."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge читает только с конечной точки https без папки после домена."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge yalnızca alan adından sonra klasör olmayan bir https uç noktasından okur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge читає лише з кінцевої точки https без теки після домену."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge chỉ đọc từ endpoint https không có thư mục sau tên miền."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 只能从域名后没有文件夹的 https 端点读取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 只能從網域後沒有檔案夾的 https 端點讀取。"
+          }
+        }
+      }
+    },
+    "Edge reads the new bucket first and the old one for anything not copied yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge liest zuerst den neuen Bucket und für alles noch nicht Kopierte den alten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge lee primero el bucket nuevo y el antiguo para lo que aún no se haya copiado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge lit d’abord le nouveau bucket, et l’ancien pour tout ce qui n’est pas encore copié."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge membaca bucket baru lebih dulu, dan bucket lama untuk apa pun yang belum disalin."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge legge prima il nuovo bucket e quello vecchio per ciò che non è ancora stato copiato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edgeはまず新しいバケットを読み、まだコピーされていないものは古いバケットから読みます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge는 먼저 새 버킷을 읽고, 아직 복사되지 않은 항목은 이전 버킷에서 읽습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge leest eerst de nieuwe bucket en de oude voor alles wat nog niet is gekopieerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge najpierw czyta nowy bucket, a stary dla wszystkiego, czego jeszcze nie skopiowano."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Edge lê primeiro o bucket novo e o antigo para o que ainda não foi copiado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge сначала читает новый бакет, а старый для всего, что ещё не скопировано."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge önce yeni bucket’tan, henüz kopyalanmamış her şey için eskisinden okur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge спершу читає новий бакет, а старий для всього, що ще не скопійовано."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge đọc bucket mới trước, và bucket cũ cho những gì chưa được sao chép."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 先读取新存储桶，尚未复制的内容则从旧存储桶读取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 先讀取新儲存貯體，尚未拷貝的內容則從舊儲存貯體讀取。"
+          }
+        }
+      }
+    },
+    "Edge runs on this destination’s own domain, which has to be on your Cloudflare account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge läuft auf der eigenen Domain dieses Ziels, die in deinem Cloudflare-Konto sein muss."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge funciona en el dominio propio de este destino, que tiene que estar en tu cuenta de Cloudflare."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge tourne sur le domaine propre de cette destination, qui doit se trouver dans votre compte Cloudflare."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge berjalan di domain milik tujuan ini, yang harus ada di akun Cloudflare Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge funziona sul dominio di questa destinazione, che deve trovarsi nel tuo account Cloudflare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edgeはこのアップロード先の独自ドメインで動作します。そのドメインはCloudflareアカウントにある必要があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge는 이 대상의 자체 도메인에서 실행되며, 해당 도메인은 Cloudflare 계정에 있어야 합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge draait op het eigen domein van deze bestemming, dat in je Cloudflare-account moet staan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge działa we własnej domenie tego miejsca docelowego, która musi być na Twoim koncie Cloudflare."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Edge roda no domínio próprio deste destino, que precisa estar na sua conta da Cloudflare."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge работает на собственном домене этого места назначения, который должен быть в вашем аккаунте Cloudflare."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge bu hedefin kendi alan adında çalışır; bu alan adının Cloudflare hesabında olması gerekir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge працює на власному домені цієї цілі, який має бути у вашому обліковому записі Cloudflare."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge chạy trên tên miền riêng của đích này, tên miền đó phải nằm trong tài khoản Cloudflare của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 在此上传目标自己的域名上运行，该域名必须位于你的 Cloudflare 账户中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 在此目的地自己的網域上執行，該網域必須位於你的 Cloudflare 帳號中。"
+          }
+        }
+      }
+    },
     "Edge sends each event here as it happens, also while Aktar is closed, so it reaches your phone too. ntfy gets a short message, a webhook the event as JSON. Leave it empty to send nothing." : {
       "localizations" : {
         "de" : {
@@ -33170,6 +34270,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本月每個目標上傳的檔案數和位元組數，以及估算費用。"
+          }
+        }
+      }
+    },
+    "Files are copied to %@. Links on %@ keep working during and after the move; new uploads go to %@ with the same links." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien werden nach %1$@ kopiert. Links auf %2$@ funktionieren während und nach dem Verschieben weiter; neue Uploads gehen mit denselben Links nach %3$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos se copian a %1$@. Los enlaces en %2$@ siguen funcionando durante y después del traslado; las nuevas subidas van a %3$@ con los mismos enlaces."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers sont copiés vers %1$@. Les liens sur %2$@ continuent de fonctionner pendant et après le déplacement ; les nouveaux envois vont vers %3$@ avec les mêmes liens."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File disalin ke %1$@. Tautan di %2$@ tetap berfungsi selama dan setelah pemindahan; unggahan baru masuk ke %3$@ dengan tautan yang sama."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file vengono copiati in %1$@. I link su %2$@ continuano a funzionare durante e dopo lo spostamento; i nuovi caricamenti vanno in %3$@ con gli stessi link."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルは%1$@にコピーされます。%2$@のリンクは移動中も移動後も使えます。新しいアップロードは同じリンクのまま%3$@に入ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일이 %1$@(으)로 복사됩니다. %2$@의 링크는 이동 중에도, 이동 후에도 계속 작동하며, 새 업로드는 같은 링크로 %3$@에 들어갑니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bestanden worden naar %1$@ gekopieerd. Links op %2$@ blijven werken tijdens en na het verplaatsen; nieuwe uploads gaan naar %3$@ met dezelfde links."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pliki zostaną skopiowane do %1$@. Linki w %2$@ działają w trakcie przenoszenia i po nim; nowe przesyłane pliki trafiają do %3$@ z tymi samymi linkami."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos são copiados para %1$@. Os links em %2$@ continuam funcionando durante e depois da mudança; novos envios vão para %3$@ com os mesmos links."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы копируются в %1$@. Ссылки на %2$@ работают во время переноса и после него; новые загрузки идут в %3$@ с теми же ссылками."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosyalar %1$@ hedefine kopyalanır. %2$@ üzerindeki bağlantılar taşıma sırasında ve sonrasında çalışmaya devam eder; yeni yüklemeler aynı bağlantılarla %3$@ hedefine gider."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли копіюються до %1$@. Посилання на %2$@ працюють під час перенесення й після нього; нові вивантаження йдуть до %3$@ з тими самими посиланнями."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp được sao chép sang %1$@. Liên kết trên %2$@ vẫn hoạt động trong và sau khi di chuyển; tệp tải lên mới sẽ vào %3$@ với cùng liên kết."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件会复制到 %1$@。%2$@ 上的链接在移动期间和之后都能继续使用；新上传的文件会进入 %3$@，链接不变。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案會拷貝到 %1$@。%2$@ 上的連結在移動期間和之後都能繼續使用；新上傳的檔案會進入 %3$@，連結不變。"
           }
         }
       }
@@ -42077,6 +43277,206 @@
         }
       }
     },
+    "Links on %@ are served from %@, and new uploads to it get the same links. Edge still reads %@ for anything missing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links auf %1$@ werden aus %2$@ bedient, und neue Uploads dorthin bekommen dieselben Links. Für alles, was fehlt, liest Edge noch %3$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los enlaces en %1$@ se sirven desde %2$@, y las nuevas subidas allí reciben los mismos enlaces. Edge sigue leyendo %3$@ para lo que falte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les liens sur %1$@ sont servis depuis %2$@, et les nouveaux envois vers cette destination ont les mêmes liens. Edge lit encore %3$@ pour tout ce qui manque."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tautan di %1$@ disajikan dari %2$@, dan unggahan baru ke sana mendapat tautan yang sama. Edge masih membaca %3$@ untuk apa pun yang belum ada."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I link su %1$@ vengono serviti da %2$@ e i nuovi caricamenti lì ricevono gli stessi link. Edge legge ancora %3$@ per ciò che manca."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@のリンクは%2$@から配信され、そこへの新しいアップロードも同じリンクになります。足りないものは引き続き%3$@から読み取ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@의 링크는 %2$@에서 제공되며, 그곳으로 새로 업로드한 파일도 같은 링크를 받습니다. 없는 항목은 Edge가 여전히 %3$@에서 읽습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links op %1$@ worden geleverd vanuit %2$@, en nieuwe uploads daarheen krijgen dezelfde links. Edge leest nog van %3$@ voor alles wat ontbreekt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linki w %1$@ są serwowane z %2$@, a nowe przesłane tam pliki dostają te same linki. Edge nadal czyta %3$@ w przypadku brakujących plików."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os links em %1$@ são servidos a partir de %2$@, e novos envios para ele recebem os mesmos links. O Edge ainda lê %3$@ para o que estiver faltando."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылки на %1$@ обслуживаются из %2$@, а новые загрузки туда получают те же ссылки. Всё недостающее Edge пока читает из %3$@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ üzerindeki bağlantılar %2$@ hedefinden sunuluyor ve oraya yapılan yeni yüklemeler aynı bağlantıları alıyor. Edge eksik olan her şey için hâlâ %3$@ hedefinden okuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посилання на %1$@ обслуговуються з %2$@, а нові вивантаження туди отримують ті самі посилання. Усе, чого бракує, Edge поки читає з %3$@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liên kết trên %1$@ được phục vụ từ %2$@, và tệp tải lên mới vào đó có cùng liên kết. Edge vẫn đọc %3$@ cho những gì còn thiếu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 上的链接由 %2$@ 提供，上传到那里的新文件也使用同样的链接。缺少的内容 Edge 仍会从 %3$@ 读取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 上的連結由 %2$@ 提供，上傳到那裡的新檔案也使用同樣的連結。缺少的內容 Edge 仍會從 %3$@ 讀取。"
+          }
+        }
+      }
+    },
+    "Links on %@ keep working while the files are copied." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links auf %@ funktionieren weiter, während die Dateien kopiert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los enlaces en %@ siguen funcionando mientras se copian los archivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les liens sur %@ continuent de fonctionner pendant la copie des fichiers."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tautan di %@ tetap berfungsi selama file disalin."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I link su %@ continuano a funzionare mentre i file vengono copiati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルのコピー中も%@のリンクは使えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일을 복사하는 동안에도 %@의 링크는 계속 작동합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links op %@ blijven werken terwijl de bestanden worden gekopieerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linki w %@ działają podczas kopiowania plików."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os links em %@ continuam funcionando enquanto os arquivos são copiados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылки на %@ работают, пока файлы копируются."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosyalar kopyalanırken %@ üzerindeki bağlantılar çalışmaya devam eder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посилання на %@ працюють, поки файли копіюються."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liên kết trên %@ vẫn hoạt động trong khi tệp được sao chép."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制文件期间，%@ 上的链接仍可使用。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷貝檔案期間，%@ 上的連結仍可使用。"
+          }
+        }
+      }
+    },
     "Links use r2.dev, which is rate limited and meant for testing." : {
       "localizations" : {
         "de" : {
@@ -42273,6 +43673,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已列出 %lld 個檔案…"
+          }
+        }
+      }
+    },
+    "Listing files… %@ so far" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien werden aufgelistet… bisher %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listando archivos… %@ hasta ahora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste des fichiers… %@ pour l’instant"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mendaftar file… %@ sejauh ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elenco dei file… %@ finora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを一覧表示中… これまでに%@件"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 목록을 만드는 중… 지금까지 %@개"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestanden worden opgesomd… tot nu toe %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyświetlanie listy plików… na razie %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listando arquivos… %@ até agora"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Составляется список файлов… пока %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosyalar listeleniyor… şu ana kadar %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Складається список файлів… поки %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang liệt kê tệp… đến giờ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在列出文件… 目前 %@ 个"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在列出檔案… 目前 %@ 個"
           }
         }
       }
@@ -44677,6 +46177,206 @@
         }
       }
     },
+    "Move and Keep Links" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschieben und Links behalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover y conservar enlaces"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacer en gardant les liens"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pindahkan dan Pertahankan Tautan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sposta e mantieni i link"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動してリンクを維持"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "링크를 유지하며 이동"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verplaatsen en links behouden"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przenieś i zachowaj linki"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover e manter os links"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенести с сохранением ссылок"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taşı ve Bağlantıları Koru"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенести зі збереженням посилань"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di chuyển và giữ liên kết"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移动并保留链接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動並保留連結"
+          }
+        }
+      }
+    },
+    "Move and Keep Links…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschieben und Links behalten…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover y conservar enlaces…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacer en gardant les liens…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pindahkan dan Pertahankan Tautan…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sposta e mantieni i link…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動してリンクを維持…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "링크를 유지하며 이동…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verplaatsen en links behouden…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przenieś i zachowaj linki…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover e manter os links…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенести с сохранением ссылок…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taşı ve Bağlantıları Koru…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенести зі збереженням посилань…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di chuyển và giữ liên kết…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移动并保留链接…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動並保留連結…"
+          }
+        }
+      }
+    },
     "Move Down" : {
       "localizations" : {
         "de" : {
@@ -45177,6 +46877,206 @@
         }
       }
     },
+    "Moved to %@. Edge still reads %@ for anything missing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach %1$@ verschoben. Für alles, was fehlt, liest Edge noch %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movido a %1$@. Edge sigue leyendo %2$@ para lo que falte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacé vers %1$@. Edge lit encore %2$@ pour tout ce qui manque."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dipindahkan ke %1$@. Edge masih membaca %2$@ untuk apa pun yang belum ada."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spostato in %1$@. Edge legge ancora %2$@ per ciò che manca."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@に移動しました。足りないものは引き続き%2$@から読み取ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@(으)로 이동했습니다. 없는 항목은 Edge가 여전히 %2$@에서 읽습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verplaatst naar %1$@. Edge leest nog van %2$@ voor alles wat ontbreekt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przeniesiono do %1$@. Edge nadal czyta %2$@ w przypadku brakujących plików."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movido para %1$@. O Edge ainda lê %2$@ para o que estiver faltando."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесено в %1$@. Всё недостающее Edge пока читает из %2$@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ hedefine taşındı. Edge eksik olan her şey için hâlâ %2$@ hedefinden okuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесено до %1$@. Усе, чого бракує, Edge поки читає з %2$@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã di chuyển sang %1$@. Edge vẫn đọc %2$@ cho những gì còn thiếu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已移动到 %1$@。缺少的内容 Edge 仍会从 %2$@ 读取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已移動到 %1$@。缺少的內容 Edge 仍會從 %2$@ 讀取。"
+          }
+        }
+      }
+    },
+    "Moving from %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird von %@ verschoben…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moviendo desde %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacement depuis %@…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memindahkan dari %@…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spostamento da %@…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@から移動中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서 이동 중…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verplaatsen vanaf %@…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przenoszenie z %@…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movendo de %@…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенос из %@…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hedefinden taşınıyor…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесення з %@…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang di chuyển từ %@…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在从 %@ 移动…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在從 %@ 移動…"
+          }
+        }
+      }
+    },
     "Moving them to another destination frees this space; their links change." : {
       "localizations" : {
         "de" : {
@@ -45273,6 +47173,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "將它們移到另一個目標可釋放此空間；連結會改變。"
+          }
+        }
+      }
+    },
+    "Moving to %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird nach %@ verschoben…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moviendo a %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacement vers %@…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memindahkan ke %@…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spostamento in %@…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に移動中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@(으)로 이동 중…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verplaatsen naar %@…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przenoszenie do %@…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movendo para %@…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенос в %@…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hedefine taşınıyor…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесення до %@…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang di chuyển sang %@…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在移动到 %@…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在移動到 %@…"
           }
         }
       }
@@ -49977,6 +51977,106 @@
         }
       }
     },
+    "Once Edge stops reading the old bucket, the files in %@ can be deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobald Edge den alten Bucket nicht mehr liest, können die Dateien in %@ gelöscht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando Edge deje de leer el bucket antiguo, podrás eliminar los archivos de %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une fois qu’Edge ne lit plus l’ancien bucket, les fichiers de %@ peuvent être supprimés."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setelah Edge berhenti membaca bucket lama, file di %@ dapat dihapus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando Edge smette di leggere il vecchio bucket, i file in %@ possono essere eliminati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edgeが古いバケットの読み取りを停止したら、%@のファイルを削除できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge가 이전 버킷 읽기를 중지하면 %@의 파일을 삭제할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zodra Edge de oude bucket niet meer leest, kunnen de bestanden in %@ worden verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gdy Edge przestanie czytać stary bucket, pliki w %@ będzie można usunąć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando o Edge parar de ler o bucket antigo, os arquivos em %@ poderão ser apagados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда Edge перестанет читать старый бакет, файлы в %@ можно будет удалить."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge eski bucket’tan okumayı bıraktığında %@ içindeki dosyalar silinebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли Edge припинить читати старий бакет, файли в %@ можна буде видалити."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi Edge ngừng đọc bucket cũ, có thể xóa các tệp trong %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 停止读取旧存储桶后，即可删除 %@ 中的文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 停止讀取舊儲存貯體後，即可刪除 %@ 中的檔案。"
+          }
+        }
+      }
+    },
     "One page with every step, numbered, its caption under it. Its link is copied." : {
       "localizations" : {
         "de" : {
@@ -51673,6 +53773,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇區域、視窗或整個螢幕並錄製為 MP4。再按一次停止。"
+          }
+        }
+      }
+    },
+    "Pick an S3-compatible destination." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle ein S3-kompatibles Ziel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un destino compatible con S3."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une destination compatible S3."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih tujuan yang kompatibel dengan S3."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli una destinazione compatibile con S3."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3互換のアップロード先を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3 호환 대상을 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies een S3-compatibele bestemming."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wybierz miejsce docelowe zgodne z S3."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha um destino compatível com S3."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите место назначения, совместимое с S3."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3 uyumlu bir hedef seç."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть ціль, сумісну з S3."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy chọn một đích tương thích S3."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择兼容 S3 的上传目标。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請選擇相容 S3 的目的地。"
           }
         }
       }
@@ -63377,6 +65577,106 @@
         }
       }
     },
+    "Show Progress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortschritt anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar progreso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la progression"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan Progres"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra avanzamento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "進行状況を表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "진행 상황 보기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voortgang tonen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokaż postęp"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar progresso"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ход"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İlerlemeyi Göster"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати хід"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện tiến trình"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示进度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示進度"
+          }
+        }
+      }
+    },
     "Show Quick Access" : {
       "localizations" : {
         "de" : {
@@ -66273,6 +68573,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可從選單列中的 Aktar 圖示停止。"
+          }
+        }
+      }
+    },
+    "Stop Reading the Old Bucket" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alten Bucket nicht mehr lesen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dejar de leer el bucket antiguo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter de lire l’ancien bucket"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berhenti Membaca Bucket Lama"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smetti di leggere il vecchio bucket"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古いバケットの読み取りを停止"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 버킷 읽기 중지"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oude bucket niet meer lezen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przestań czytać stary bucket"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parar de ler o bucket antigo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перестать читать старый бакет"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eski Bucket’tan Okumayı Durdur"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Припинити читати старий бакет"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ngừng đọc bucket cũ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止读取旧存储桶"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止讀取舊儲存貯體"
           }
         }
       }
@@ -70477,6 +72877,106 @@
         }
       }
     },
+    "The files are on %@ now." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien liegen jetzt auf %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos ya están en %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers sont maintenant sur %@."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File sekarang ada di %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ora i file sono su %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルは%@に移りました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이제 파일은 %@에 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bestanden staan nu op %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pliki są teraz w %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos agora estão em %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теперь файлы находятся в %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosyalar artık %@ üzerinde."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тепер файли розміщено в %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giờ các tệp đã nằm trên %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件现在位于 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案現在位於 %@。"
+          }
+        }
+      }
+    },
     "The files go to the trash in your bucket. For 30 days you can restore them from the Library's Trash, with the same links." : {
       "localizations" : {
         "de" : {
@@ -70573,6 +73073,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這些檔案會移到儲存貯體的垃圾桶。30 天內你可以在資料庫的垃圾桶中復原它們，連結保持不變。"
+          }
+        }
+      }
+    },
+    "The files in %@ can be deleted when you no longer need them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien in %@ können gelöscht werden, wenn du sie nicht mehr brauchst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes eliminar los archivos de %@ cuando ya no los necesites."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers de %@ peuvent être supprimés quand vous n’en avez plus besoin."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File di %@ dapat dihapus jika tidak diperlukan lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puoi eliminare i file in %@ quando non ti servono più."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のファイルは、不要になったら削除できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 파일은 더 이상 필요 없을 때 삭제할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bestanden in %@ kunnen worden verwijderd als je ze niet meer nodig hebt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pliki w %@ możesz usunąć, gdy nie będą już potrzebne."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos em %@ podem ser apagados quando você não precisar mais deles."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы в %@ можно удалить, когда они больше не нужны."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ içindeki dosyaları artık gerekmediğinde silebilirsin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли в %@ можна видалити, коли вони більше не потрібні."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Có thể xóa các tệp trong %@ khi bạn không cần nữa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 中的文件不再需要时可以删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 中的檔案不再需要時可以刪除。"
           }
         }
       }
@@ -71573,6 +74173,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法開啟麥克風。"
+          }
+        }
+      }
+    },
+    "The move was stopped. Continue it later: files already copied are skipped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Verschieben wurde angehalten. Setze es später fort: Bereits kopierte Dateien werden übersprungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El traslado se detuvo. Continúalo más tarde: los archivos ya copiados se omiten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le déplacement a été arrêté. Reprenez-le plus tard : les fichiers déjà copiés sont ignorés."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pemindahan dihentikan. Lanjutkan nanti: file yang sudah disalin akan dilewati."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo spostamento è stato interrotto. Riprendilo più tardi: i file già copiati vengono saltati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動を停止しました。後で続けられます。コピー済みのファイルはスキップされます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이동이 중지되었습니다. 나중에 계속하세요. 이미 복사된 파일은 건너뜁니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het verplaatsen is gestopt. Ga later verder: bestanden die al zijn gekopieerd, worden overgeslagen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przenoszenie zostało zatrzymane. Kontynuuj później: już skopiowane pliki zostaną pominięte."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A mudança foi interrompida. Continue depois: os arquivos já copiados são pulados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенос остановлен. Продолжите позже: уже скопированные файлы будут пропущены."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taşıma durduruldu. Daha sonra devam et: zaten kopyalanmış dosyalar atlanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесення зупинено. Продовжте пізніше: уже скопійовані файли буде пропущено."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã dừng di chuyển. Hãy tiếp tục sau: các tệp đã sao chép sẽ được bỏ qua."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移动已停止。稍后可以继续：已复制的文件会被跳过。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動已停止。稍後可以繼續：已拷貝的檔案會被略過。"
           }
         }
       }
@@ -77373,6 +80073,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此目標不會建立分享頁面，因此會一起拷貝各步驟的連結，而不是一個頁面。"
+          }
+        }
+      }
+    },
+    "This destination has its own Aktar Edge." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Ziel hat ein eigenes Aktar Edge."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este destino tiene su propio Aktar Edge."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette destination a son propre Aktar Edge."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tujuan ini sudah punya Aktar Edge sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa destinazione ha già un proprio Aktar Edge."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアップロード先には専用のAktar Edgeがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 대상에는 자체 Aktar Edge가 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze bestemming heeft een eigen Aktar Edge."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To miejsce docelowe ma własny Aktar Edge."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este destino tem o próprio Aktar Edge."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этого места назначения есть свой Aktar Edge."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu hedefin kendi Aktar Edge’i var."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ця ціль має власний Aktar Edge."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đích này đã có Aktar Edge riêng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此上传目标已有自己的 Aktar Edge。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此目的地已有自己的 Aktar Edge。"
           }
         }
       }
@@ -89773,6 +92573,206 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請先寫下要分享的文字。"
+          }
+        }
+      }
+    },
+    "You can close this window: the move goes on while Aktar runs, and Continue Move picks it up after a restart." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst dieses Fenster schließen: Das Verschieben läuft weiter, solange Aktar läuft, und „Verschieben fortsetzen“ macht nach einem Neustart weiter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes cerrar esta ventana: el traslado sigue mientras Aktar esté abierto, y Continuar traslado lo retoma tras reiniciar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous pouvez fermer cette fenêtre : le déplacement continue tant qu’Aktar tourne, et Reprendre le déplacement le relance après un redémarrage."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anda dapat menutup jendela ini: pemindahan berlanjut selama Aktar berjalan, dan Lanjutkan Pemindahan melanjutkannya setelah dimulai ulang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puoi chiudere questa finestra: lo spostamento continua mentre Aktar è aperto, e Continua spostamento lo riprende dopo un riavvio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このウインドウは閉じてもかまいません。移動はAktarの実行中は続き、再起動後は「移動を続ける」で再開できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 창을 닫아도 됩니다. Aktar가 실행되는 동안 이동은 계속되며, 다시 시작한 후에는 이동 계속으로 이어서 진행할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je kunt dit venster sluiten: het verplaatsen gaat door zolang Aktar draait, en Verplaatsen hervatten pakt het na een herstart weer op."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Możesz zamknąć to okno: przenoszenie trwa, dopóki działa Aktar, a Kontynuuj przenoszenie wznowi je po ponownym uruchomieniu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você pode fechar esta janela: a mudança continua enquanto o Aktar estiver aberto, e Continuar mudança a retoma depois de reiniciar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это окно можно закрыть: перенос продолжается, пока работает Aktar, а «Продолжить перенос» возобновит его после перезапуска."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu pencereyi kapatabilirsin: taşıma Aktar çalıştığı sürece devam eder, yeniden başlatmadan sonra da Taşımaya Devam Et kaldığı yerden sürdürür."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це вікно можна закрити: перенесення триває, поки працює Aktar, а «Продовжити перенесення» відновить його після перезапуску."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bạn có thể đóng cửa sổ này: việc di chuyển vẫn tiếp tục khi Aktar đang chạy, và Tiếp tục di chuyển sẽ làm tiếp sau khi khởi động lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以关闭此窗口：只要 Aktar 在运行，移动就会继续；重启后可用“继续移动”接着进行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以關閉此視窗：只要 Aktar 在執行，移動就會繼續；重新啟動後可用「繼續移動」接著進行。"
+          }
+        }
+      }
+    },
+    "Your access keys for this bucket are kept in the Worker, encrypted with the edge key." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Zugriffsschlüssel für diesen Bucket werden im Worker aufbewahrt, mit dem Edge-Schlüssel verschlüsselt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus claves de acceso a este bucket se guardan en el Worker, cifradas con la clave de Edge."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos clés d’accès à ce bucket sont conservées dans le Worker, chiffrées avec la clé Edge."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunci akses Anda untuk bucket ini disimpan di Worker, dienkripsi dengan kunci edge."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tue chiavi di accesso a questo bucket vengono conservate nel Worker, cifrate con la chiave Edge."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバケットのアクセスキーは、Edgeキーで暗号化されてWorkerに保管されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 버킷의 액세스 키는 Edge 키로 암호화되어 Worker에 보관됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je toegangssleutels voor deze bucket worden in de Worker bewaard, versleuteld met de Edge-sleutel."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoje klucze dostępu do tego bucketu są przechowywane w Workerze, zaszyfrowane kluczem Edge."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suas chaves de acesso a este bucket ficam guardadas no Worker, criptografadas com a chave do Edge."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши ключи доступа к этому бакету хранятся в Worker, зашифрованные ключом Edge."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bucket’ın erişim anahtarların Worker’da, edge anahtarıyla şifrelenmiş olarak saklanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваші ключі доступу до цього бакета зберігаються у Worker, зашифровані ключем Edge."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khóa truy cập của bạn cho bucket này được lưu trong Worker, mã hóa bằng khóa edge."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此存储桶的访问密钥会用 Edge 密钥加密后保存在 Worker 中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此儲存貯體的存取金鑰會用 Edge 金鑰加密後保存在 Worker 中。"
           }
         }
       }

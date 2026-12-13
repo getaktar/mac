@@ -451,8 +451,8 @@ struct DestinationFormView: View {
             case .encryption: capabilities.sharePages
             case .pageLook: capabilities.sharePages || capabilities.fileRequests
             case .replacing: capabilities.keys
-            // R2 for now; other S3-compatible kinds with O4.
-            case .edge: preset == .cloudflareR2
+            // R2, and other S3-compatible kinds on a domain of their own (O4).
+            case .edge: preset.kind == .s3
             default: true
             }
         }

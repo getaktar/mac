@@ -108,6 +108,26 @@ extension S3Provider {
         }
     }
 
+    /// `download(key:to:maxBytes:)` with the Content-Type the object was
+    /// stored with (Move and Keep Links keeps it). Nil when there's no such
+    /// object.
+    func downloadWithType(key: String, to destination: URL, maxBytes: Int64) async throws -> (contentType: String?, size: Int64)? {
+        try await withRetries {
+            let request = try signedRequest(method: .GET, key: key)
+            let (location, response) = try await Self.transferSession.download(for: request)
+            defer { try? FileManager.default.removeItem(at: location) }
+            if let http = response as? HTTPURLResponse, http.statusCode == 404 { return nil }
+            let checked = try check(Data(), response)
+            let size = try Self.fileSize(of: location)
+            guard size <= maxBytes else {
+                throw StorageError.unknown("The object is too large.")
+            }
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: location, to: destination)
+            return (checked.value(forHTTPHeaderField: "Content-Type"), size)
+        }
+    }
+
     /// "Wed, 21 Oct 2026 07:28:00 GMT", as HTTP headers write dates.
     private static func httpDate(_ string: String) -> Date? {
         let formatter = DateFormatter()
