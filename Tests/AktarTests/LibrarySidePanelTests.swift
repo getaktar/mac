@@ -22,3 +22,24 @@ final class LibrarySidePanelTests: XCTestCase {
         XCTAssertEqual(Panel.width(available: 640, preferred: 320, mainMinimum: 440), 260)
     }
 }
+
+/// Storage Map tiles: how much of the label a tile's size leaves room for.
+final class StorageMapTileTests: XCTestCase {
+    private typealias Label = StorageMapTileLabel
+
+    func testBigTilesShowTitleAndSize() {
+        XCTAssertEqual(Label.fitting(CGSize(width: 300, height: 200)), .full)
+        XCTAssertEqual(Label.fitting(CGSize(width: 120, height: 58)), .full)
+    }
+
+    func testShortOrNarrowTilesShowOnlyTheTitle() {
+        XCTAssertEqual(Label.fitting(CGSize(width: 300, height: 40)), .title)
+        XCTAssertEqual(Label.fitting(CGSize(width: 100, height: 200)), .title)
+    }
+
+    func testSliversShowNoText() {
+        XCTAssertEqual(Label.fitting(CGSize(width: 89, height: 200)), Label.none)
+        XCTAssertEqual(Label.fitting(CGSize(width: 300, height: 35)), Label.none)
+        XCTAssertEqual(Label.fitting(.zero), Label.none)
+    }
+}

@@ -812,8 +812,7 @@ struct LibraryStorageLayout: View {
                         let rects = Treemap.layout(blocks.map { Double($0.bytes) }, in: CGRect(origin: .zero, size: proxy.size))
                         ZStack(alignment: .topLeading) {
                             ForEach(Array(zip(blocks, rects)), id: \.0.id) { block, rect in
-                                tile(block, selected: block.id == selected?.id)
-                                    .frame(width: max(0, rect.width - 4), height: max(0, rect.height - 4))
+                                tile(block, size: CGSize(width: max(0, rect.width - 4), height: max(0, rect.height - 4)), selected: block.id == selected?.id)
                                     .offset(x: rect.minX + 2, y: rect.minY + 2)
                             }
                         }
@@ -841,42 +840,78 @@ struct LibraryStorageLayout: View {
         return base.opacity(shade)
     }
 
-    private func tile(_ block: Block, selected: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 10)
+    private func tile(_ block: Block, size: CGSize, selected: Bool) -> some View {
+        let label = StorageMapTileLabel.fitting(size)
+        let radius: CGFloat = min(10, size.width / 3, size.height / 3)
+        return RoundedRectangle(cornerRadius: radius)
             .fill(color(block))
             .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: "\(block.kind.titleString) \u{00B7} \(block.destinationName)").fontWeight(.semibold)
-                    Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.records.count) files"))")
+                if label != .none {
+                    VStack(alignment: .leading, spacing: 1) {
+                        // The kind stays whole; a long destination name loses
+                        // its middle, and goes when only a few letters of it
+                        // would fit.
+                        TileTitleLayout {
+                            Text(verbatim: block.kind.titleString)
+                            Text(verbatim: " \u{00B7} \(block.destinationName)").truncationMode(.middle)
+                        }
+                        .fontWeight(.semibold)
+                        if label == .full {
+                            Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.records.count) files"))")
+                                .truncationMode(.tail)
+                        }
+                    }
+                    .font(.callout)
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.25), radius: 2)
+                    .padding(10)
+                    .frame(maxWidth: size.width, alignment: .leading)
                 }
-                .font(.callout)
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.25), radius: 2)
-                .padding(10)
             }
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary, lineWidth: selected ? 3 : 0))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.primary, lineWidth: selected ? min(3, size.width / 4) : 0))
+            .clipShape(RoundedRectangle(cornerRadius: radius))
+            .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .onTapGesture { selectedBlock = block.id }
-            .help("\(block.kind.titleString) \u{00B7} \(block.destinationName)")
+            .help("\(block.kind.titleString) \u{00B7} \(block.destinationName): \(LibraryBytes.string(block.bytes))")
     }
 
+    /// Destinations named in the legend before the rest fold into "+N more".
+    static let legendLimit = 8
+
+    /// The destinations, largest first, wrapping onto more lines as needed
+    /// (each name up to 180 points, cut in the middle), then the total on a
+    /// line of its own.
     private func legend(_ blocks: [Block], total: Int) -> some View {
         let destinations = Dictionary(blocks.map { ($0.destinationID, ($0.destinationName, $0.colorIndex)) }, uniquingKeysWith: { first, _ in first })
             .values.sorted { $0.1 < $1.1 }
-        return HStack(spacing: 14) {
-            ForEach(Array(destinations.enumerated()), id: \.offset) { _, entry in
-                HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 3).fill(Self.palette[entry.1 % Self.palette.count]).frame(width: 12, height: 12)
-                    Text(verbatim: entry.0)
+        let shown = destinations.prefix(Self.legendLimit)
+        let hidden = destinations.dropFirst(Self.legendLimit)
+        return VStack(alignment: .leading, spacing: 6) {
+            FlowLayout(spacing: 6) {
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, entry in
+                    HStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 3).fill(Self.palette[entry.1 % Self.palette.count]).frame(width: 12, height: 12)
+                        Text(verbatim: entry.0).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180, alignment: .leading).fixedSize()
+                    }
+                    .padding(.trailing, 8)
+                    .help(entry.0)
+                }
+                if !hidden.isEmpty {
+                    Text("+\(hidden.count) more")
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .help(hidden.map(\.0).joined(separator: ", "))
                 }
             }
-            Spacer()
             Text(verbatim: "\(String(localized: "\(LibraryBytes.string(total)) in \(destinations.count) destinations")) \u{00B7} \(String(localized: "sizes from this Mac\u{2019}s history"))")
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
         .font(.callout)
-        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func details(_ block: Block, total: Int) -> some View {
@@ -889,7 +924,12 @@ struct LibraryStorageLayout: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(block.kind.titleString) in \(block.destinationName)").font(.title3.weight(.semibold))
+                    Text("\(block.kind.titleString) in \(block.destinationName)")
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(3)
+                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(block.destinationName)
                     Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.records.count) files")) \u{00B7} \(String(localized: "\((Double(block.bytes) / Double(total)).formatted(.percent.precision(.fractionLength(0)))) of all storage"))")
                         .foregroundStyle(.secondary)
                 }
@@ -970,6 +1010,39 @@ struct LibraryStorageLayout: View {
             .fixedSize()
             .disabled(ids.isEmpty)
             .help(help)
+        }
+    }
+}
+
+/// A tile's title: the first view (the kind) whole, the second (the
+/// destination) in the width left, or left out when that's under
+/// `minimumSecond` points.
+struct TileTitleLayout: Layout {
+    var minimumSecond: CGFloat = 60
+
+    private func widths(_ width: CGFloat?, _ subviews: Subviews) -> (first: CGFloat, second: CGFloat) {
+        let first = subviews[0].sizeThatFits(.unspecified).width
+        guard subviews.count > 1 else { return (first, 0) }
+        let ideal = subviews[1].sizeThatFits(.unspecified).width
+        let room = (width ?? .infinity) - first
+        guard room >= min(minimumSecond, ideal) else { return (min(first, width ?? first), 0) }
+        return (first, min(ideal, room))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let (first, second) = widths(proposal.width, subviews)
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: first + second, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let (first, second) = widths(bounds.width, subviews)
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: first, height: bounds.height))
+        if subviews.count > 1 {
+            // Left out: placed with no width, so nothing of it shows.
+            subviews[1].place(at: CGPoint(x: bounds.minX + first, y: bounds.minY), proposal: ProposedViewSize(width: second, height: second > 0 ? bounds.height : 0))
         }
     }
 }

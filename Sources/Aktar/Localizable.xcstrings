@@ -43677,102 +43677,102 @@
         }
       }
     },
-    "Off: turn on Aktar under Finder in System Settings to see which files were uploaded and copy their links from Finder." : {
+    "Off: click Turn On… and switch on Aktar in System Settings to see which files were uploaded and copy their links from Finder." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus: Schalte Aktar in den Systemeinstellungen unter „Finder“ ein, um zu sehen, welche Dateien hochgeladen wurden, und ihre Links im Finder zu kopieren."
+            "value" : "Aus: Klicke auf „Einschalten…“ und schalte Aktar in den Systemeinstellungen ein, um zu sehen, welche Dateien hochgeladen wurden, und ihre Links im Finder zu kopieren."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desactivado: activa Aktar en Finder en Ajustes del Sistema para ver qué archivos se subieron y copiar sus enlaces desde el Finder."
+            "value" : "Desactivado: haz clic en Activar… y activa Aktar en Ajustes del Sistema para ver qué archivos se subieron y copiar sus enlaces desde el Finder."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Désactivé : activez Aktar sous Finder dans Réglages Système pour voir quels fichiers ont été envoyés et copier leurs liens depuis le Finder."
+            "value" : "Désactivé : cliquez sur Activer… et activez Aktar dans Réglages Système pour voir quels fichiers ont été envoyés et copier leurs liens depuis le Finder."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mati: aktifkan Aktar di bagian Finder di Pengaturan Sistem untuk melihat file mana yang sudah diunggah dan menyalin tautannya dari Finder."
+            "value" : "Mati: klik Nyalakan… dan aktifkan Aktar di Pengaturan Sistem untuk melihat file mana yang sudah diunggah dan menyalin tautannya dari Finder."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disattivato: attiva Aktar in Finder nelle Impostazioni di Sistema per vedere quali file sono stati caricati e copiarne i link dal Finder."
+            "value" : "Disattivato: fai clic su Attiva… e attiva Aktar nelle Impostazioni di Sistema per vedere quali file sono stati caricati e copiarne i link dal Finder."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "オフ: システム設定の「Finder」で Aktar をオンにすると、アップロード済みのファイルがわかり、Finder からリンクをコピーできます。"
+            "value" : "オフ: 「オンにする…」をクリックしてシステム設定で Aktar をオンにすると、アップロード済みのファイルがわかり、Finder からリンクをコピーできます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "꺼짐: 시스템 설정의 Finder에서 Aktar를 켜면 업로드된 파일을 확인하고 Finder에서 링크를 복사할 수 있습니다."
+            "value" : "꺼짐: 켜기…를 클릭하고 시스템 설정에서 Aktar를 켜면 업로드된 파일을 확인하고 Finder에서 링크를 복사할 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uit: zet Aktar aan onder Finder in Systeeminstellingen om te zien welke bestanden zijn geüpload en hun links vanuit de Finder te kopiëren."
+            "value" : "Uit: klik op Schakel in… en zet Aktar aan in Systeeminstellingen om te zien welke bestanden zijn geüpload en hun links vanuit de Finder te kopiëren."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wyłączone: włącz Aktar w sekcji Finder w Ustawieniach systemowych, aby widzieć przesłane pliki i kopiować ich linki z Findera."
+            "value" : "Wyłączone: kliknij Włącz… i włącz Aktar w Ustawieniach systemowych, aby widzieć przesłane pliki i kopiować ich linki z Findera."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desativado: ative o Aktar em Finder nos Ajustes do Sistema para ver quais arquivos foram enviados e copiar os links pelo Finder."
+            "value" : "Desativado: clique em Ativar… e ative o Aktar nos Ajustes do Sistema para ver quais arquivos foram enviados e copiar os links pelo Finder."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выключено: включите Aktar в разделе Finder в Системных настройках, чтобы видеть загруженные файлы и копировать их ссылки в Finder."
+            "value" : "Выключено: нажмите «Включить…» и включите Aktar в Системных настройках, чтобы видеть загруженные файлы и копировать их ссылки в Finder."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kapalı: Hangi dosyaların yüklendiğini görmek ve bağlantılarını Finder’dan kopyalamak için Sistem Ayarları’nda Finder altında Aktar’ı aç."
+            "value" : "Kapalı: Hangi dosyaların yüklendiğini görmek ve bağlantılarını Finder’dan kopyalamak için Aç…’a tıkla ve Sistem Ayarları’nda Aktar’ı aç."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вимкнено: увімкніть Aktar у розділі Finder у Системних параметрах, щоб бачити вивантажені файли й копіювати їхні посилання у Finder."
+            "value" : "Вимкнено: натисніть «Увімкнути…» і ввімкніть Aktar у Системних параметрах, щоб бачити вивантажені файли й копіювати їхні посилання у Finder."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tắt: bật Aktar trong mục Finder ở Cài đặt hệ thống để thấy tệp nào đã tải lên và sao chép liên kết từ Finder."
+            "value" : "Tắt: bấm Bật… và bật Aktar trong Cài đặt hệ thống để thấy tệp nào đã tải lên và sao chép liên kết từ Finder."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已关闭：在“系统设置”的“Finder”中打开 Aktar，即可看到哪些文件已上传，并在 Finder 中拷贝它们的链接。"
+            "value" : "已关闭：点按“打开…”，然后在“系统设置”中打开 Aktar，即可看到哪些文件已上传，并在 Finder 中拷贝它们的链接。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已關閉：在「系統設定」的「Finder」中開啟 Aktar，即可看到哪些檔案已上傳，並在 Finder 中拷貝它們的連結。"
+            "value" : "已關閉：按一下「開啟…」，然後在「系統設定」中開啟 Aktar，即可看到哪些檔案已上傳，並在 Finder 中拷貝它們的連結。"
           }
         }
       }
@@ -264949,6 +264949,106 @@
         }
       },
       "extractionState" : "manual"
+    },
+    "+%lld more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld weitere"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld más"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld autres"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld lainnya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld altre"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほか %lld 件"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "외 %lld개"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld meer"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld więcej"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld mais"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ещё %lld"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld tane daha"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ще %lld"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld khác"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另外 %lld 个"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另外 %lld 個"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
