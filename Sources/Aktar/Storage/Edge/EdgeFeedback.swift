@@ -136,3 +136,144 @@ extension EdgeClient {
         _ = try await send("DELETE", "_aktar/v1/admin/comments?id=\(id)")
     }
 }
+
+// MARK: - Local API
+
+/// What the local API's comments routes need from the Worker, so the
+/// routes can be tested with a fake.
+protocol EdgeFeedbackAdmin: Sendable {
+    func page(_ page: String) async throws -> EdgePageSettings
+    func setPage(_ page: String, on: Bool) async throws -> EdgePageSettings
+    func comments(page: String) async throws -> [EdgeComment]
+    func deleteComment(id: Int) async throws
+    /// Whether the Worker has a Turnstile secret (`GET status`'s config).
+    func hasTurnstileSecret() async throws -> Bool
+}
+
+extension EdgeClient: EdgeFeedbackAdmin {
+    func hasTurnstileSecret() async throws -> Bool {
+        try await status().config.hasTurnstileSecret
+    }
+}
+
+/// `GET`, `PUT /v1/uploads/{id}/comments` and
+/// `DELETE /v1/uploads/{id}/comments/{commentId}` (docs/aktar-edge.md,
+/// "Local API and CLI"), apart from finding the record.
+enum EdgeCommentsAPI {
+    static let noEdge = "This upload's destination has no Aktar Edge."
+    static let noPage = "This upload has no share page."
+    static let badEnabled = "enabled must be true or false."
+    static let badCommentID = "commentId must be a whole number."
+
+    /// The answer: a JSON body for 200, or a status and an error message.
+    enum Outcome {
+        case ok(Data)
+        case problem(Int, String)
+    }
+
+    /// `{"enabled", "turnstile", "reactions", "comments"}`.
+    struct Reply: Sendable {
+        struct Comment: Encodable, Sendable, Equatable {
+            let id: Int
+            let name: String
+            let body: String
+            let at: Date
+        }
+
+        let enabled: Bool
+        let turnstile: Bool
+        /// In the widget's order, then emoji this version doesn't know.
+        let reactions: [(emoji: String, count: Int)]
+        let comments: [Comment]
+
+        /// Written by hand: JSONEncoder doesn't keep a dictionary's order,
+        /// and `reactions` is in the widget's order.
+        func jsonData() throws -> Data {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            func text(_ value: some Encodable) throws -> String {
+                String(decoding: try encoder.encode(value), as: UTF8.self)
+            }
+            let counts = try reactions.map { try text($0.emoji) + ":" + String($0.count) }.joined(separator: ",")
+            let json = "{\"enabled\":\(enabled),\"turnstile\":\(turnstile),\"reactions\":{\(counts)},\"comments\":\(try text(comments))}"
+            return Data(json.utf8)
+        }
+    }
+
+    /// The page the routes work on: the record's share page (the gallery's
+    /// page for a gallery record), or why there's none.
+    static func pageKey(hasEdge: Bool, sharePageKey: String?, isEncrypted: Bool) -> Result<String, Problem> {
+        guard hasEdge else { return .failure(Problem(status: 404, message: noEdge)) }
+        guard let sharePageKey, sharePageKey.hasSuffix(".html"), !isEncrypted else {
+            return .failure(Problem(status: 400, message: noPage))
+        }
+        return .success(sharePageKey)
+    }
+
+    struct Problem: Error, Equatable {
+        let status: Int
+        let message: String
+    }
+
+    /// `PUT`'s body: `{"enabled": true|false}`.
+    static func enabled(body: Data) -> Bool? {
+        guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+              let number = object["enabled"] as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
+    }
+
+    /// The comment id in the path.
+    static func commentID(_ raw: String) -> Int? {
+        guard !raw.isEmpty, raw.allSatisfy(\.isASCII), let id = Int(raw), id >= 0 else { return nil }
+        return id
+    }
+
+    static func get(_ admin: some EdgeFeedbackAdmin, page: String) async -> Outcome {
+        do {
+            let settings = try await admin.page(page)
+            return .ok(try await reply(admin, settings: settings, page: page).jsonData())
+        } catch {
+            return failure(error)
+        }
+    }
+
+    static func put(_ admin: some EdgeFeedbackAdmin, page: String, body: Data) async -> Outcome {
+        guard let enabled = enabled(body: body) else { return .problem(400, badEnabled) }
+        do {
+            let settings = try await admin.setPage(page, on: enabled)
+            return .ok(try await reply(admin, settings: settings, page: page).jsonData())
+        } catch {
+            return failure(error)
+        }
+    }
+
+    static func delete(_ admin: some EdgeFeedbackAdmin, commentID raw: String) async -> Outcome {
+        guard let id = commentID(raw) else { return .problem(400, badCommentID) }
+        do {
+            try await admin.deleteComment(id: id)
+            return .ok(Data(#"{"ok":true}"#.utf8))
+        } catch {
+            return failure(error)
+        }
+    }
+
+    private static func reply(_ admin: some EdgeFeedbackAdmin, settings: EdgePageSettings, page: String) async throws -> Reply {
+        let comments = try await admin.comments(page: page)
+        // False when the Worker can't say.
+        let turnstile = (try? await admin.hasTurnstileSecret()) ?? false
+        return Reply(
+            enabled: settings.isOn,
+            turnstile: turnstile,
+            reactions: settings.orderedReactions,
+            comments: comments.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.map {
+                Reply.Comment(id: $0.id, name: $0.name, body: $0.body, at: $0.date)
+            }
+        )
+    }
+
+    /// 503 with "Aktar Edge can't be reached right now." or the Worker's
+    /// own message.
+    static func failure(_ error: Error) -> Outcome {
+        .problem(503, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+    }
+}

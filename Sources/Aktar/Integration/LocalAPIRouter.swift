@@ -22,6 +22,9 @@ import SwiftData
 ///     GET    /v1/uploads/{id}/thumbnail?px=&generate=             (PNG; 204 when there's none)
 ///     GET    /v1/uploads/{id}/views                               ({views, downloads, firstViewedAt}; 404 without Aktar Edge)
 ///     POST   /v1/uploads/{id}/limited-link                        {"downloads"} -> {url} (a limited copy, docs/aktar-edge.md, E2)
+///     GET    /v1/uploads/{id}/comments                            ({enabled, turnstile, reactions, comments} of its share page, docs/aktar-edge.md, E4)
+///     PUT    /v1/uploads/{id}/comments                            {"enabled"} (comments and reactions on or off, then the same as GET)
+///     DELETE /v1/uploads/{id}/comments/{commentId}                ({ok}; 404 without Aktar Edge, 400 without a share page)
 ///     POST   /v1/uploads/{id}/replace?filename=                   (raw file bytes; writes over the upload, the link stays)
 ///     GET    /v1/destinations/{id}/objects?prefix=&continuationToken=
 ///     DELETE /v1/destinations/{id}/objects?key=
@@ -104,6 +107,12 @@ final class LocalAPIRouter {
             return await uploadViews(id: route[1])
         case ("POST", 3) where route[0] == "uploads" && route[2] == "limited-link":
             return await limitedLink(id: route[1], request: request)
+        case ("GET", 3) where route[0] == "uploads" && route[2] == "comments":
+            return await uploadComments(id: route[1], request: request, commentID: nil)
+        case ("PUT", 3) where route[0] == "uploads" && route[2] == "comments":
+            return await uploadComments(id: route[1], request: request, commentID: nil)
+        case ("DELETE", 4) where route[0] == "uploads" && route[2] == "comments":
+            return await uploadComments(id: route[1], request: request, commentID: route[3])
         case ("GET", 3) where route[0] == "uploads" && route[2] == "thumbnail":
             return await uploadThumbnail(id: route[1], request: request)
         case ("GET", 1) where route[0] == "watched-folders":
@@ -269,6 +278,36 @@ final class LocalAPIRouter {
             return .json(200, ["url": entry.url])
         } catch {
             return failure(error)
+        }
+    }
+
+    /// Comments and reactions on an upload's share page (docs/aktar-edge.md,
+    /// E4): GET lists them, PUT turns them on or off, DELETE removes one.
+    private func uploadComments(id: String, request: HTTPRequest, commentID: String?) async -> HTTPResponse {
+        guard let uuid = UUID(uuidString: id), let record = record(id: uuid) else {
+            return .error(404, "No upload with that ID.")
+        }
+        let destination = appState.destinationStore.destination(for: record)
+        let edgeKey = destination.flatMap { EdgeKeychain.load(for: $0.id) }
+        let target = EdgeCommentsAPI.pageKey(
+            hasEdge: destination?.edge != nil && edgeKey != nil,
+            sharePageKey: record.sharePageKey,
+            isEncrypted: record.isEncrypted
+        )
+        guard case .success(let page) = target, let edge = destination?.edge else {
+            if case .failure(let problem) = target { return .error(problem.status, problem.message) }
+            return .error(404, EdgeCommentsAPI.noEdge)
+        }
+        let client = EdgeClient(base: edge.url, edgeKey: edgeKey)
+        let outcome: EdgeCommentsAPI.Outcome
+        switch request.method {
+        case "PUT": outcome = await EdgeCommentsAPI.put(client, page: page, body: request.body)
+        case "DELETE": outcome = await EdgeCommentsAPI.delete(client, commentID: commentID ?? "")
+        default: outcome = await EdgeCommentsAPI.get(client, page: page)
+        }
+        switch outcome {
+        case .ok(let body): return HTTPResponse(status: 200, body: body)
+        case .problem(let status, let message): return .error(status, message)
         }
     }
 
