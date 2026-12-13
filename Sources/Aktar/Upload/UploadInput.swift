@@ -83,6 +83,15 @@ struct UploadInput: Sendable {
     /// before the link is copied. No share page, short link, early link,
     /// mirror or fallback.
     var edgeLimit: Int? = nil
+    /// A file imported from another service (docs/aktar-edge.md, N4): like
+    /// a file request's, it only goes into history (no copied link,
+    /// notification, short link, share page or Delete After), with the
+    /// service's date as the record's.
+    var imported: ImportedUpload? = nil
+
+    /// Collected rather than shared: a file request's file, or one
+    /// imported from another service. Nothing is copied or announced.
+    var isCollected: Bool { request != nil || imported != nil }
 
     /// The same upload with another file (a blurred or masked copy).
     func withFile(_ url: URL, filename: String) -> UploadInput {
@@ -103,6 +112,7 @@ struct UploadInput: Sendable {
         copy.skipsSensitiveCheck = skipsSensitiveCheck
         copy.movingFrom = movingFrom
         copy.edgeLimit = edgeLimit
+        copy.imported = imported
         return copy
     }
 }
@@ -112,6 +122,14 @@ struct RequestUploadContext: Sendable, Hashable {
     let title: String
     /// The sender's message, if they wrote one.
     var note: String? = nil
+}
+
+/// Where an imported file came from (docs/aktar-edge.md, N4).
+struct ImportedUpload: Sendable, Hashable {
+    /// The service's `createdAt`, the history record's date.
+    let createdAt: Date
+    /// "zipline", "chibisafe" or "xbackbone".
+    let source: String
 }
 
 /// What a replace writes over: the history entry it updates, if there's

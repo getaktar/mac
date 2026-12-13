@@ -3,12 +3,16 @@ import SwiftUI
 
 /// Set Up, Update and Remove Aktar Edge (docs/aktar-edge.md, "E0"), in the
 /// R2 setup sheet's layout: a pasted Cloudflare token, then the steps. The
-/// token isn't kept; the edge key goes to the Keychain.
+/// token isn't kept; the edge key goes to the Keychain. Import from Another
+/// Service (N4) opens it for Add <old host> to Edge: a route for that host
+/// to the same Worker, kept in `edge.hosts`.
 struct EdgeSetupView: View {
     enum Mode: Equatable {
         case install
         case update
         case remove
+        /// Add <old host> to Edge (N4).
+        case addHost(String)
     }
 
     let mode: Mode
@@ -86,6 +90,7 @@ struct EdgeSetupView: View {
         case .install: "Set Up"
         case .update: "Update Edge"
         case .remove: "Remove Edge"
+        case .addHost(let host): "Add \(host) to Edge"
         }
     }
 
@@ -162,6 +167,7 @@ struct EdgeSetupView: View {
         case .install: "Counts, download limits, longer private links and comments, run by a Worker in your own Cloudflare account. Aktar sets it up with an API token."
         case .update: "Aktar uploads the new Worker with the same database and key, so counts and links stay as they are."
         case .remove: "Aktar removes the Worker with an API token from your Cloudflare account."
+        case .addHost(let host): "Aktar adds a route for \(host) to this destination\u{2019}s Worker, so the old links reach their new places."
         }
     }
 
@@ -191,7 +197,7 @@ struct EdgeSetupView: View {
                     }
                     step = .options
                     await makePlan()
-                case .update, .remove:
+                case .update, .remove, .addHost:
                     run()
                 }
             } catch {
@@ -320,7 +326,7 @@ struct EdgeSetupView: View {
         switch mode {
         case .install: EdgeInstaller.Stage.allCases
         case .update: [.worker, .check]
-        case .remove: []
+        case .remove, .addHost: []
         }
     }
 
@@ -339,6 +345,8 @@ struct EdgeSetupView: View {
         Section {
             if mode == .remove {
                 stageRow(removeState, title: deleteData ? "Remove the Worker, its counts and comments" : "Remove the Worker")
+            } else if case .addHost(let host) = mode {
+                stageRow(removeState, title: "Add a route on \(host)")
             } else {
                 ForEach(stages, id: \.self) { stage in
                     stageRow(progress[stage] ?? .waiting, title: title(stage))
@@ -431,10 +439,22 @@ struct EdgeSetupView: View {
                     removeState = .done
                     appState.destinationStore.setEdge(nil, key: nil, for: destination.id)
                     step = .done
+                case .addHost(let host):
+                    guard let edge = destination.edge else { return }
+                    removeState = .running
+                    let added = try await installer.addHost(host, edge: edge)
+                    // Kept so Remove Edge deletes this route too.
+                    if var latest = appState.destinationStore.destinations.first(where: { $0.id == destination.id }), var latestEdge = latest.edge {
+                        latestEdge.hosts = latestEdge.withHost(added)
+                        latest.edge = latestEdge
+                        appState.destinationStore.update(latest)
+                    }
+                    removeState = .done
+                    step = .done
                 }
             } catch {
                 finishRunning(as: .failed)
-                if mode == .remove { removeState = .failed }
+                if mode == .remove || removeState == .running { removeState = .failed }
                 setupError = message(for: error)
                 showsDashboardLink = (error as? EdgeInstaller.InstallError) == .noWorkersDev
             }
@@ -493,6 +513,14 @@ struct EdgeSetupView: View {
                 Text("Normal links are served by the bucket again.")
                     .foregroundStyle(.secondary)
             }
+        case .addHost(let host):
+            Section {
+                Label("Old links on \(host) go through Aktar Edge now.", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Text("\(host) has to point at Cloudflare (proxied) for its requests to reach the Worker.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -506,6 +534,8 @@ struct EdgeSetupView: View {
             [String(localized: "API token"), String(localized: "Update"), String(localized: "Done")]
         case .remove:
             [String(localized: "Confirm"), String(localized: "API token"), String(localized: "Remove"), String(localized: "Done")]
+        case .addHost:
+            [String(localized: "API token"), String(localized: "Set Up"), String(localized: "Done")]
         }
     }
 
@@ -515,9 +545,9 @@ struct EdgeSetupView: View {
         case (.remove, .token): 1
         case (.remove, .working): 2
         case (.remove, _): 4
-        case (.update, .token): 0
-        case (.update, .working): 1
-        case (.update, _): 3
+        case (.update, .token), (.addHost, .token): 0
+        case (.update, .working), (.addHost, .working): 1
+        case (.update, _), (.addHost, _): 3
         case (_, .token): 0
         case (_, .options): 1
         case (_, .working): 2

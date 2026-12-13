@@ -41,7 +41,8 @@ final class UploadRepository {
     /// are off for the destination).
     func record(result: UploadResult, input: UploadInput, destination: DestinationConfig, expiryDays: Int? = nil, uploadedFileURL: URL? = nil, contentHash: String? = nil, thumbnail: Data? = nil) -> UploadRecord {
         let fileURL = uploadedFileURL ?? input.fileURL
-        let createdAt = Date.now
+        // An imported file keeps the service's date (docs/aktar-edge.md, N4).
+        let createdAt = input.imported?.createdAt ?? Date.now
         let record = UploadRecord(
             localFilename: input.originalFilename,
             objectKey: result.objectKey,

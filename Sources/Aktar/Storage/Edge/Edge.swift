@@ -67,9 +67,13 @@ struct EdgeSettings: Codable, Hashable, Sendable {
     var comments: Bool?
     /// E3's default for the copied link, 30 or 365.
     var linkDays: Int?
+    /// Routes made by Add <old host> to Edge (N4) for another service's old
+    /// host, on the same Worker; Remove Edge deletes them too.
+    var hosts: [EdgeHost]?
 
     init(url: String, mode: Mode, accountId: String, worker: String, databaseId: String, zoneId: String? = nil, routeId: String? = nil,
-         turnstileSiteKey: String? = nil, version: String? = nil, notify: Notify? = nil, comments: Bool? = nil, linkDays: Int? = nil) {
+         turnstileSiteKey: String? = nil, version: String? = nil, notify: Notify? = nil, comments: Bool? = nil, linkDays: Int? = nil,
+         hosts: [EdgeHost]? = nil) {
         self.url = url
         self.mode = mode
         self.accountId = accountId
@@ -82,6 +86,7 @@ struct EdgeSettings: Codable, Hashable, Sendable {
         self.notify = notify
         self.comments = comments
         self.linkDays = linkDays
+        self.hosts = hosts
     }
 
     /// What Edge can't work without must be there; anything else of a
@@ -107,6 +112,14 @@ struct EdgeSettings: Codable, Hashable, Sendable {
         notify = (try? container.decodeIfPresent(Notify.self, forKey: .notify)) ?? nil
         comments = (try? container.decodeIfPresent(Bool.self, forKey: .comments)) ?? nil
         linkDays = ((try? container.decodeIfPresent(Int.self, forKey: .linkDays)) ?? nil).flatMap { [30, 365].contains($0) ? $0 : nil }
+        hosts = EdgeHost.usable((try? container.decodeIfPresent([EdgeHost.Loose].self, forKey: .hosts)) ?? nil)
+    }
+
+    /// `hosts` with this route added, or in place of an earlier one for the
+    /// same host.
+    func withHost(_ added: EdgeHost) -> [EdgeHost] {
+        let host = added.host.lowercased()
+        return (hosts ?? []).filter { $0.host != host } + [EdgeHost(host: host, zoneId: added.zoneId, routeId: added.routeId)]
     }
 
     var effectiveNotify: Notify { notify ?? Notify() }
@@ -123,6 +136,42 @@ struct EdgeSettings: Codable, Hashable, Sendable {
         var url = url
         while url.hasSuffix("/") { url.removeLast() }
         return url
+    }
+}
+
+/// A Workers route for another service's old host on the same Worker
+/// (N4, `edge.hosts`).
+struct EdgeHost: Codable, Hashable, Sendable {
+    var host: String
+    var zoneId: String
+    var routeId: String
+
+    /// One entry as it may come: anything missing or of another type is nil.
+    struct Loose: Decodable {
+        var host: String?
+        var zoneId: String?
+        var routeId: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case host, zoneId, routeId
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            host = (try? container?.decodeIfPresent(String.self, forKey: .host)) ?? nil
+            zoneId = (try? container?.decodeIfPresent(String.self, forKey: .zoneId)) ?? nil
+            routeId = (try? container?.decodeIfPresent(String.self, forKey: .routeId)) ?? nil
+        }
+    }
+
+    /// The entries with a host, zone and route; nil when none is left.
+    static func usable(_ loose: [Loose]?) -> [EdgeHost]? {
+        let hosts = (loose ?? []).compactMap { entry -> EdgeHost? in
+            guard let host = entry.host?.lowercased(), !host.isEmpty, let zone = entry.zoneId, !zone.isEmpty,
+                  let route = entry.routeId, !route.isEmpty else { return nil }
+            return EdgeHost(host: host, zoneId: zone, routeId: route)
+        }
+        return hosts.isEmpty ? nil : hosts
     }
 }
 

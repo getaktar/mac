@@ -398,6 +398,8 @@ struct EdgeInstaller: Sendable {
         edge.notify = existing?.notify
         edge.comments = existing?.comments
         edge.linkDays = existing?.linkDays
+        // Routes for old hosts (N4) point at the same Worker name.
+        edge.hosts = existing?.worker == worker ? existing?.hosts : nil
 
         // 5. Turnstile, unless there's one; any failure only skips it.
         await progress(.turnstile)
@@ -451,6 +453,10 @@ struct EdgeInstaller: Sendable {
             do {
                 try await api.call("POST", "accounts/\(account)/workers/scripts/\(edge.worker)/subdomain", json: ["enabled": false, "previews_enabled": false])
             } catch let failure as Failure where failure.status == 404 {}
+        }
+        // Routes made by Add <old host> to Edge (N4) go with the Worker's own.
+        for extra in edge.hosts ?? [] {
+            try await api.delete("zones/\(extra.zoneId)/workers/routes/\(extra.routeId)")
         }
         try await api.delete("accounts/\(account)/workers/scripts/\(edge.worker)")
         if let siteKey = edge.turnstileSiteKey {

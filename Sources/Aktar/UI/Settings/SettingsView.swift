@@ -591,6 +591,8 @@ private struct DestinationsSettingsView: View {
         /// One custom uploader: its consent screen, then the form.
         case uploaderConsent(CustomUploaderImport.Uploader)
         case prefilled(DestinationConfig, String)
+        /// "Import from Another Service" (docs/aktar-edge.md, N4).
+        case serviceImport
 
         var id: String {
             switch self {
@@ -603,6 +605,7 @@ private struct DestinationsSettingsView: View {
             case .uploaders(_, let id): return "uploaders" + id.uuidString
             case .uploaderConsent(let uploader): return "consent" + uploader.id.uuidString
             case .prefilled(let config, _): return "prefilled" + config.id.uuidString
+            case .serviceImport: return "serviceImport"
             }
         }
 
@@ -686,6 +689,8 @@ private struct DestinationsSettingsView: View {
                 Menu("Import from ShareX, PicGo or uPic\u{2026}") {
                     Button("Import from ShareX\u{2026}") { importFromShareX() }
                     Button("Import Uploader File\u{2026}") { importUploaderFile() }
+                    Divider()
+                    Button("Import from Another Service\u{2026}") { formTarget = .serviceImport }
                 }
                 .fixedSize()
 
@@ -723,6 +728,8 @@ private struct DestinationsSettingsView: View {
                 } cancel: {
                     formTarget = nil
                 }
+            } else if case .serviceImport = target {
+                ServiceImportView { formTarget = nil }
             } else if case .cloudflare = target {
                 CloudflareSetupView { formTarget = nil }
             } else if case .add = target {

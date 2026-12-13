@@ -279,7 +279,7 @@ final class UploadManager {
     }
 
     private func startUpload(_ inputs: [UploadInput], to destination: DestinationConfig?, expiryDays: Int?, paste: PasteRequest?, clipboardBefore: CapturedClipboard?) {
-        let action = inputs.contains { $0.watch == nil && $0.request == nil } ? newAction(paste: paste) : nil
+        let action = inputs.contains { $0.watch == nil && !$0.isCollected } ? newAction(paste: paste) : nil
         if let action, let clipboardBefore {
             action.snapshot = clipboardBefore.snapshot
             action.tookSnapshot = true
@@ -350,7 +350,10 @@ final class UploadManager {
         // Keep in step with `jobExpiryDays(for:)`.
         let prompted = askPasswords(groupedForSharing(expandingFolders(inputs, for: destination), destination: destination), for: destination)
         let newJobs = prompted.map { input, password in
-            let jobDays: Int? = if let key = input.objectKey {
+            // An imported file stays: no Delete After (docs/aktar-edge.md, N4).
+            let jobDays: Int? = if input.imported != nil {
+                nil
+            } else if let key = input.objectKey {
                 rulesActive ? UploadExpiry.days(forKey: key) : nil
             } else {
                 ExpiryRuleStore.shared.durations(destination.id).contains(days) ? days : nil
@@ -358,7 +361,7 @@ final class UploadManager {
             let job = UploadJob(input: input, destination: destination, expiryDays: jobDays)
             job.password = password
             job.multipartSession = input.multipartSession
-            if let action, input.watch == nil, input.request == nil {
+            if let action, input.watch == nil, !input.isCollected {
                 job.actionID = action.id
                 action.jobIDs.append(job.id)
             }
@@ -377,7 +380,7 @@ final class UploadManager {
         guard destination.writesSharePages || destination.encryption != nil else { return inputs }
         let candidates = inputs.indices.filter { index in
             let input = inputs[index]
-            return input.group == nil && input.watch == nil && input.request == nil && !input.isUnattended
+            return input.group == nil && input.watch == nil && !input.isCollected && !input.isUnattended
                 && input.objectKey == nil && input.folderKey == nil && input.replacing == nil
         }
         guard candidates.count > 1 else { return inputs }
@@ -1538,8 +1541,8 @@ final class UploadManager {
                 )
             }
             finishGroupIfDone(group)
-        } else if job.input.request != nil {
-            // Collected from a file request: nothing to copy or announce.
+        } else if job.input.isCollected {
+            // Collected from a file request or imported: nothing to copy or announce.
         } else {
             let fileLink = record.sharePageKey != nil ? record.publicURL : nil
             copyLink(format(link, shortURL: shortURL, filename: record.localFilename, for: destination, fileURL: fileLink, copied: copiedLink(for: job, destination: destination)), for: job)
@@ -1644,7 +1647,7 @@ final class UploadManager {
             userInfo: ["objectKey": result.objectKey, "byteSize": Int64(result.byteSize)]
         )
 
-        if let tried = job.fallbackTry, job.input.request == nil {
+        if let tried = job.fallbackTry, !job.input.isCollected {
             NotificationService.notifyFallbackUsed(filename: filename, fallback: destination.name, primary: tried.primary.name, reason: tried.primaryError)
         }
 
@@ -1676,8 +1679,9 @@ final class UploadManager {
                 )
             }
             finishGroupIfDone(group)
-        } else if job.input.request != nil {
-            // Collected from a file request: the request says what came in.
+        } else if job.input.isCollected {
+            // Collected from a file request (the request says what came in)
+            // or imported from another service (its sheet does).
         } else {
             if let early = job.earlyLink, early.objectKey != result.objectKey || (early.pageKey != nil && share == nil) {
                 // The key changed after the link was copied (or its page
@@ -1758,7 +1762,7 @@ final class UploadManager {
                 }
             }
         }
-        guard job.input.watch == nil, job.input.request == nil else { return }
+        guard job.input.watch == nil, !job.input.isCollected else { return }
         DestinationHooks.shared.run(after: .init(
             fileURL: job.input.fileURL,
             filename: filename,
@@ -1968,7 +1972,8 @@ final class UploadManager {
         }
         if job.input.watch != nil {
             reportWatched(job, .failed(message: message, retryable: Self.isTransient(error)))
-        } else {
+        } else if job.input.imported == nil {
+            // An imported file's failure is counted in its sheet.
             NotificationService.notifyUploadFailed(filename: job.displayName, reason: message, linkCopied: job.earlyLink != nil, identifier: notificationID(for: job))
         }
         if let group = job.input.group { finishGroupIfDone(group) }
@@ -2057,6 +2062,34 @@ extension UploadManager {
         // main actor), so a failure is reported instead of waited out.
         job.isWaitedFor = true
         return await settle(job)
+    }
+
+    /// Import from Another Service (docs/aktar-edge.md, N4): one file
+    /// through `destination`'s normal upload (path template, image
+    /// processing), keeping its name, with no short link, share page,
+    /// Delete After, copied link or notification, and the service's date
+    /// on the record. Waits for it to settle.
+    func importAndWait(fileURL: URL, filename: String, imported: ImportedUpload, to destination: DestinationConfig) async -> UploadWaitResult {
+        var input = UploadInput(fileURL: fileURL, originalFilename: filename, source: .filePicker)
+        input.imported = imported
+        input.isUnattended = true
+        input.shortLink = false
+        input.skipsSensitiveCheck = true
+        upload([input], to: destination, expiryDays: nil)
+        guard let job = jobs.first(where: { $0.input.fileURL == fileURL && $0.input.imported != nil }) else {
+            return .failed(String(localized: "The upload could not be queued."))
+        }
+        job.isWaitedFor = true
+        let id = job.id
+        return await withTaskCancellationHandler {
+            await settle(job)
+        } onCancel: {
+            // Cancel stops the file under way too.
+            Task { @MainActor [weak self] in
+                guard let self, let job = self.jobs.first(where: { $0.id == id }) else { return }
+                self.cancel(job)
+            }
+        }
     }
 
     /// Waits until the job succeeds, fails or is cancelled. One that ended

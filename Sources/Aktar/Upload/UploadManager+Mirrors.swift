@@ -20,7 +20,7 @@ extension UploadManager {
             cancelled: error is CancellationError,
             refusedByRule: Self.isRefusedByRule(error),
             isReplace: job.input.replacing != nil,
-            isFileRequest: job.input.request != nil,
+            isFileRequest: job.input.isCollected,
             isFallbackTry: job.fallbackTry != nil,
             offline: !network.isOnline
         )
