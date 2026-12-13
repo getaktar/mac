@@ -561,6 +561,52 @@ account can set up Edge too (route mode, no `BUCKET` binding, `PUT origins
 [{self as s3}]` right after setup). Its keys go to the Worker sealed; the
 setup sheet says so.
 
+### Details shared by every app
+
+- **Targets.** Another S3-compatible destination (not the source), without
+  its own `edge`, with a bucket, and an endpoint the Worker can read: https,
+  nothing after the host (`https://<host>`; an http endpoint or one with a
+  folder is listed as unavailable with "Edge reads only from an https
+  endpoint without a folder after the domain."). Other destinations are
+  shown disabled with why ("This destination has its own Aktar Edge.",
+  "Pick an S3-compatible destination.").
+- **Origin of a destination.** `{id: "s3-" + the destination id lowercased,
+  every run of other characters than a-z and 0-9 one hyphen, cut to 40
+  characters without a trailing hyphen, kind: "s3", endpoint, bucket,
+  region (empty: "auto"), pathStyle, accessKeyId, secretAccessKey}`. The
+  Worker takes 1 to 4 origins; secrets left out are kept by id.
+- **Step 2** sends `[target, …what GET origins lists now without secrets]`,
+  or `[target, {id: "r2", kind: "r2"}]` when it lists none and the Worker
+  has the binding (`r2` in the answer), cut to 4.
+- **Copy.** Every key of the source bucket except History Sync's own files
+  and folder markers (keys ending in `/`). A key is skipped when the target
+  has it with the same size (HEAD). Share pages (`<file>.html` next to
+  `<file>`), galleries (`.gallery.html`) and closed pages (`.html.closed`)
+  are written again as pages (text/html, inline), everything else as the
+  stored object (content type kept). A failure is counted and the copy goes
+  on; the move finishes only when nothing failed ("Copied 1,204 of 3,310
+  files, 3 failed." and **Try Again**, which skips what's there). While
+  listing: "Listing files… 1,200 so far".
+- **State.** The move this device started is kept in `edge-move.json` next
+  to the app's data: `{sourceId, targetId, phase: "copying"|"finished",
+  startedAt}`; the Edge section of either destination shows it ("Moving to
+  <target>…" with **Continue Move…**, or after finishing **Stop Reading the
+  Old Bucket**). Not synced.
+- **Finish** (step 4) in this order: save the target with the source's
+  `publicBaseURL` and `edge` (and `temporaryLink` 7 days when `linkDays` is
+  set), move the edge key in the secure store from the source id to the
+  target id, save the source without `edge`, re-point the Library records,
+  set the state to `finished`. **Stop Reading the Old Bucket** sends `PUT
+  origins [target]` and clears the state.
+- **Non-R2 destination setting up Edge** (route mode only; the public host
+  must be on a zone in the account): the upload has no `r2_bucket` binding,
+  and after step 6 the app sends `PUT origins [self]` with its keys. The
+  Options step says "Your access keys for this bucket are kept in the
+  Worker, encrypted with the edge key." Without a zone for the host the
+  section says "Aktar Edge needs this destination's public domain on
+  Cloudflare." and has no button.
+- Local API / CLI: none in v1 (a move is long-running and needs the UI).
+
 ## N4: Import from Zipline, XBackBone and chibisafe (AKT-143)
 
 **Import from Another Service…** (Settings > Destinations > the import
