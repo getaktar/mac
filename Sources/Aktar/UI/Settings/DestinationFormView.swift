@@ -223,7 +223,7 @@ struct DestinationFormView: View {
     /// Advanced, in the order of its list.
     enum AdvancedSection: String, CaseIterable, Identifiable {
         case objectPath, uploadDefaults, useFor, copies, encryption, shortcut, replacing
-        case beforeUpload, afterUpload, watermark, pageLook, shortLinks, processing
+        case beforeUpload, afterUpload, watermark, pageLook, shortLinks, processing, edge
 
         var id: String { rawValue }
 
@@ -242,6 +242,7 @@ struct DestinationFormView: View {
             case .pageLook: "Page Look"
             case .shortLinks: "Short Links"
             case .processing: "Processing"
+            case .edge: "Aktar Edge"
             }
         }
     }
@@ -446,6 +447,8 @@ struct DestinationFormView: View {
             case .encryption: capabilities.sharePages
             case .pageLook: capabilities.sharePages || capabilities.fileRequests
             case .replacing: capabilities.keys
+            // R2 for now; other S3-compatible kinds with O4.
+            case .edge: preset == .cloudflareR2
             default: true
             }
         }
@@ -543,6 +546,8 @@ struct DestinationFormView: View {
             imageProcessingSection
             mediaProcessingSection
             thumbnailsSection
+        case .edge:
+            EdgeFormSection(destinationID: destinationID, isSaved: existing != nil)
         }
     }
 
@@ -578,6 +583,8 @@ struct DestinationFormView: View {
         case .processing:
             return imageFormat != .original || imageQuality != nil || imageMaxLongEdge != nil
                 || videoFormat != .original || audioFormat != .original || thumbnailMode != .default
+        case .edge:
+            return savedEdge != nil
         }
     }
 
@@ -1854,7 +1861,17 @@ struct DestinationFormView: View {
         // From the config built here: `capabilities` itself calls currentConfig().
         let built = StorageCapabilities(config: config)
         config.pageTheme = built.sharePages || built.fileRequests ? pageLook.theme : existing?.pageTheme
+        // Aktar Edge is set up and removed from its own sheet, so it's read
+        // from what's saved. It stays while the bucket does.
+        if isS3, let edge = savedEdge, let existing, Connection(existing) == Connection(config) {
+            config.edge = edge
+        }
         return config
+    }
+
+    /// The Edge saved for this destination right now (its sheet saves at once).
+    private var savedEdge: EdgeSettings? {
+        appState.destinationStore.destinations.first { $0.id == destinationID }?.edge
     }
 
     /// Trash (docs/trash.md).

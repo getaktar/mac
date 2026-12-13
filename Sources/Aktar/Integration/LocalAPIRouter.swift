@@ -8,7 +8,7 @@ import SwiftData
 ///
 ///     GET    /v1/status
 ///     GET    /v1/tokens                                     (full access only; no secrets, docs/api-tokens.md)
-///     GET    /v1/destinations
+///     GET    /v1/destinations                               (each with "edge": {url, mode, version} or null, docs/aktar-edge.md)
 ///     GET    /v1/uploads?query=&destinationId=&limit=&tag=&collectionId=&starred=1   (query takes the search syntax; tag repeats)
 ///     PATCH  /v1/uploads/{id}                               {"starred", "note", "addTags", "removeTags", "addCollections", "removeCollections"}
 ///     GET    /v1/tags
@@ -865,7 +865,8 @@ final class LocalAPIRouter {
             hasShortener: destination.shortLinks?.definition != nil,
             hooks: (destination.hooks ?? []).filter(\.enabled).count,
             uploadProvider: destination.kind == .http ? destination.uploadProvider : nil,
-            capabilities: DestinationCapabilitiesDTO(destination)
+            capabilities: DestinationCapabilitiesDTO(destination),
+            edge: EdgeDTO(edge: destination.edge.map { EdgeDTO.Edge(url: $0.url, mode: $0.mode.rawValue, version: $0.version) })
         )
     }
 
@@ -1042,6 +1043,40 @@ private struct DestinationDTO: Encodable {
     let uploadProvider: String?
     /// What the destination can do, so clients hide what it can't.
     let capabilities: DestinationCapabilitiesDTO
+    /// Aktar Edge (docs/aktar-edge.md): `{url, mode, version}` or null,
+    /// never the key.
+    let edge: EdgeDTO
+}
+
+/// Written as null when there's no Edge, rather than left out.
+private struct EdgeDTO: Encodable {
+    struct Edge: Encodable {
+        let url: String
+        let mode: String
+        let version: String?
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(url, forKey: .url)
+            try container.encode(mode, forKey: .mode)
+            try container.encode(version, forKey: .version)
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case url, mode, version
+        }
+    }
+
+    let edge: Edge?
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        if let edge {
+            try container.encode(edge)
+        } else {
+            try container.encodeNil()
+        }
+    }
 }
 
 private struct UseForDTO: Encodable {

@@ -55,6 +55,10 @@ enum DestinationTransfer {
         /// (docs/history-sync.md, "With a QR transfer"). Optional: older
         /// apps ignore it, the format version stays.
         var sync: SyncKeyMaterial? = nil
+        /// The destination's Aktar Edge key (docs/aktar-edge.md), sent
+        /// with `destination.edge` so the other device can show counts and
+        /// make Edge links. Optional: older apps ignore it.
+        var edgeKey: String? = nil
     }
 
     /// The newest format this app reads. Version 2 is version 1 for a
@@ -374,6 +378,14 @@ enum DestinationTransfer {
         if let passphrase = payload.credentials.keyPassphrase, !passphrase.isEmpty {
             credentials["keyPassphrase"] = passphrase
         }
+        // Aktar Edge: the object as in destinations.json, and its key with
+        // the other secrets. Never one without the other.
+        if config.kind == .s3, let edge = config.edge, let key = payload.edgeKey, EdgeKeys.looksValid(key),
+           let data = try? JSONEncoder().encode(edge),
+           let object = try? JSONSerialization.jsonObject(with: data) {
+            destination["edge"] = object
+            credentials["edgeKey"] = key
+        }
 
         var root: [String: Any] = ["v": Int(formatVersion(for: config)), "destination": destination, "credentials": credentials]
         if config.outputMode == .custom, let template = payload.customTemplate {
@@ -493,6 +505,16 @@ enum DestinationTransfer {
             .flatMap(VideoProcessing.Format.init(rawValue:)).flatMap { $0 == .original ? nil : VideoProcessing(format: $0) }
         destination.audioProcessing = (object["audioProcessing"] as? [String: Any]).flatMap { string($0["format"]) }
             .flatMap(AudioProcessing.Format.init(rawValue:)).flatMap { $0 == .original ? nil : AudioProcessing(format: $0) }
+        // Aktar Edge, only with its key: without it the other device could
+        // do nothing with the Worker.
+        var edgeKey: String?
+        if preset.kind == .s3, let key = string(keys["edgeKey"]), EdgeKeys.looksValid(key),
+           let raw = object["edge"] as? [String: Any],
+           let data = try? JSONSerialization.data(withJSONObject: raw),
+           let edge = try? JSONDecoder().decode(EdgeSettings.self, from: data) {
+            destination.edge = edge
+            edgeKey = key
+        }
         let credentials = StorageCredentials(
             accessKeyId: accessKeyId,
             secretAccessKey: secretAccessKey,
@@ -506,7 +528,8 @@ enum DestinationTransfer {
             credentials: credentials,
             customTemplate: string(root["customTemplate"]),
             expiresAt: int(root["expiresAt"]),
-            sync: syncKey(root["sync"])
+            sync: syncKey(root["sync"]),
+            edgeKey: edgeKey
         )
     }
 

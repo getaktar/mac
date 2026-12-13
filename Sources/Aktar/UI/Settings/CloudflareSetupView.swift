@@ -33,12 +33,13 @@ struct CloudflareSetupView: View {
 
     /// What the setup does once it runs, in order.
     private enum Stage: CaseIterable {
-        case bucket, publicLink, save
+        case bucket, publicLink, edge, save
 
         var title: LocalizedStringKey {
             switch self {
             case .bucket: return "Create the bucket"
             case .publicLink: return "Turn on public links"
+            case .edge: return "Set up Aktar Edge"
             case .save: return "Save and test the destination"
             }
         }
@@ -67,6 +68,11 @@ struct CloudflareSetupView: View {
     @State private var zoneID = ""
     @State private var subdomain = "files"
     @State private var name = "Cloudflare R2"
+    /// Also set up Aktar Edge (docs/aktar-edge.md) once the bucket is
+    /// ready; its token template is a superset of this one.
+    @State private var setUpEdge = false
+    @State private var edgeResult: EdgeInstaller.Result?
+    @State private var edgeError: String?
 
     @State private var progress: [Stage: StageState] = [:]
     @State private var setupError: String?
@@ -119,14 +125,25 @@ struct CloudflareSetupView: View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Button {
-                    NSWorkspace.shared.open(CloudflareSetup.tokenURL)
+                    NSWorkspace.shared.open(setUpEdge ? EdgeInstaller.tokenURL : CloudflareSetup.tokenURL)
                 } label: {
                     Label("Open Cloudflare", systemImage: "arrow.up.right.square")
                 }
-                Text("The permissions are already filled in (R2 Storage: Edit, Zone: Read). Scroll down, select Continue to summary, then Create Token, and copy the token.")
+                Text(setUpEdge
+                    ? LocalizedStringKey("The permissions are already filled in (Workers Scripts, Workers Routes, D1 and R2 Storage: Edit, Zone: Read, Turnstile: Edit). Scroll down, select Continue to summary, then Create Token, and copy the token.")
+                    : LocalizedStringKey("The permissions are already filled in (R2 Storage: Edit, Zone: Read). Scroll down, select Continue to summary, then Create Token, and copy the token."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            Toggle(isOn: $setUpEdge) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Also set up Aktar Edge")
+                    Text("Counts, download limits, longer private links and comments, run by a Worker in your own Cloudflare account.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         } header: {
             Text("1. Create a token")
@@ -366,7 +383,7 @@ struct CloudflareSetupView: View {
 
     private var workingForm: some View {
         Section {
-            ForEach(Stage.allCases, id: \.self) { task in
+            ForEach(Stage.allCases.filter { $0 != .edge || setUpEdge }, id: \.self) { task in
                 HStack(spacing: 8) {
                     switch progress[task] ?? .waiting {
                     case .waiting:
@@ -401,6 +418,10 @@ struct CloudflareSetupView: View {
         let link = publicLink
         let zone = selectedZone
         let domain = customDomain
+        let withEdge = setUpEdge
+        let id = UUID()
+        edgeResult = nil
+        edgeError = nil
         Task {
             var current = Stage.bucket
             do {
@@ -426,12 +447,32 @@ struct CloudflareSetupView: View {
                 }
                 progress[.publicLink] = .done
 
+                // Aktar Edge: a failure here still saves the destination,
+                // and says so on the result page.
+                if withEdge {
+                    current = .edge
+                    progress[.edge] = .running
+                    do {
+                        guard let script = EdgeBundle.script() else { throw EdgeInstaller.InstallError.noScript }
+                        let installer = EdgeInstaller(api: CloudflareAPI(token: token))
+                        let plan = try await installer.plan(publicBaseURL: baseURL, account: account)
+                        edgeResult = try await installer.install(
+                            account: account, bucket: bucket, r2: true, plan: plan,
+                            existingKey: nil, existing: nil, script: script
+                        )
+                        progress[.edge] = .done
+                    } catch {
+                        progress[.edge] = .failed
+                        edgeError = message(for: error)
+                    }
+                }
+
                 current = .save
                 progress[.save] = .running
                 // Links on a domain of the user's own get the shortest
                 // paths.
                 let template = link == .domain ? DestinationConfig.cleanURLTemplate : DestinationConfig.defaultObjectPathTemplate
-                save(account: account, bucket: bucket, baseURL: baseURL, template: template, credentials: CloudflareSetup.credentials(tokenID: tokenID, token: token))
+                save(id: id, account: account, bucket: bucket, baseURL: baseURL, template: template, credentials: CloudflareSetup.credentials(tokenID: tokenID, token: token))
             } catch {
                 progress[current] = .failed
                 setupError = message(for: error)
@@ -439,8 +480,9 @@ struct CloudflareSetupView: View {
         }
     }
 
-    private func save(account: String, bucket: String, baseURL: String, template: String, credentials: StorageCredentials) {
-        let config = DestinationConfig(
+    private func save(id: UUID, account: String, bucket: String, baseURL: String, template: String, credentials: StorageCredentials) {
+        var config = DestinationConfig(
+            id: id,
             name: name.trimmingCharacters(in: .whitespaces),
             preset: .cloudflareR2,
             accountID: account,
@@ -453,6 +495,10 @@ struct CloudflareSetupView: View {
             isDefault: false
         )
         try? KeychainService.save(credentials, for: config.id)
+        if let edgeResult {
+            try? EdgeKeychain.save(edgeResult.edgeKey, for: config.id)
+            config.edge = edgeResult.edge
+        }
         // A new destination hasn't been checked for the auto-delete rules.
         ExpiryRuleStore.shared.set(config.id, active: false)
         // `add` makes it the default when it's the first one here.
@@ -489,6 +535,31 @@ struct CloudflareSetupView: View {
                         .foregroundStyle(.green)
                     Text(verbatim: "\(config.preset.displayName) · \(config.bucket) · \(config.publicBaseURL)")
                         .foregroundStyle(.secondary)
+                }
+                if let edge = edgeResult?.edge {
+                    Section {
+                        Label("Aktar Edge is set up.", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Text(verbatim: edge.url)
+                            .font(AktarFont.Sheet.mono)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    } footer: {
+                        Text(edge.mode == .route
+                            ? LocalizedStringKey("Views of every link are counted.")
+                            : LocalizedStringKey("Views are counted for share pages and links made with Edge."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if let edgeError {
+                    Section {
+                        Label(edgeError, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Aktar Edge isn\u{2019}t set up. Try again from the destination\u{2019}s Advanced tab, Aktar Edge.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if isTesting {
                     Section {

@@ -173,7 +173,9 @@ final class ShareDestinationWindowController: NSObject, NSWindowDelegate {
         }
 
         close()
-        let payload = DestinationTransfer.Payload(destination: destination, credentials: credentials, customTemplate: customTemplate)
+        // Aktar Edge's key goes along, so the other device can use it.
+        let edgeKey = destination.edge != nil ? EdgeKeychain.load(for: destination.id) : nil
+        let payload = DestinationTransfer.Payload(destination: destination, credentials: credentials, customTemplate: customTemplate, edgeKey: edgeKey)
         let withSync: DestinationTransfer.Payload? = syncKey.map { key in
             var copy = payload
             copy.sync = key

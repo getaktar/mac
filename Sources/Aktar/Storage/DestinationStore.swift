@@ -65,6 +65,7 @@ final class DestinationStore {
         let remaining = destinations
         destinations = remaining.map { MirrorRules.sanitized($0, among: remaining) }
         try? KeychainService.delete(for: destination.id)
+        EdgeKeychain.delete(for: destination.id)
         ExpiryRuleStore.shared.set(destination.id, active: false)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id)
         KeyboardShortcuts.reset(.uploadToDestination(destination.id))
@@ -88,6 +89,14 @@ final class DestinationStore {
             try KeychainService.save(credentials, for: copy.id)
         } catch {
             return nil
+        }
+        // A profile on the same bucket shares its Worker.
+        if copy.edge != nil {
+            if let key = EdgeKeychain.load(for: destination.id) {
+                try? EdgeKeychain.save(key, for: copy.id)
+            } else {
+                copy.edge = nil
+            }
         }
         ExpiryRuleStore.shared.set(copy.id, durations: ExpiryRuleStore.shared.durations(destination.id))
         add(copy)

@@ -210,6 +210,10 @@ struct DestinationConfig: Codable, Identifiable, Hashable {
     /// The destination that takes an upload when it fails here; nil is
     /// none.
     var fallback: UUID?
+    /// Aktar Edge (docs/aktar-edge.md): the Worker in front of this
+    /// destination's bucket; nil is none. Its edge key is in the Keychain
+    /// (`EdgeKeychain`), never here.
+    var edge: EdgeSettings? = nil
 
     /// The path template of a new destination. Saved ones keep theirs.
     static let defaultObjectPathTemplate = "{year}/{month}/{short}.{ext}"
@@ -284,6 +288,8 @@ extension DestinationConfig {
         // the whole list.
         mirrors = container.lenient([String].self, .mirrors).map { $0.compactMap(UUID.init(uuidString:)) }.flatMap { $0.isEmpty ? nil : $0 }
         fallback = container.lenient(String.self, .fallback).flatMap(UUID.init(uuidString:))
+        // Only on S3-compatible storage; one this version can't read is none.
+        edge = preset.kind == .s3 ? container.lenient(EdgeSettings.self, .edge) : nil
     }
 }
 

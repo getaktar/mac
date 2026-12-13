@@ -454,6 +454,16 @@ struct ImportDestinationView: View {
         let store = appState.destinationStore
         var config = payload.destination
         try? KeychainService.save(payload.credentials, for: config.id)
+        // Aktar Edge: the sent key, or (from an app without Edge, for the
+        // same bucket) what this Mac already has.
+        if config.edge != nil, let key = payload.edgeKey {
+            try? EdgeKeychain.save(key, for: config.id)
+        } else if let existing, existing.edge != nil, DestinationFormView.Connection(existing) == DestinationFormView.Connection(config) {
+            config.edge = existing.edge
+        } else {
+            config.edge = nil
+            EdgeKeychain.delete(for: config.id)
+        }
         if let existing {
             config.isDefault = existing.isDefault
             // Copies and fallback name destinations on this Mac: kept.
