@@ -629,8 +629,8 @@ original file name, with the history record's date set to the service's
 import) and shows progress and a summary.
 
 **Old links.** The old URLs are known from the service's link format:
-Zipline `https://<host>/u/<name>` (and `/raw/<name>`, `/<vanity or code>`
-for short links pointing to the destination), chibisafe
+Zipline `https://<host>/u/<name>` (and `/raw/<name>`; short links at
+`/go/<vanity or code>`, Zipline's default URL route), chibisafe
 `https://<host>/<name>`, XBackBone `https://<host>/<user_code>/<code>` (and
 `.../raw`). With Edge on the target, the app sends them as redirects
 (`PUT redirects` `{host: <old host>, path, target: <new link>, source:
@@ -644,6 +644,39 @@ Cloudflare/Netlify `_redirects` file (`/path new-url 301`) or as an nginx
 `map` block, the user's choice.
 
 Short links (Zipline URLs) become redirects only (no upload).
+
+### Details shared by every app
+
+- **Vectors.** `docs/edge/import-vectors.json` (desktop: `docs/import-vectors.json`,
+  mobile: `src/lib/edge/import-vectors.json`, byte-for-byte copies) pins
+  the listing parsing per service (`input` → `expected.items`: source id,
+  file name, size, content type, `createdAt` in Unix seconds, views, where
+  to download, old URLs), Zipline short links, the path encoding of old
+  URLs and the three redirect map formats. Each app has a unit test that
+  reproduces `expected` from `input`.
+- **Names.** Zipline: `originalName`, else `name`; chibisafe: `original`;
+  XBackBone: `filename`. Zipline's old URLs use `name` (the stored name),
+  chibisafe's are the file's `url`, XBackBone's are
+  `/<user_code>/<code>`, `/<user_code>/<code>.<ext>` (when the file name
+  has an extension) and `/<user_code>/<code>/raw`. XBackBone
+  `created_at` is UTC.
+- **Short links.** Each Zipline URL becomes a redirect from
+  `/go/<vanity or code>`; when its destination is the old URL of an
+  imported file the target is that file's new link, else the destination
+  as it is. Destinations that aren't https are skipped (the Worker takes
+  https targets only) and counted in the summary.
+- **Counts.** `POST stats/import` with the new object key of each file and
+  the service's views (as `views`), in batches of 5000; redirects in
+  batches of 1000.
+- **Resume.** `import-<service>-<hash of the address>.json` next to the
+  app's data: `{service, base, targetId, done: {<source id>: <new link>}}`;
+  a second run skips done ids and still sends all redirects and counts.
+  Removed when an import finishes with nothing failed.
+- **Token.** The service token is used for the import only, never saved.
+- **Summary.** "Imported 120 files, 3 failed, 14 short links." with
+  **Export Redirect Map…** and, with Edge on the target, **Add <old host>
+  to Edge…**.
+- Local API / CLI: none in v1.
 
 ## Local API and CLI
 
