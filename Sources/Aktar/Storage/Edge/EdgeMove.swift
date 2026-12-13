@@ -271,6 +271,19 @@ enum EdgeMove {
         return .s3
     }
 
+    /// One destination per Worker: another destination on this Mac whose
+    /// Edge is the Worker this one's setup would use (the old bucket after
+    /// a move, or a bucket of the same name elsewhere). Setting up again on
+    /// the destination that has it isn't blocked. No request is made.
+    static func workerOwner(for destination: DestinationConfig, among destinations: [DestinationConfig]) -> DestinationConfig? {
+        let worker = EdgeNames.worker(bucket: destination.bucket)
+        return destinations.first { $0.id != destination.id && $0.edge?.worker == worker }
+    }
+
+    static func workerTakenMessage(_ owner: DestinationConfig) -> String {
+        String(localized: "This bucket\u{2019}s Worker already serves \(owner.name). Remove Edge there first.")
+    }
+
     /// Storage services' own domains, where a public link is never a
     /// domain of the user's.
     static let providerDomains = ["amazonaws.com", "backblazeb2.com", "digitaloceanspaces.com", "wasabisys.com", "cloudflarestorage.com",

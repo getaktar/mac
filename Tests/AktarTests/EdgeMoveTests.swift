@@ -450,4 +450,19 @@ final class EdgeMoveTests: XCTestCase {
         XCTAssertTrue(copying.involves(target.id))
         XCTAssertFalse(copying.involves(UUID()))
     }
+
+    // MARK: - One destination per Worker
+
+    func testOneDestinationPerWorker() {
+        let holder = Self.r2Source()
+        // Same bucket name at another service: same Worker name, taken.
+        let sameName = Self.b2("Other", bucket: "Aktar")
+        XCTAssertEqual(EdgeMove.workerOwner(for: sameName, among: [holder, sameName])?.id, holder.id)
+        XCTAssertEqual(EdgeMove.workerTakenMessage(holder), "This bucket\u{2019}s Worker already serves R2. Remove Edge there first.")
+        // Setting up again on the destination that has it stays allowed.
+        XCTAssertNil(EdgeMove.workerOwner(for: holder, among: [holder, sameName]))
+        // Another bucket, or the same name without Edge anywhere, is free.
+        XCTAssertNil(EdgeMove.workerOwner(for: Self.b2(bucket: "files"), among: [holder]))
+        XCTAssertNil(EdgeMove.workerOwner(for: sameName, among: [Self.r2Source(edge: nil), sameName]))
+    }
 }

@@ -74,6 +74,11 @@ struct EdgeFormSection: View {
         var id: String { "\(mode)" }
     }
 
+    /// Another destination whose Edge already is this bucket's Worker.
+    private var workerOwner: DestinationConfig? {
+        destination.flatMap { EdgeMove.workerOwner(for: $0, among: appState.destinationStore.destinations) }
+    }
+
     private var setUpSection: some View {
         let option = destination.flatMap(EdgeMove.setupOption) ?? .r2
         return Section {
@@ -88,7 +93,13 @@ struct EdgeFormSection: View {
                 } else if liveMove == nil {
                     // A move's destinations get Edge from the move.
                     Button("Set Up Aktar Edge\u{2026}") { sheet = .install }
-                        .disabled(!isSaved)
+                        .disabled(!isSaved || workerOwner != nil)
+                    if let workerOwner {
+                        Text(verbatim: EdgeMove.workerTakenMessage(workerOwner))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             if let move = liveMove {
