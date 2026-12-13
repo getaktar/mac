@@ -138,6 +138,14 @@ enum EdgeImport {
         return nil
     }
 
+    /// Whether an upload may hand out an existing upload's link for the
+    /// same bytes (Reuse Links for Duplicate Files). Never for an imported
+    /// file: it's always uploaded and gets its own record, with its own
+    /// name, date, redirects and counts.
+    static func reusesDuplicate(setting: Bool, imported: Bool) -> Bool {
+        setting && !imported
+    }
+
     /// A file name safe to write in the download folder: no folders, never
     /// empty. The upload keeps the name as it is otherwise.
     static func safeFileName(_ name: String) -> String {

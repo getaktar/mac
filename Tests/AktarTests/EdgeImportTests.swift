@@ -121,6 +121,15 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertFalse(EdgeImport.sendsToken(base: base, to: "http://safe.example.com/x"))
     }
 
+    /// Imported files always upload and get their own record, whatever
+    /// Reuse Links for Duplicate Files says; other uploads follow it.
+    func testImportsNeverReuseDuplicateLinks() {
+        XCTAssertFalse(EdgeImport.reusesDuplicate(setting: true, imported: true))
+        XCTAssertFalse(EdgeImport.reusesDuplicate(setting: false, imported: true))
+        XCTAssertTrue(EdgeImport.reusesDuplicate(setting: true, imported: false))
+        XCTAssertFalse(EdgeImport.reusesDuplicate(setting: false, imported: false))
+    }
+
     func testXBackBoneRows() throws {
         let xbackbone = try section("xbackbone")
         let base = try XCTUnwrap(xbackbone["base"] as? String)

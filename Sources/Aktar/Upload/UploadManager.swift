@@ -960,7 +960,9 @@ final class UploadManager {
                 // A link already handed out names its key: that's where
                 // this upload goes, whatever else is in the bucket.
                 let pinnedKey = job.earlyLink?.objectKey
-                let canReuse = pinnedKey == nil && reuseDuplicates && job.input.objectKey == nil && (job.input.group?.isDrop ?? true) && zipped == nil
+                // An imported file never reuses another upload's link.
+                let canReuse = pinnedKey == nil && EdgeImport.reusesDuplicate(setting: reuseDuplicates, imported: job.input.imported != nil)
+                    && job.input.objectKey == nil && (job.input.group?.isDrop ?? true) && zipped == nil
                     && !encrypting && job.input.replacing == nil && job.input.multipartSession == nil
                 let isCopy = uploadURL != job.input.fileURL
                 let wantsMD5 = !encrypting && generatesKey && pinnedKey == nil && ObjectKeyGenerator.usesMD5(template)
