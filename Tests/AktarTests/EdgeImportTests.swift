@@ -231,6 +231,10 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertEqual(try text("de", summary, 1, 0, 1), "1 Datei importiert, 0 fehlgeschlagen, 1 Kurzlink.")
         XCTAssertEqual(try text("ru", summary, 5, 0, 2), "Импортировано 5 файлов, 0 с ошибкой, 2 короткие ссылки.")
         XCTAssertEqual(try text("tr", summary, 1, 0, 1), "1 dosya içe aktarıldı, 0 başarısız, 1 kısa bağlantı.")
+        let noShort = "Imported %lld files, %lld failed."
+        XCTAssertEqual(try text("en", noShort, 1, 0), "Imported 1 file, 0 failed.")
+        XCTAssertEqual(try text("en", noShort, 3, 1), "Imported 3 files, 1 failed.")
+        XCTAssertEqual(try text("pl", noShort, 5, 2), "Zaimportowano 5 plików, 2 nieudane.")
         let progress = "Imported %lld of %lld files"
         XCTAssertEqual(try text("en", progress, 1, 1), "Imported 1 of 1 file")
         XCTAssertEqual(try text("en", progress, 1, 3), "Imported 1 of 3 files")
@@ -536,6 +540,10 @@ final class EdgeImportTests: XCTestCase {
 
     func testSummaryWithAndWithoutEdge() {
         XCTAssertEqual(EdgeImport.summaryText(imported: 120, failed: 3, shortLinks: 14), "Imported 120 files, 3 failed, 14 short links.")
+        XCTAssertEqual(EdgeImport.summaryText(imported: 120, failed: 3, shortLinks: nil), "Imported 120 files, 3 failed.")
+        XCTAssertTrue(EdgeImport.hasShortLinks(.zipline))
+        XCTAssertFalse(EdgeImport.hasShortLinks(.chibisafe))
+        XCTAssertFalse(EdgeImport.hasShortLinks(.xbackbone))
         XCTAssertEqual(EdgeImport.pointHostNote("zip.example.com"), "Point zip.example.com at Cloudflare and add it to Edge to keep the old links working.")
         XCTAssertEqual(EdgeImport.progressText(.init(imported: 12, failed: 0, total: 330)), "Imported 12 of 330 files")
         XCTAssertEqual(EdgeImport.progressText(.init(imported: 12, failed: 3, total: 330)), "Imported 12 of 330 files, 3 failed")

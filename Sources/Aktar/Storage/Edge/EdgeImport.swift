@@ -769,11 +769,19 @@ enum EdgeImport {
         return stopped ? String(localized: "Import to \(target) stopped") : String(localized: "Import to \(target) finished")
     }
 
-    /// "Imported 120 files, 3 failed, 14 short links."
-    static func summaryText(imported: Int, failed: Int, shortLinks: Int) -> String {
+    /// "Imported 120 files, 3 failed, 14 short links."; without short
+    /// links (nil: chibisafe and XBackBone have none) "Imported 120 files,
+    /// 3 failed."
+    static func summaryText(imported: Int, failed: Int, shortLinks: Int?) -> String {
         // Each count picks its own singular or plural (String Catalog
         // substitutions): "1 file", "1 short link".
-        String(localized: "Imported \(imported) files, \(failed) failed, \(shortLinks) short links.")
+        guard let shortLinks else { return String(localized: "Imported \(imported) files, \(failed) failed.") }
+        return String(localized: "Imported \(imported) files, \(failed) failed, \(shortLinks) short links.")
+    }
+
+    /// Whether the service has short links to import (Zipline).
+    static func hasShortLinks(_ service: ImportService) -> Bool {
+        service == .zipline
     }
 
     static func pointHostNote(_ host: String) -> String {
