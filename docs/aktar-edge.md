@@ -740,7 +740,9 @@ without a short link part.
 - **Resume.** `import-<service>-<first 16 hex characters of the SHA-256 of
   the normalized address, lowercased>.json` next to the app's data:
   `{service, base, targetId, done: {<source id>: <new link>}, keys:
-  {<source id>: <new object key>}, counted: [<source id>]}` (a state for
+  {<source id>: <new object key>}, counted: [<source id>], finished?: true}`
+  (`finished` is written once a run ends with nothing failed, so the
+  "stopped before it was done" note doesn't show after it; a state for
   another target starts over);
   a second run skips done ids and still sends all redirects and counts.
   The state is kept after an import finishes, so importing the same
