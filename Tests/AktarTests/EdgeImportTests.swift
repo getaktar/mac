@@ -122,6 +122,19 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertFalse(EdgeImport.sendsToken(base: base, to: "http://safe.example.com/x"))
     }
 
+    /// Import targets leave out S3 destinations without a public address.
+    func testImportTargetsNeedAPublicAddressOnS3() {
+        var r2 = DestinationConfig(name: "R2", preset: .cloudflareR2, accountID: "acc", endpoint: "https://acc.r2.cloudflarestorage.com", region: "auto",
+                                   bucket: "aktar", publicBaseURL: "https://files.example.com", objectPathTemplate: "{short}.{ext}",
+                                   forcePathStyle: false, isDefault: true)
+        XCTAssertTrue(EdgeImport.isTarget(r2))
+        r2.publicBaseURL = ""
+        XCTAssertFalse(EdgeImport.isTarget(r2))
+        let webdav = DestinationConfig(name: "DAV", preset: .webdav, endpoint: "https://dav.example.com", region: "", bucket: "",
+                                       publicBaseURL: "https://dav.example.com", objectPathTemplate: "{filename}", forcePathStyle: false, isDefault: false)
+        XCTAssertTrue(EdgeImport.isTarget(webdav))
+    }
+
     /// Imported files always upload and get their own record, whatever
     /// Reuse Links for Duplicate Files says; other uploads follow it.
     func testImportsNeverReuseDuplicateLinks() {

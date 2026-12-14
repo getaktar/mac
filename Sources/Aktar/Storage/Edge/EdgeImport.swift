@@ -139,6 +139,18 @@ enum EdgeImport {
         return nil
     }
 
+    /// Whether files can be imported to `destination`: not one that
+    /// encrypts (a redirect can't carry the key), nor an S3 one without a
+    /// Public Base URL (the source of a finished move): every upload to it
+    /// would stop.
+    static func isTarget(_ destination: DestinationConfig) -> Bool {
+        guard destination.encryption == nil else { return false }
+        if destination.kind == .s3 {
+            return !destination.publicBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return true
+    }
+
     /// Whether an upload may hand out an existing upload's link for the
     /// same bytes (Reuse Links for Duplicate Files). Never for an imported
     /// file: it's always uploaded and gets its own record, with its own

@@ -69,9 +69,10 @@ final class ServiceImportService {
     }
 
     /// The destinations files can be imported to: every one this Mac
-    /// uploads to, except those that encrypt (a redirect can't carry the key).
+    /// uploads to, except those that encrypt (a redirect can't carry the
+    /// key) and S3 ones without a public address (`EdgeImport.isTarget`).
     static func targets(_ destinations: [DestinationConfig]) -> [DestinationConfig] {
-        destinations.filter { $0.encryption == nil }
+        destinations.filter(EdgeImport.isTarget)
     }
 
     /// Whether an earlier import of this address into this destination left
