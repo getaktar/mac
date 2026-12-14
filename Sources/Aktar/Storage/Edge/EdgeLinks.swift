@@ -112,6 +112,20 @@ extension EdgeClient {
         _ = try await send("DELETE", "_aktar/v1/admin/limits?key=\(Self.queryValue(key))")
     }
 
+    /// `POST forget`: the Worker drops what it keeps about keys whose
+    /// files are gone (counts, events, limit, share page settings,
+    /// comments and reactions). Empty keys are left out and the rest sent
+    /// 100 at a time; a Worker made before `forget` existed answers 404,
+    /// which throws like any other failure (callers ignore it).
+    func forget(keys: [String]) async throws {
+        var seen = Set<String>()
+        let keys = keys.filter { !$0.isEmpty && seen.insert($0).inserted }
+        for start in stride(from: 0, to: keys.count, by: EdgeForget.batch) {
+            let part = Array(keys[start..<min(start + EdgeForget.batch, keys.count)])
+            _ = try await send("POST", "_aktar/v1/admin/forget", body: ["keys": part])
+        }
+    }
+
     /// `POST links/revoke`: a long private link stops working (410).
     func revokeLink(token: String) async throws {
         _ = try await send("POST", "_aktar/v1/admin/links/revoke", body: ["token": token])
@@ -310,11 +324,53 @@ struct EdgeLinkMaker: Sendable {
         switch entry.kind {
         case .limit:
             try await client.deleteLimit(key: entry.key)
-            if deleteFile, EdgeLimits.isLimited(entry.key) { try await delete(entry.key) }
+            if deleteFile, EdgeLimits.isLimited(entry.key) {
+                try await delete(entry.key)
+                // The copy is gone: the Worker forgets it, best effort.
+                try? await client.forget(keys: [entry.key])
+            }
         case .signed:
             guard let token = entry.token else { return }
             try await client.revokeLink(token: token)
         }
+    }
+}
+
+// MARK: - Forgetting a deleted record
+
+/// What the Worker forgets when a record's file is deleted
+/// (docs/aktar-edge.md, E2 "In the apps").
+enum EdgeForget {
+    /// `POST forget` takes at most this many keys.
+    static let batch = 100
+
+    /// The record's key, its share page's key (when the page went with
+    /// it) and the keys of its Limited Link copies.
+    static func keys(recordKey: String, pageKey: String?, copies: [EdgeLinkEntry]) -> [String] {
+        var keys = [recordKey]
+        if let pageKey, !pageKey.isEmpty { keys.append(pageKey) }
+        keys += limitedCopies(copies, recordKey: recordKey).map(\.key)
+        return keys
+    }
+
+    /// The record's Limited Link copies: limited keys other than its own.
+    static func limitedCopies(_ entries: [EdgeLinkEntry], recordKey: String) -> [EdgeLinkEntry] {
+        entries.filter { $0.kind == .limit && $0.key != recordKey && EdgeLimits.isLimited($0.key) }
+    }
+}
+
+extension EdgeLinkMaker {
+    /// After a record's file was deleted: its Limited Link copies are
+    /// closed (`DELETE limits`, the copy deleted from the bucket) and the
+    /// Worker forgets the record's key, its page's and the copies'. Best
+    /// effort: nothing here throws, and a 404 from an older Worker is
+    /// ignored like any other failure.
+    func forgetDeleted(recordKey: String, pageKey: String?, entries: [EdgeLinkEntry], delete: @Sendable (String) async throws -> Void) async {
+        for copy in EdgeForget.limitedCopies(entries, recordKey: recordKey) {
+            try? await client.deleteLimit(key: copy.key)
+            try? await delete(copy.key)
+        }
+        try? await client.forget(keys: EdgeForget.keys(recordKey: recordKey, pageKey: pageKey, copies: entries))
     }
 }
 

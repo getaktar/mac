@@ -156,12 +156,28 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertEqual(deleted.path, "/_aktar/v1/admin/limits")
         XCTAssertEqual(deleted.query["key"], limit.key)
         XCTAssertEqual(storage.log, ["delete \(limit.key)"])
+        // Then the Worker forgets the copy.
+        XCTAssertEqual(RESTStub.shared.requests.count, 2)
+        let forgot = try XCTUnwrap(RESTStub.shared.requests.last)
+        XCTAssertEqual(forgot.method, "POST")
+        XCTAssertEqual(forgot.path, "/_aktar/v1/admin/forget")
+        XCTAssertEqual(forgot.json?["keys"] as? [String], [limit.key])
+
+        // A Worker without forget (404) or a failing one: Close still works.
+        for answer in [RESTStub.Answer.json(["error": "Not found"], status: 404), .status(500)] {
+            RESTStub.shared.reset { request in request.path.hasSuffix("/forget") ? answer : .json(["ok": true]) }
+            try await maker().close(limit, deleteFile: true) { storage.note("delete \($0)") }
+            XCTAssertEqual(RESTStub.shared.requests.last?.path, "/_aktar/v1/admin/forget")
+        }
+        XCTAssertEqual(storage.log.count, 3)
 
         // Never a file outside aktar-limited/.
         RESTStub.shared.reset { _ in .json(["ok": true]) }
         let normal = EdgeLinkEntry(recordId: UUID(), kind: .limit, key: "2026/12/a.png", url: "u", max: 1)
         try await maker().close(normal, deleteFile: true) { storage.note("delete \($0)") }
-        XCTAssertEqual(storage.log.count, 1)
+        XCTAssertEqual(storage.log.count, 3)
+        // A file that stays isn't forgotten.
+        XCTAssertEqual(RESTStub.shared.requests.map(\.path), ["/_aktar/v1/admin/limits"])
 
         RESTStub.shared.reset { _ in .json(["ok": true]) }
         let signed = EdgeLinkEntry(recordId: UUID(), kind: .signed, key: "2026/12/a.png", token: "eyJ.sig", url: "https://files.example.com/_aktar/s/eyJ.sig/a.png", expires: 1_900_000_000)
@@ -170,7 +186,84 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertEqual(revoked.method, "POST")
         XCTAssertEqual(revoked.path, "/_aktar/v1/admin/links/revoke")
         XCTAssertEqual(revoked.json?["token"] as? String, "eyJ.sig")
+        XCTAssertEqual(storage.log.count, 3)
+    }
+
+    // MARK: - Forgetting a deleted record
+
+    /// Deleting a record: its Limited Link copies are closed and deleted,
+    /// then one `POST forget` with its key, its page's and the copies'.
+    func testDeletingARecordForgetsItsKeys() async throws {
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        let storage = Storage()
+        let recordID = UUID()
+        let recordKey = "2026/12/a b.png"
+        let copy = EdgeLinkEntry(recordId: recordID, kind: .limit, key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a b.png", url: "https://files.example.com/aktar-limited/c", max: 2)
+        let signed = EdgeLinkEntry(recordId: recordID, kind: .signed, key: recordKey, token: "eyJ.sig", url: "https://files.example.com/_aktar/s/eyJ.sig/a.png", expires: 1_900_000_000)
+        await maker().forgetDeleted(recordKey: recordKey, pageKey: "2026/12/a b.html", entries: [copy, signed]) { storage.note("delete \($0)") }
+
+        let requests = RESTStub.shared.requests
+        XCTAssertEqual(requests.map(\.method), ["DELETE", "POST"])
+        XCTAssertEqual(requests[0].path, "/_aktar/v1/admin/limits")
+        XCTAssertEqual(requests[0].query["key"], copy.key)
+        XCTAssertEqual(requests[1].path, "/_aktar/v1/admin/forget")
+        XCTAssertEqual(requests[1].header("Authorization"), "Bearer \(Self.edgeKey)")
+        XCTAssertEqual(requests[1].json?["keys"] as? [String], [recordKey, "2026/12/a b.html", copy.key])
+        XCTAssertEqual(storage.log, ["delete \(copy.key)"])
+
+        // A limited upload: its own key once, no page, nothing else deleted.
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        let ownKey = "aktar-limited/Abcdefghijklmnopqrstuv/x.pdf"
+        let own = EdgeLinkEntry(recordId: recordID, kind: .limit, key: ownKey, url: "https://files.example.com/x", max: 1)
+        await maker().forgetDeleted(recordKey: ownKey, pageKey: nil, entries: [own]) { storage.note("delete \($0)") }
+        XCTAssertEqual(RESTStub.shared.requests.map(\.path), ["/_aktar/v1/admin/forget"])
+        XCTAssertEqual(RESTStub.shared.requests.first?.json?["keys"] as? [String], [ownKey])
         XCTAssertEqual(storage.log.count, 1)
+    }
+
+    /// A Worker made before forget existed (404), one that fails or one
+    /// that can't be reached: nothing is thrown and the copies still go.
+    func testForgetFailuresAreIgnored() async throws {
+        let copy = EdgeLinkEntry(recordId: UUID(), kind: .limit, key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a.png", url: "u", max: 1)
+        for answer in [RESTStub.Answer.json(["error": "Not found"], status: 404), .status(404), .json(["error": "boom"], status: 500), .status(401)] {
+            RESTStub.shared.reset { _ in answer }
+            let storage = Storage()
+            await maker().forgetDeleted(recordKey: "a.png", pageKey: nil, entries: [copy]) { storage.note("delete \($0)") }
+            XCTAssertEqual(storage.log, ["delete \(copy.key)"])
+            XCTAssertEqual(RESTStub.shared.requests.last?.path, "/_aktar/v1/admin/forget")
+        }
+        // The client itself reports the 404; only the callers ignore it.
+        RESTStub.shared.reset { _ in .json(["error": "Not found"], status: 404) }
+        do {
+            try await maker().client.forget(keys: ["a.png"])
+            XCTFail("a 404 should throw")
+        } catch {}
+    }
+
+    /// At most 100 keys a request, empty and repeated keys left out.
+    func testForgetSendsAtMost100Keys() async throws {
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        let keys = (0..<150).map { "k\($0)" } + ["", "k0"]
+        try await maker().client.forget(keys: keys)
+        let sent = RESTStub.shared.requests.map { $0.json?["keys"] as? [String] ?? [] }
+        XCTAssertEqual(sent.map(\.count), [100, 50])
+        XCTAssertEqual(sent.flatMap { $0 }, (0..<150).map { "k\($0)" })
+
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        try await maker().client.forget(keys: [""])
+        XCTAssertTrue(RESTStub.shared.requests.isEmpty)
+    }
+
+    func testForgetKeys() {
+        let id = UUID()
+        let entries = [
+            EdgeLinkEntry(recordId: id, kind: .limit, key: "aktar-limited/a/x.png", url: "u1", max: 1),
+            EdgeLinkEntry(recordId: id, kind: .signed, key: "x.png", token: "t", url: "u2", expires: 1),
+            EdgeLinkEntry(recordId: id, kind: .limit, key: "x.png", url: "u3", max: 1),
+        ]
+        XCTAssertEqual(EdgeForget.keys(recordKey: "x.png", pageKey: "x.html", copies: entries), ["x.png", "x.html", "aktar-limited/a/x.png"])
+        XCTAssertEqual(EdgeForget.keys(recordKey: "x.png", pageKey: nil, copies: []), ["x.png"])
+        XCTAssertEqual(EdgeForget.keys(recordKey: "x.png", pageKey: "", copies: []), ["x.png"])
     }
 
     func testLimitStatus() async throws {

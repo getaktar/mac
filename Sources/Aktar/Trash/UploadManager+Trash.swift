@@ -77,7 +77,10 @@ extension UploadManager {
             token = page.nextContinuationToken
         } while token != nil
         let keys = Set(objects.map(\.key))
-        for record in repository.trashedRecords(destinationID: destination.id) where !keys.contains(record.trashKey ?? "") {
+        let gone = repository.trashedRecords(destinationID: destination.id).filter { !keys.contains($0.trashKey ?? "") }
+        let going = Set(gone.map(\.id))
+        for record in gone {
+            forgetOnEdge(record, pageGone: pageGoesWith(record, alsoGoing: going), destination: destination, provider: provider)
             repository.delete(record)
         }
         return objects
@@ -143,8 +146,12 @@ extension UploadManager {
         let provider = try trashProvider(destination)
         try await provider.delete(objectKeys: keys)
         let gone = Set(keys)
-        for record in repository.trashedRecords(destinationID: destination.id) where gone.contains(record.trashKey ?? "") {
+        let records = repository.trashedRecords(destinationID: destination.id).filter { gone.contains($0.trashKey ?? "") }
+        let going = Set(records.map(\.id))
+        for record in records {
             shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
+            // What Edge kept about it under its own key goes too.
+            forgetOnEdge(record, pageGone: pageGoesWith(record, alsoGoing: going), destination: destination, provider: provider)
             repository.delete(record)
         }
     }

@@ -587,14 +587,16 @@ final class UploadManager {
             try await moveToTrash(record, destination: destination, provider: provider)
             return
         }
-        await closeEdgeLinks(of: record, destination: destination, provider: provider)
+        await closeEdgeLimit(of: record, destination: destination)
         try await BucketThumbnails.delete(for: record.objectKey, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.deleteUpload(objectKey: record.objectKey, remote: record.remote)
         await deletePageIfUnused(of: record, provider: provider)
         await deleteTranscriptFile(of: record, provider: provider)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: record.objectKey)
-        // The file is gone; its short links follow in the background.
+        // The file is gone; its short links and what Edge kept about it
+        // follow in the background.
         shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
+        forgetOnEdge(record, pageGone: pageGoesWith(record), destination: destination, provider: provider)
         repository.delete(record)
     }
 
@@ -704,6 +706,7 @@ final class UploadManager {
         await deletePageIfUnused(of: record, provider: provider)
         await deleteTranscriptFile(of: record, provider: provider)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: record.objectKey)
+        forgetOnEdge(record, pageGone: pageGoesWith(record), destination: destination, provider: provider)
         repository.delete(record)
     }
 
@@ -741,6 +744,7 @@ final class UploadManager {
             await deletePageIfUnused(of: record, provider: provider)
             await deleteTranscriptFile(of: record, provider: provider)
             RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: record.objectKey)
+            forgetOnEdge(record, pageGone: pageGoesWith(record), destination: destination, provider: provider)
         }
         repository.delete(record)
     }

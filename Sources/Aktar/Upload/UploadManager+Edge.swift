@@ -74,19 +74,35 @@ extension UploadManager {
         EdgeLinkStore.shared.remove(entry)
     }
 
-    /// Before a record's file is deleted: its limit (a limited upload) and
-    /// the Limited Link copies made from it are closed, best effort, and
-    /// its entries leave the list.
-    func closeEdgeLinks(of record: UploadRecord, destination: DestinationConfig, provider: any StorageBackend) async {
+    /// Before a limited upload's file is deleted: its limit is closed,
+    /// best effort.
+    func closeEdgeLimit(of record: UploadRecord, destination: DestinationConfig) async {
+        guard record.isEdgeLimited, let maker = edgeMaker(for: destination) else { return }
+        try? await maker.client.deleteLimit(key: record.objectKey)
+    }
+
+    /// After a record's file was deleted: its entries leave the Edge links
+    /// list, and in the background its Limited Link copies are closed and
+    /// deleted and the Worker forgets the record's key, its page's (when
+    /// `pageGone`) and the copies' (docs/aktar-edge.md, E2). Nothing is
+    /// waited on or shown.
+    func forgetOnEdge(_ record: UploadRecord, pageGone: Bool, destination: DestinationConfig, provider: any StorageBackend) {
         let entries = EdgeLinkStore.shared.links(for: record.id)
-        if let maker = edgeMaker(for: destination) {
-            if record.isEdgeLimited {
-                try? await maker.client.deleteLimit(key: record.objectKey)
-            }
-            for entry in entries where entry.kind == .limit && entry.key != record.objectKey {
-                try? await maker.close(entry, deleteFile: true) { key in try await provider.delete(objectKey: key) }
+        EdgeLinkStore.shared.removeAll(recordID: record.id)
+        guard let maker = edgeMaker(for: destination) else { return }
+        let recordKey = record.objectKey
+        let pageKey = pageGone ? record.sharePageKey : nil
+        Task.detached {
+            await maker.forgetDeleted(recordKey: recordKey, pageKey: pageKey, entries: entries) { key in
+                try await provider.delete(objectKey: key)
             }
         }
-        EdgeLinkStore.shared.removeAll(recordID: record.id)
+    }
+
+    /// Whether a record's share page goes when the record does (with the
+    /// records in `alsoGoing`): no other history entry points at it.
+    func pageGoesWith(_ record: UploadRecord, alsoGoing: Set<UUID> = []) -> Bool {
+        guard let key = record.sharePageKey else { return false }
+        return repository.records(sharePageKey: key, destinationID: record.destinationID).allSatisfy { $0.id == record.id || alsoGoing.contains($0.id) }
     }
 }

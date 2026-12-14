@@ -462,6 +462,9 @@ final class BucketBrowserModel {
                 shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
                 // Its captions (docs/local-transcripts.md).
                 if let vtt = record.transcriptKey { try? await storage.delete(objectKey: vtt) }
+                // What Edge kept about it (its page stays: the browser
+                // deletes only this object).
+                AppState.current?.uploadManager.forgetOnEdge(record, pageGone: false, destination: destination, provider: storage)
             }
             repository.objectDeleted(key: key, destinationID: destination.id)
         }
