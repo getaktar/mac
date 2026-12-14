@@ -152,6 +152,12 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertEqual(asked.paths, try XCTUnwrap(expected["requests"] as? [String]))
         Self.assertItems(items, try XCTUnwrap(expected["items"] as? [[String: Any]]))
         XCTAssertTrue(EdgeImport.sendsToken(base: base, to: try XCTUnwrap(items.first?.download)), "the file is on the service itself")
+        // The real server sends a null mimeType for .txt and .md: no content
+        // type here, the upload takes it from the extension.
+        let noType = try XCTUnwrap(items.first { $0.sourceId == "9a03" })
+        XCTAssertNil(noType.contentType)
+        XCTAssertEqual(noType.createdAt, 1_796_803_200, "milliseconds floor to whole seconds")
+        XCTAssertEqual(EdgeImport.parseDate("2026-12-09T08:00:00.999Z"), 1_796_803_200)
     }
 
     /// v7 pages by offset until `count`, by how many each answer had.
