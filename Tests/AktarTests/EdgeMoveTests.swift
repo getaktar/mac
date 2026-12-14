@@ -363,6 +363,22 @@ final class EdgeMoveTests: XCTestCase {
         }
     }
 
+    /// The result's names come from the saved state, not the sheet's
+    /// picker, with the Worker's host: the source's while copying, the
+    /// target's after (also once the source lost its address).
+    func testResultNamesFromTheSavedState() throws {
+        let source = Self.r2Source()
+        let target = Self.b2()
+        var state = EdgeMoveState(source: source.id, target: target.id)
+        XCTAssertEqual(EdgeMoveNames(state: state, destinations: [source, target]),
+                       EdgeMoveNames(source: "R2", target: "B2", host: "files.example.com"))
+        let moved = try EdgeMove.finishedMove(source: source, target: target)
+        state.phase = .finished
+        XCTAssertEqual(EdgeMoveNames(state: state, destinations: [moved.source, moved.target]),
+                       EdgeMoveNames(source: "R2", target: "B2", host: "files.example.com"))
+        XCTAssertNil(EdgeMoveNames(state: state, destinations: [moved.source]), "the target is gone")
+    }
+
     func testFinishInTheSpecsOrder() throws {
         var edge = Self.edge
         edge.linkDays = 30

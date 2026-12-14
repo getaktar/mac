@@ -30,6 +30,9 @@ final class EdgeMoveService {
 
     private(set) var run: Run = .idle
     private(set) var state: EdgeMoveState?
+    /// The names the result shows after Stop Reading the Old Bucket, taken
+    /// from the state before it's cleared.
+    private(set) var stoppedNames: EdgeMoveNames?
     @ObservationIgnored private let file: EdgeMoveStateFile
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -131,12 +134,14 @@ final class EdgeMoveService {
     func stopReadingOldBucket(appState: AppState) {
         guard !isRunning, let state = liveState(appState.destinationStore), state.phase == .finished,
               let target = appState.destinationStore.destinations.first(where: { $0.id.uuidString == state.targetId }) else { return }
+        let names = EdgeMoveNames(state: state, destinations: appState.destinationStore.destinations)
         run = .stopping
         task = Task { [weak self] in
             do {
                 guard let edge = target.edge, let edgeKey = EdgeKeychain.load(for: target.id) else { throw EdgeError.refusedKey }
                 let origin = try EdgeMove.origin(for: target, credentials: try KeychainService.load(for: target.id))
                 try await EdgeClient(base: edge.url, edgeKey: edgeKey).putOrigins([origin])
+                self?.stoppedNames = names
                 self?.clear()
                 self?.run = .stopped
             } catch {

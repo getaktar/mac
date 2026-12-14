@@ -614,6 +614,33 @@ struct EdgeMoveState: Equatable, Sendable {
     }
 }
 
+/// What a move's result shows: the two destinations' names and the links'
+/// host, from the saved state (never the sheet's picker), kept once Stop
+/// Reading the Old Bucket has cleared that state.
+struct EdgeMoveNames: Equatable, Sendable {
+    var source: String
+    var target: String
+    var host: String
+
+    init(source: String, target: String, host: String) {
+        self.source = source
+        self.target = target
+        self.host = host
+    }
+
+    /// Nil when either destination is gone.
+    init?(state: EdgeMoveState, destinations: [DestinationConfig]) {
+        guard let source = destinations.first(where: { $0.id.uuidString == state.sourceId }),
+              let target = destinations.first(where: { $0.id.uuidString == state.targetId }) else { return nil }
+        self.source = source.name
+        self.target = target.name
+        // The Worker's host: the source's while copying, the target's after.
+        let holder = state.phase == .copying ? source : target
+        host = holder.edge?.host ?? source.edge?.host ?? target.edge?.host
+            ?? URL(string: holder.publicBaseURL)?.host ?? holder.publicBaseURL
+    }
+}
+
 /// edge-move.json in Aktar's Application Support folder.
 struct EdgeMoveStateFile: Sendable {
     let url: URL

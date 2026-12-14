@@ -45,8 +45,24 @@ struct EdgeMoveView: View {
 
     /// The links' host: the source's Edge while copying, the target's after.
     private var host: String {
+        if let names = savedNames { return names.host }
         let (source, target) = pair
         return source.edge?.host ?? target?.edge?.host ?? URL(string: source.publicBaseURL)?.host ?? source.publicBaseURL
+    }
+
+    /// The saved move's names: after Stop Reading the ones kept from its
+    /// state, which is gone by then; nil while a target is being picked.
+    private var savedNames: EdgeMoveNames? {
+        if service.run == .stopped { return service.stoppedNames }
+        guard !(picking && !confirmed), let state = service.state else { return nil }
+        return EdgeMoveNames(state: state, destinations: store.destinations)
+    }
+
+    /// The result's names: the saved move's, else this sheet's pair.
+    private var names: EdgeMoveNames {
+        if let savedNames { return savedNames }
+        let (source, target) = pair
+        return EdgeMoveNames(source: source.name, target: target?.name ?? "", host: host)
     }
 
     var body: some View {
@@ -222,17 +238,19 @@ struct EdgeMoveView: View {
 
     @ViewBuilder
     private var doneForm: some View {
-        let (source, target) = pair
-        let targetName = target?.name ?? ""
+        let moved = names
+        let targetName = moved.target
+        let host = moved.host
+        let sourceName = moved.source
         switch service.run {
         case .stopped:
             Section {
                 Label("Edge reads only from \(targetName) now.", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                Text("The files in \(source.name) can be deleted when you no longer need them.")
+                Text("The files in \(sourceName) can be deleted when you no longer need them.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: EdgeMove.noPublicAddressText(source: source.name, host: host, target: targetName))
+                Text(verbatim: EdgeMove.noPublicAddressText(source: sourceName, host: host, target: targetName))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -240,9 +258,9 @@ struct EdgeMoveView: View {
             Section {
                 Label("The files are on \(targetName) now.", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                Text("Links on \(host) are served from \(targetName), and new uploads to it get the same links. Edge still reads \(source.name) for anything missing.")
+                Text("Links on \(host) are served from \(targetName), and new uploads to it get the same links. Edge still reads \(sourceName) for anything missing.")
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: EdgeMove.noPublicAddressText(source: source.name, host: host, target: targetName))
+                Text(verbatim: EdgeMove.noPublicAddressText(source: sourceName, host: host, target: targetName))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
@@ -258,7 +276,7 @@ struct EdgeMoveView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } footer: {
-                Text("Once Edge stops reading the old bucket, the files in \(source.name) can be deleted.")
+                Text("Once Edge stops reading the old bucket, the files in \(sourceName) can be deleted.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -332,7 +350,7 @@ struct EdgeMoveView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.96, green: 0.50, blue: 0.13).opacity(0.16)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Move and Keep Links").font(AktarFont.Sheet.title)
-                    Text(verbatim: "\(pair.source.name) \u{00B7} \(host)")
+                    Text(verbatim: "\(step == .done ? names.source : pair.source.name) \u{00B7} \(host)")
                         .font(AktarFont.Sheet.small)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
