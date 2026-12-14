@@ -381,7 +381,8 @@ struct EdgeInstaller: Sendable {
         existing: EdgeSettings?,
         script: Data,
         origins: [EdgeOrigin]? = nil,
-        progress: @MainActor @Sendable (Stage) -> Void = { _ in }
+        progress: @MainActor @Sendable (Stage) -> Void = { _ in },
+        keyMade: @MainActor @Sendable (String) -> Void = { _ in }
     ) async throws -> Result {
         let worker = EdgeNames.worker(bucket: bucket)
 
@@ -391,6 +392,9 @@ struct EdgeInstaller: Sendable {
 
         // 2. The key.
         let edgeKey = existingKey.flatMap { EdgeKeys.looksValid($0) ? $0 : nil } ?? EdgeKeys.generate()
+        // Saved before the upload, so a run after a failed one uses the
+        // key of the Worker already deployed.
+        await keyMade(edgeKey)
 
         // 3. The Worker.
         await progress(.worker)

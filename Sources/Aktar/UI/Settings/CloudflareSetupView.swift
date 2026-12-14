@@ -73,6 +73,9 @@ struct CloudflareSetupView: View {
     @State private var setUpEdge = false
     @State private var edgeResult: EdgeInstaller.Result?
     @State private var edgeError: String?
+    /// The new destination's id, the same for a run after a failed one so
+    /// its edge key is reused.
+    @State private var destinationID = UUID()
 
     @State private var progress: [Stage: StageState] = [:]
     @State private var setupError: String?
@@ -419,7 +422,7 @@ struct CloudflareSetupView: View {
         let zone = selectedZone
         let domain = customDomain
         let withEdge = setUpEdge
-        let id = UUID()
+        let id = destinationID
         edgeResult = nil
         edgeError = nil
         Task {
@@ -458,8 +461,11 @@ struct CloudflareSetupView: View {
                         let plan = try await installer.plan(publicBaseURL: baseURL, account: account)
                         edgeResult = try await installer.install(
                             account: account, bucket: bucket, r2: true, plan: plan,
-                            existingKey: nil, existing: nil, script: script
-                        )
+                            existingKey: EdgeKeychain.load(for: id), existing: nil, script: script
+                        ) { _ in } keyMade: { key in
+                            // Kept on a failure too: the destination is saved anyway.
+                            try? EdgeKeychain.save(key, for: id)
+                        }
                         progress[.edge] = .done
                     } catch {
                         progress[.edge] = .failed

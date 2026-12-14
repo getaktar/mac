@@ -411,6 +411,10 @@ struct EdgeSetupView: View {
                     ) { stage in
                         finishRunning(as: .done)
                         progress[stage] = .running
+                    } keyMade: { key in
+                        // Before the upload: a run after a failed one uses
+                        // the key of the Worker already deployed.
+                        try? EdgeKeychain.save(key, for: destination.id)
                     }
                     finishRunning(as: .done)
                     appState.destinationStore.setEdge(result.edge, key: result.edgeKey, for: destination.id)
@@ -454,6 +458,10 @@ struct EdgeSetupView: View {
                 }
             } catch {
                 finishRunning(as: .failed)
+                // A key saved for a destination that's gone meanwhile goes too.
+                if mode == .install, !appState.destinationStore.destinations.contains(where: { $0.id == destination.id }) {
+                    EdgeKeychain.delete(for: destination.id)
+                }
                 if mode == .remove || removeState == .running { removeState = .failed }
                 setupError = message(for: error)
                 showsDashboardLink = (error as? EdgeInstaller.InstallError) == .noWorkersDev

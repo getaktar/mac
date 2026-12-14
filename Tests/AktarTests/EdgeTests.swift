@@ -455,6 +455,65 @@ final class EdgeTests: XCTestCase {
         XCTAssertGreaterThan(RESTStub.shared.requests.count, 1, "polled more than once")
     }
 
+    /// What happened, in order, from the stub's thread and the main actor.
+    private final class Steps: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [String] = []
+        func add(_ step: String) { lock.withLock { list.append(step) } }
+        var all: [String] { lock.withLock { list } }
+        func count(_ step: String) -> Int { all.filter { $0 == step }.count }
+    }
+
+    /// A workers.dev install whose `admin/config` and `admin/status`
+    /// answer `failure` the first `failures` times each.
+    private func stubInstall(steps: Steps, failures: Int, failure: RESTStub.Answer) {
+        RESTStub.shared.reset { request in
+            switch (request.method, request.path) {
+            case ("GET", "/client/v4/accounts/acc/d1/database"): return Self.ok([["name": "aktar-edge-aktar", "uuid": "db"]])
+            case ("PUT", "/client/v4/accounts/acc/workers/scripts/aktar-edge-aktar"):
+                steps.add("upload")
+                return Self.ok([:])
+            case ("GET", "/client/v4/accounts/acc/workers/subdomain"): return Self.ok(["subdomain": "me"])
+            case ("POST", "/client/v4/accounts/acc/workers/scripts/aktar-edge-aktar/subdomain"): return Self.ok([:])
+            case ("POST", "/client/v4/accounts/acc/challenges/widgets"): return Self.ok(["sitekey": "site", "secret": "secret"])
+            case ("GET", "/_aktar/v1/info"): return Self.info
+            case ("PUT", "/_aktar/v1/admin/config"):
+                steps.add("config")
+                if steps.count("config") <= failures { return failure }
+                return .json(["turnstileSiteKey": "site", "hasTurnstileSecret": true])
+            case ("GET", "/_aktar/v1/admin/status"):
+                steps.add("status")
+                if steps.count("status") <= failures { return failure }
+                return .json(["app": "aktar-edge", "version": "1.0.0", "config": [:]])
+            default: return Self.failed("unexpected \(request.method) \(request.url)", status: 400)
+            }
+        }
+    }
+
+    private static let workersDev = EdgeInstaller.Plan(mode: .workersDev, host: nil, zone: nil)
+
+    func testInstallHandsOverTheKeyBeforeTheUpload() async throws {
+        let steps = Steps()
+        stubInstall(steps: steps, failures: 0, failure: .status(500))
+        let made = Steps()
+        let result = try await installer().install(account: account, bucket: "aktar", r2: true, plan: Self.workersDev, existingKey: nil, existing: nil, script: Data("x".utf8)) { _ in } keyMade: { key in
+            steps.add("key")
+            made.add(key)
+        }
+        XCTAssertEqual(Array(steps.all.prefix(2)), ["key", "upload"], "the key is saved before the Worker is uploaded")
+        XCTAssertEqual(made.all, [result.edgeKey])
+
+        // A run after a failed one gets the key it saved and keeps it.
+        let saved = EdgeKeys.generate()
+        let again = try await installer().install(account: account, bucket: "aktar", r2: true, plan: Self.workersDev, existingKey: saved, existing: nil, script: Data("x".utf8)) { _ in } keyMade: { key in
+            made.add(key)
+        }
+        XCTAssertEqual(made.all.last, saved)
+        XCTAssertEqual(again.edgeKey, saved)
+        let upload = try XCTUnwrap(RESTStub.shared.requests.last { $0.method == "PUT" && $0.path.hasSuffix("/scripts/aktar-edge-aktar") })
+        XCTAssertTrue(upload.bodyText.contains(EdgeBundle.metadata(databaseId: "db", bucket: "aktar", edgeKey: saved)))
+    }
+
     func testUpdateUploadsWithTheSameBindings() async throws {
         let key = EdgeKeys.generate()
         var answered = "0.9.0"
