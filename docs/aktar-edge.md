@@ -743,7 +743,12 @@ without a short link part.
   {<source id>: <new object key>}, counted: [<source id>]}` (a state for
   another target starts over);
   a second run skips done ids and still sends all redirects and counts.
-  Removed when an import finishes with nothing failed.
+  The state is kept after an import finishes, so importing the same
+  address again later doesn't upload the same files twice: a done id is
+  skipped while the history still has a record with its key on that
+  target, and imported again (its entries replaced) when that record was
+  deleted. The summary then adds "{n} were already imported." (only when
+  n > 0).
 - **Targets.** Any destination the app can upload to, except ones that
   encrypt uploads (their files can't be opened from a redirect) and S3
   destinations without a `publicBaseURL` (for example the source of a
