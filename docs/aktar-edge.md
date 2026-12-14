@@ -478,7 +478,8 @@ unguessable, and the setup sheet recommends a custom domain.
   still uses (a gallery) isn't forgotten.
 - A record whose own key is limited (`edgeLimit`, made by Upload with a
   Download Limit) shows "Used up" on its link row once the limit is used up,
-  without Copy, QR code or Open.
+  and its details then offer no way to copy, share, show as a QR code or
+  open that link (toolbar, more menu, preview's Open in Browser included).
 - Local API: `POST /v1/uploads?downloads=<1-100>` (upload with a limit; the
   response's `url` is the limited link) and
   `POST /v1/uploads/{id}/limited-link {"downloads": n}` → `{url}`. 400 with
@@ -738,12 +739,13 @@ without a short link part.
   state's `counted` list keeps a second run from doubling them); redirects
   in batches of 1000, every run (they replace by host and path).
 - **Resume.** `import-<service>-<first 16 hex characters of the SHA-256 of
-  the normalized address, lowercased>.json` next to the app's data:
+  the normalized address, lowercased, + "\n" + the target's id>.json` next
+  to the app's data (one state per address and target, so importing the
+  same address into A, then B, then A again skips what A already has):
   `{service, base, targetId, done: {<source id>: <new link>}, keys:
   {<source id>: <new object key>}, counted: [<source id>], finished?: true}`
   (`finished` is written once a run ends with nothing failed, so the
-  "stopped before it was done" note doesn't show after it; a state for
-  another target starts over);
+  "stopped before it was done" note doesn't show after it);
   a second run skips done ids and still sends all redirects and counts.
   The state is kept after an import finishes, so importing the same
   address again later doesn't upload the same files twice: a done id is
