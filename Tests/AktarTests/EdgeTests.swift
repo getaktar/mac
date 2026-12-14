@@ -545,6 +545,7 @@ final class EdgeTests: XCTestCase {
             XCTFail("expected an error")
         } catch {
             XCTAssertEqual(error as? EdgeError, .unreachable("HTTP 503"))
+            XCTAssertEqual(EdgeError.message(for: error), "Aktar Edge can\u{2019}t be reached right now. (HTTP 503)")
         }
         XCTAssertGreaterThan(steps.count("config"), 2, "tried every pollInterval")
 
@@ -558,6 +559,16 @@ final class EdgeTests: XCTestCase {
             XCTAssertEqual(error as? EdgeError, .answered("turnstileSecret is required."))
         }
         XCTAssertEqual(refused.count("config"), 1)
+    }
+
+    func testSetupMessagesKeepTheDetail() {
+        XCTAssertEqual(EdgeError.unreachable("HTTP 503").messageWithDetail, "Aktar Edge can\u{2019}t be reached right now. (HTTP 503)")
+        XCTAssertEqual(EdgeError.unreachable("The request timed out.").messageWithDetail, "Aktar Edge can\u{2019}t be reached right now. (The request timed out.)")
+        XCTAssertEqual(EdgeError.unreachable("").messageWithDetail, "Aktar Edge can\u{2019}t be reached right now.")
+        XCTAssertEqual(EdgeError.failed(status: 500, message: "Aktar Edge failed to answer.").messageWithDetail, "Aktar Edge answered: Aktar Edge failed to answer. (HTTP 500)")
+        XCTAssertEqual(EdgeError.refusedKey.messageWithDetail, EdgeError.refusedKey.errorDescription)
+        XCTAssertEqual(EdgeError.answered("no").messageWithDetail, "Aktar Edge answered: no")
+        XCTAssertEqual(EdgeError.message(for: EdgeInstaller.InstallError.noScript), EdgeInstaller.InstallError.noScript.errorDescription)
     }
 
     func testUpdateUploadsWithTheSameBindings() async throws {

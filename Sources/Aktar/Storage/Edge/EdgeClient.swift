@@ -23,8 +23,25 @@ enum EdgeError: LocalizedError, Equatable {
 
     /// The underlying error, for the Edge section's red line.
     var detail: String? {
-        if case .unreachable(let message) = self, !message.isEmpty { return message }
-        return nil
+        switch self {
+        case .unreachable(let message) where !message.isEmpty: return message
+        case .failed(let status, _): return "HTTP \(status)"
+        default: return nil
+        }
+    }
+
+    /// The message with its detail in brackets, for the setup's result
+    /// page: "Aktar Edge can't be reached right now. (HTTP 503)".
+    var messageWithDetail: String {
+        let message = errorDescription ?? ""
+        guard let detail else { return message }
+        return "\(message) (\(detail))"
+    }
+
+    /// The message for any error, with an Edge error's detail.
+    static func message(for error: Error) -> String {
+        if let edge = error as? EdgeError { return edge.messageWithDetail }
+        return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
 
     /// What a new Worker can answer for a few seconds after the upload

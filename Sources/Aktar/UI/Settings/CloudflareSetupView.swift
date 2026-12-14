@@ -675,8 +675,9 @@ struct CloudflareSetupView: View {
         .frame(width: 520, height: 580)
     }
 
+    /// An Edge error keeps its detail: "... (HTTP 503)".
     private func message(for error: Error) -> String {
-        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        EdgeError.message(for: error)
     }
 }
 
