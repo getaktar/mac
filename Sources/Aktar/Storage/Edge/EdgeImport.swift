@@ -274,12 +274,32 @@ enum EdgeImport {
         return (items, count(body["count"]) ?? items.count)
     }
 
+    /// A v6 file's `url`, encoded. One on an internal address (a host
+    /// that's a single label without a dot, other than localhost, such as
+    /// `http://chibisafe_server:8000/x.png` from the bundled Caddy setup)
+    /// is read from the service's own address instead: `<base>/<path>`.
+    static func chibisafeURL(_ url: String, base: String) -> String? {
+        guard let encoded = encodeOldURL(url) else { return nil }
+        guard isInternalHost(url) else { return encoded }
+        return base + path(ofOldURL: encoded)
+    }
+
+    /// A host that's one label without a dot (not localhost, not an IPv6
+    /// address): only reachable inside the service's own network.
+    static func isInternalHost(_ url: String) -> Bool {
+        guard let regex = try? NSRegularExpression(pattern: #"^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#@\s]*@)?([^/?#:\s\[\]]+)(?::\d*)?(?:[/?#]|$)"#),
+              let match = regex.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)),
+              let range = Range(match.range(at: 1), in: url) else { return false }
+        let host = url[range].lowercased()
+        return !host.contains(".") && host != "localhost"
+    }
+
     /// One page of chibisafe's `GET /api/files`: its files, and how many there are in all.
     static func chibisafePage(_ json: Any?, base: String) -> (items: [ImportItem], count: Int) {
         let body = json as? [String: Any] ?? [:]
         let items = (body["files"] as? [Any] ?? []).compactMap { entry -> ImportItem? in
             guard let file = entry as? [String: Any], let sourceId = id(file["uuid"]), let name = text(file["name"]) else { return nil }
-            let url = text(file["url"]).flatMap(encodeOldURL) ?? base + encodePath("/" + name)
+            let url = text(file["url"]).flatMap { chibisafeURL($0, base: base) } ?? base + encodePath("/" + name)
             return ImportItem(
                 sourceId: sourceId,
                 fileName: text(file["original"]) ?? name,

@@ -125,6 +125,19 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertFalse(EdgeImport.sendsToken(base: base, to: "http://safe.example.com/x"))
     }
 
+    /// A v6 url on an internal host (one label, no dot, not localhost) is
+    /// read from the service's own address.
+    func testChibisafeInternalURLs() {
+        let base = "https://safe.example.com"
+        XCTAssertEqual(EdgeImport.chibisafeURL("http://chibisafe_server:8000/a b.png", base: base), "https://safe.example.com/a%20b.png")
+        XCTAssertEqual(EdgeImport.chibisafeURL("http://backend/x.png?v=1", base: base), "https://safe.example.com/x.png?v=1")
+        XCTAssertEqual(EdgeImport.chibisafeURL("http://localhost:8000/x.png", base: base), "http://localhost:8000/x.png")
+        XCTAssertEqual(EdgeImport.chibisafeURL("https://cdn.safe.example.com/x.png", base: base), "https://cdn.safe.example.com/x.png")
+        XCTAssertFalse(EdgeImport.isInternalHost("http://[::1]:8000/x.png"))
+        XCTAssertFalse(EdgeImport.isInternalHost("https://192.168.1.4/x.png"))
+        XCTAssertTrue(EdgeImport.isInternalHost("http://user@chibisafe_server/x.png"))
+    }
+
     func testChibisafeV7Listing() async throws {
         let chibisafe = try section("chibisafe")
         let base = try XCTUnwrap(chibisafe["base"] as? String)
