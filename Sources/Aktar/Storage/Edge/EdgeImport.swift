@@ -186,6 +186,18 @@ enum EdgeImport {
 
     static let ziplineURLsPath = "/api/user/urls"
 
+    /// chibisafe v7's listing (`GET /api/v1/files`), by offset. Tried
+    /// first; a 404 there means v6 (`filesPath`).
+    static func chibisafeV7Path(offset: Int) -> String {
+        "/api/v1/files?limit=50&offset=\(offset)"
+    }
+
+    /// A 404 from the service: for chibisafe's v7 listing, the sign of v6.
+    struct NotFound: LocalizedError, Equatable {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
     /// Whether a download goes to the service itself, so it gets the token:
     /// a chibisafe file's `url` may be on another host (a CDN), which
     /// mustn't see it.
@@ -236,6 +248,30 @@ enum EdgeImport {
             )
         }
         return (items, count(body["pages"]) ?? 1)
+    }
+
+    /// One page of chibisafe v7's `GET /api/v1/files`: its files and how
+    /// many there are in all. There's no `url`: a file's link is
+    /// `<base>/<filename>`; its name `fileMetadata.originalFilename`, else
+    /// `filename`.
+    static func chibisafeV7Page(_ json: Any?, base: String) -> (items: [ImportItem], count: Int) {
+        let body = json as? [String: Any] ?? [:]
+        let items = (body["results"] as? [Any] ?? []).compactMap { entry -> ImportItem? in
+            guard let file = entry as? [String: Any], let sourceId = id(file["uuid"]), let name = text(file["filename"]) else { return nil }
+            let metadata = file["fileMetadata"] as? [String: Any] ?? [:]
+            let url = base + encodePath("/" + name)
+            return ImportItem(
+                sourceId: sourceId,
+                fileName: text(metadata["originalFilename"]) ?? name,
+                size: count(metadata["size"]).map(Int64.init),
+                contentType: text(metadata["mimeType"]),
+                createdAt: parseDate(file["createdAt"]),
+                views: nil,
+                download: url,
+                oldURLs: [url]
+            )
+        }
+        return (items, count(body["count"]) ?? items.count)
     }
 
     /// One page of chibisafe's `GET /api/files`: its files, and how many there are in all.
@@ -319,6 +355,9 @@ enum EdgeImport {
     /// have it. `onPage` gets how many so far.
     @MainActor
     static func listItems(_ service: ImportService, base: String, get: GetJSON, onPage: (Int) -> Void = { _ in }) async throws -> [ImportItem] {
+        if service == .chibisafe, let items = try await chibisafeV7Items(base: base, get: get, onPage: onPage) {
+            return items
+        }
         var items: [ImportItem] = []
         var seen = Set<String>()
         var page = 1
@@ -340,6 +379,31 @@ enum EdgeImport {
             onPage(items.count)
             if last || parsed.isEmpty { break }
             page += 1
+        }
+        return items
+    }
+
+    /// chibisafe v7's files, by offset until `count`; nil when its first
+    /// request answers 404 (a v6 server).
+    @MainActor
+    private static func chibisafeV7Items(base: String, get: GetJSON, onPage: (Int) -> Void) async throws -> [ImportItem]? {
+        var items: [ImportItem] = []
+        var seen = Set<String>()
+        var offset = 0
+        for request in 0..<maxPages {
+            try Task.checkCancellation()
+            let json: Any?
+            do {
+                json = try await get(chibisafeV7Path(offset: offset))
+            } catch is NotFound where request == 0 {
+                return nil
+            }
+            let page = chibisafeV7Page(json, base: base)
+            for item in page.items where seen.insert(item.sourceId).inserted { items.append(item) }
+            onPage(items.count)
+            let returned = (json as? [String: Any])?["results"] as? [Any] ?? []
+            offset += returned.count
+            if returned.isEmpty || offset >= page.count { break }
         }
         return items
     }
@@ -822,6 +886,9 @@ struct ServiceClient: Sendable {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 {
             throw EdgeImport.ImportError(message: String(localized: "\(service.name) refused the API token."))
+        }
+        if status == 404 {
+            throw EdgeImport.NotFound(message: String(localized: "\(service.name) answered with HTTP \(status)."))
         }
         guard (200..<300).contains(status) else {
             throw EdgeImport.ImportError(message: String(localized: "\(service.name) answered with HTTP \(status)."))

@@ -64,7 +64,8 @@ final class EdgeImportTests: XCTestCase {
             for (index, page) in pages.enumerated() where path == template.replacingOccurrences(of: "<n>", with: "\(index + 1)") {
                 return page
             }
-            throw EdgeImport.ImportError(message: "unexpected \(path)")
+            // As a server without that route answers (chibisafe v6 to v7's listing).
+            throw EdgeImport.NotFound(message: "unexpected \(path)")
         }
     }
 
@@ -113,13 +114,60 @@ final class EdgeImportTests: XCTestCase {
 
         let pages = Pages(pages: try XCTUnwrap(input["files"] as? [Any]), template: try XCTUnwrap(requests["files"]))
         let items = try await EdgeImport.listItems(.chibisafe, base: base, get: { try pages.get($0) })
-        XCTAssertEqual(pages.asked, ["/api/files?page=1&limit=50"], "count reached: no second page")
+        XCTAssertEqual(try XCTUnwrap(requests["v7Files"]), "/api/v1/files?limit=50&offset=<offset>")
+        XCTAssertEqual(pages.asked, [EdgeImport.chibisafeV7Path(offset: 0), "/api/files?page=1&limit=50"],
+                       "v7 first, its 404 means v6; count reached: no second page")
         Self.assertItems(items, try XCTUnwrap(expected["items"] as? [[String: Any]]))
         XCTAssertEqual((expected["shortLinks"] as? [Any])?.count, 0)
         // The token goes to the service, never to a CDN host in a file's url.
         XCTAssertFalse(EdgeImport.sendsToken(base: base, to: try XCTUnwrap(items.first?.download)))
         XCTAssertTrue(EdgeImport.sendsToken(base: base, to: base + "/api/files?page=1&limit=50"))
         XCTAssertFalse(EdgeImport.sendsToken(base: base, to: "http://safe.example.com/x"))
+    }
+
+    func testChibisafeV7Listing() async throws {
+        let chibisafe = try section("chibisafe")
+        let base = try XCTUnwrap(chibisafe["base"] as? String)
+        let requests = try XCTUnwrap(chibisafe["requests"] as? [String: String])
+        let v7 = try XCTUnwrap(chibisafe["v7"] as? [String: Any])
+        let input = try XCTUnwrap(v7["input"] as? [String: Any])
+        let expected = try XCTUnwrap(v7["expected"] as? [String: Any])
+        let template = try XCTUnwrap(requests["v7Files"])
+        let pages = try XCTUnwrap(input["files"] as? [Any])
+        let asked = Asked([template.replacingOccurrences(of: "<offset>", with: "0"): pages[0]])
+        let items = try await EdgeImport.listItems(.chibisafe, base: base, get: { try asked.get($0) })
+        XCTAssertEqual(asked.paths, try XCTUnwrap(expected["requests"] as? [String]))
+        Self.assertItems(items, try XCTUnwrap(expected["items"] as? [[String: Any]]))
+        XCTAssertTrue(EdgeImport.sendsToken(base: base, to: try XCTUnwrap(items.first?.download)), "the file is on the service itself")
+    }
+
+    /// v7 pages by offset until `count`, by how many each answer had.
+    func testChibisafeV7PagesByOffset() async throws {
+        func file(_ n: Int) -> [String: Any] { ["uuid": "u\(n)", "filename": "f\(n).png", "fileMetadata": ["originalFilename": NSNull()]] }
+        let asked = Asked([
+            EdgeImport.chibisafeV7Path(offset: 0): ["count": 3, "results": [file(1), file(2)]],
+            EdgeImport.chibisafeV7Path(offset: 2): ["count": 3, "results": [file(3)]],
+        ])
+        let items = try await EdgeImport.listItems(.chibisafe, base: "https://safe.example.com", get: { try asked.get($0) })
+        XCTAssertEqual(asked.paths, [EdgeImport.chibisafeV7Path(offset: 0), EdgeImport.chibisafeV7Path(offset: 2)])
+        XCTAssertEqual(items.map(\.fileName), ["f1.png", "f2.png", "f3.png"])
+    }
+
+    /// Answers by path; anything else is a 404.
+    private final class Asked: @unchecked Sendable {
+        private(set) var paths: [String] = []
+        private let answers: [String: Any]
+        private let lock = NSLock()
+
+        init(_ answers: [String: Any]) {
+            self.answers = answers
+        }
+
+        func get(_ path: String) throws -> Any? {
+            lock.withLock { paths.append(path) }
+            guard let answer = answers[path] else { throw EdgeImport.NotFound(message: path) }
+            return answer
+        }
     }
 
     /// Import targets leave out S3 destinations without a public address.
