@@ -170,6 +170,22 @@ final class EdgeImportTests: XCTestCase {
         }
     }
 
+    /// chibisafe gets its key in x-api-key only (v7 reads an Authorization
+    /// header as OAuth), and a 401 says the key was refused.
+    func testChibisafeKeyHeaderAndRefusedKey() async throws {
+        RESTStub.shared.reset { _ in .status(401) }
+        let client = ServiceClient(service: .chibisafe, base: "https://safe.example.com", token: "key", session: RESTStub.session())
+        do {
+            _ = try await client.json(EdgeImport.chibisafeV7Path(offset: 0))
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "chibisafe refused the API token.")
+        }
+        let request = try XCTUnwrap(RESTStub.shared.requests.first)
+        XCTAssertEqual(request.header("x-api-key"), "key")
+        XCTAssertNil(request.header("Authorization"))
+    }
+
     /// Import targets leave out S3 destinations without a public address.
     func testImportTargetsNeedAPublicAddressOnS3() {
         var r2 = DestinationConfig(name: "R2", preset: .cloudflareR2, accountID: "acc", endpoint: "https://acc.r2.cloudflarestorage.com", region: "auto",
