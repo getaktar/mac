@@ -85,6 +85,14 @@ final class EdgeFeedbackTests: XCTestCase {
         XCTAssertEqual(RESTStub.shared.requests.last?.json?["reactions"] as? Bool, true)
     }
 
+    /// A page whose comments and reactions are off keeps its counts (the
+    /// Worker returns them since edge 17cdeac), so the details show them.
+    func testOffPageKeepsItsReactionCounts() {
+        let settings = EdgePageSettings(["page": "x.html", "comments": false, "reactions": false, "reactionCounts": ["👍": 3]], page: "x.html")
+        XCTAssertFalse(settings.isOn)
+        XCTAssertEqual(settings.orderedReactions.map(\.count), [3])
+    }
+
     func testPageWithoutSettingsIsOff() async throws {
         RESTStub.shared.reset { _ in .json(["page": "x.html", "comments": false, "reactions": false, "reactionCounts": [:]]) }
         let settings = try await client().page("x.html")
