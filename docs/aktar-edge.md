@@ -639,9 +639,15 @@ the app lists, downloads and uploads every file, keeping what it can:
 |---|---|---|---|---|
 | Zipline (v4) | `GET /api/user/files?page=<n>&perpage=100` (`Authorization: <token>`) → `page[]` (`id, name, originalName, size, type, views, createdAt`), `pages` | `GET /api/user/files/{id}/raw` | `views` | `GET /api/user/urls` → `code, vanity, destination, views` |
 | chibisafe (v6) | `GET /api/files?page=<n>&limit=50` (`x-api-key: <token>`) → `files[]` (`uuid, name, original, size, type, createdAt, url`), `count` | the file's `url` | none | none |
+| chibisafe (v7) | `GET /api/v1/files?limit=50&offset=<n>` (`x-api-key: <token>`, never with an `Authorization` header) → `results[]` (`uuid, identifier, filename, createdAt, fileMetadata{originalFilename, size, mimeType}`), `count` (total) | `<base>/<filename>` | none | none |
 | XBackBone (3.x) | no list API: the export folder (`storage/` + the SQLite `resources/database/xbackbone.db`, table `uploads`: `code, filename, storage_path, published, created_at`, joined with `users.user_code`) picked on disk | the file in `storage/` | none | none |
 
 XBackBone is desktop and Mac only (it reads a folder and SQLite file).
+
+chibisafe: the app tries v7 first (`/api/v1/files`); a 404 there means
+v6 (`/api/files`). Both answer 401 to a bad key ("chibisafe didn't accept
+this API key."). Sources: chibisafe v6.7.0 `packages/backend` and v7.0.3
+`apps/api` (chibisafe.app/docs/integrations/files-api, api-keys, uploads).
 
 Each file is uploaded through the target destination's normal upload (path
 template, image processing etc. as configured, no share page), keeping the
@@ -668,6 +674,10 @@ name) and `redirects.nginx.conf`, and the save panel keeps them as they are.
 
 Short links (Zipline URLs) become redirects only (no upload).
 
+The summary names short links only for a service that has them (Zipline):
+chibisafe and XBackBone imports say "Imported {n} file(s), {failed} failed."
+without a short link part.
+
 ### Details shared by every app
 
 - **Vectors.** `docs/edge/import-vectors.json` (desktop: `docs/import-vectors.json`,
@@ -677,9 +687,10 @@ Short links (Zipline URLs) become redirects only (no upload).
   to download, old URLs), Zipline short links, the path encoding of old
   URLs and the three redirect map formats. Each app has a unit test that
   reproduces `expected` from `input`.
-- **Names.** Zipline: `originalName`, else `name`; chibisafe: `original`;
+- **Names.** Zipline: `originalName`, else `name`; chibisafe: `original`
+  (v7: `fileMetadata.originalFilename`, else `filename`);
   XBackBone: `filename`. Zipline's old URLs use `name` (the stored name),
-  chibisafe's are the file's `url`, XBackBone's are
+  chibisafe's are the file's `url` (v7: `<base>/<filename>`), XBackBone's are
   `/<user_code>/<code>`, `/<user_code>/<code>.<ext>` (when the file name
   has an extension) and `/<user_code>/<code>/raw`. XBackBone
   `created_at` is UTC.
