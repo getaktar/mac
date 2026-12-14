@@ -139,6 +139,26 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertEqual(EdgeImport.progressHeading(target: "R2", running: false, stopped: false), "Import to R2 finished")
     }
 
+    /// Each count of the summary (and the skipped short links) picks its own
+    /// singular or plural, read from the app's compiled String Catalog.
+    func testImportCountsUseSingularAndPlural() throws {
+        let app = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("Aktar.app")
+        guard let bundle = Bundle(url: app) else { throw XCTSkip("No Aktar.app next to the tests.") }
+        func text(_ language: String, _ key: String, _ counts: CVarArg...) throws -> String {
+            let lproj = try XCTUnwrap(bundle.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            return String(format: lproj.localizedString(forKey: key, value: nil, table: nil), locale: Locale(identifier: language), arguments: counts)
+        }
+        let summary = "Imported %lld files, %lld failed, %lld short links."
+        XCTAssertEqual(try text("en", summary, 1, 0, 1), "Imported 1 file, 0 failed, 1 short link.")
+        XCTAssertEqual(try text("en", summary, 2, 1, 3), "Imported 2 files, 1 failed, 3 short links.")
+        XCTAssertEqual(try text("de", summary, 1, 0, 1), "1 Datei importiert, 0 fehlgeschlagen, 1 Kurzlink.")
+        XCTAssertEqual(try text("ru", summary, 5, 0, 2), "Импортировано 5 файлов, 0 с ошибкой, 2 короткие ссылки.")
+        XCTAssertEqual(try text("tr", summary, 1, 0, 1), "1 dosya içe aktarıldı, 0 başarısız, 1 kısa bağlantı.")
+        let skipped = "%lld short links aren\u{2019}t https addresses and were skipped."
+        XCTAssertEqual(try text("en", skipped, 1), "1 short link isn\u{2019}t an https address and was skipped.")
+        XCTAssertEqual(try text("en", skipped, 4), "4 short links aren\u{2019}t https addresses and were skipped.")
+    }
+
     func testXBackBoneRows() throws {
         let xbackbone = try section("xbackbone")
         let base = try XCTUnwrap(xbackbone["base"] as? String)

@@ -695,7 +695,9 @@ enum EdgeImport {
 
     /// "Imported 120 files, 3 failed, 14 short links."
     static func summaryText(imported: Int, failed: Int, shortLinks: Int) -> String {
-        String(localized: "Imported \(imported.formatted()) files, \(failed.formatted()) failed, \(shortLinks.formatted()) short links.")
+        // Each count picks its own singular or plural (String Catalog
+        // substitutions): "1 file", "1 short link".
+        String(localized: "Imported \(imported) files, \(failed) failed, \(shortLinks) short links.")
     }
 
     static func pointHostNote(_ host: String) -> String {
