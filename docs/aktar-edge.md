@@ -472,7 +472,10 @@ unguessable, and the setup sheet recommends a custom domain.
   bucket too), so the Worker keeps nothing about a file that's gone. Close on
   a limited link sends it for the copy's key after `DELETE limits`. It's best
   effort: a failure isn't shown (the file is gone either way) and a 404 from
-  a Worker made before `forget` existed is ignored.
+  a Worker made before `forget` existed is ignored. Moving a record to the
+  Trash keeps its counts (it can be restored); Delete for Good, Empty Trash
+  and the Trash's own clean-up forget it. A share page that another record
+  still uses (a gallery) isn't forgotten.
 - A record whose own key is limited (`edgeLimit`, made by Upload with a
   Download Limit) shows "Used up" on its link row once the limit is used up,
   without Copy, QR code or Open.
