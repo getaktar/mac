@@ -329,6 +329,7 @@ Admin (`Authorization: Bearer <edge key>`; 401 otherwise), under
 | `GET events` | `since=<id>&limit=<1…500>` | `{events:[{id,kind,key,at,country,detail}], last}` |
 | `PUT limits` | `{key, max, deleteFile}` | `{key,max,used,remaining,deleteFile,createdAt,doneAt}` |
 | `GET limits` / `DELETE limits` | `key=` | the limit / `{ok}` |
+| `POST forget` | `{keys:[…]}` (≤ 100) | `{ok}`: drops the keys' counts, events, limits, share page settings, comments and reactions |
 | `POST links` | `{key, expires, name?}` | `{token, url}` (the apps sign locally; this is for tools) |
 | `POST links/revoke` | `{token}` | `{ok}` |
 | `PUT pages` / `GET pages` | `{page, comments, reactions}` / `page=` | the page's settings (+ `reactionCounts`) |
@@ -466,7 +467,15 @@ unguessable, and the setup sheet recommends a custom domain.
   "limit"|"signed", key, token?, url, max?, expires?, createdAt}]`), not
   synced in v1. Remaining downloads come from `GET limits` when the details
   open.
-- Deleting a record whose key is limited also does `DELETE limits`.
+- Deleting a record also sends `POST forget` with its key, its share page's
+  key and the keys of its limited copies (the copies are deleted from the
+  bucket too), so the Worker keeps nothing about a file that's gone. Close on
+  a limited link sends it for the copy's key after `DELETE limits`. It's best
+  effort: a failure isn't shown (the file is gone either way) and a 404 from
+  a Worker made before `forget` existed is ignored.
+- A record whose own key is limited (`edgeLimit`, made by Upload with a
+  Download Limit) shows "Used up" on its link row once the limit is used up,
+  without Copy, QR code or Open.
 - Local API: `POST /v1/uploads?downloads=<1-100>` (upload with a limit; the
   response's `url` is the limited link) and
   `POST /v1/uploads/{id}/limited-link {"downloads": n}` → `{url}`. 400 with
