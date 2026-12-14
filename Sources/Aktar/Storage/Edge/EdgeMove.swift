@@ -465,6 +465,13 @@ enum EdgeMove {
         return (newSource, newTarget)
     }
 
+    /// Whether the old destination's Edge section says it has no public
+    /// address: only while it's this move's source and still has none.
+    static func showsNoPublicAddress(_ destination: DestinationConfig?, state: EdgeMoveState) -> Bool {
+        guard let destination, state.sourceId == destination.id.uuidString else { return false }
+        return destination.publicBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// The result and the old destination's Edge section after a move.
     static func noPublicAddressText(source: String, host: String, target: String) -> String {
         String(localized: "\(source) no longer has a public address: \(host) serves \(target) now.")

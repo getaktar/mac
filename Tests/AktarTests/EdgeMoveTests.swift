@@ -379,6 +379,19 @@ final class EdgeMoveTests: XCTestCase {
         XCTAssertNil(EdgeMoveNames(state: state, destinations: [moved.source]), "the target is gone")
     }
 
+    /// The old destination's note shows until it has an address again.
+    func testNoPublicAddressNoteUntilTheSourceHasOneAgain() throws {
+        let source = Self.r2Source()
+        let target = Self.b2()
+        var state = EdgeMoveState(source: source.id, target: target.id)
+        state.phase = .finished
+        var moved = try EdgeMove.finishedMove(source: source, target: target).source
+        XCTAssertTrue(EdgeMove.showsNoPublicAddress(moved, state: state))
+        XCTAssertFalse(EdgeMove.showsNoPublicAddress(target, state: state), "only the source")
+        moved.publicBaseURL = "https://old.example.com"
+        XCTAssertFalse(EdgeMove.showsNoPublicAddress(moved, state: state))
+    }
+
     func testFinishInTheSpecsOrder() throws {
         var edge = Self.edge
         edge.linkDays = 30
