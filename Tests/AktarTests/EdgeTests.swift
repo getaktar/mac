@@ -559,4 +559,13 @@ final class EdgeTests: XCTestCase {
             guard case .unreachable = error as? EdgeError else { return XCTFail("\(error)") }
         }
     }
+
+    /// "Also send to" starts at the Worker's own default format, and the
+    /// address example follows the picked format.
+    func testAlsoSendToDefaultFormatAndPlaceholder() {
+        XCTAssertEqual(EdgeRemoteConfig.defaultFormat, .json)
+        XCTAssertEqual(EdgeRemoteConfig([:]).notifyFormat, EdgeRemoteConfig.defaultFormat)
+        XCTAssertEqual(EdgeRemoteConfig.Format.ntfy.placeholder, "https://ntfy.sh/your-topic")
+        XCTAssertEqual(EdgeRemoteConfig.Format.json.placeholder, "https://example.com/webhook")
+    }
 }

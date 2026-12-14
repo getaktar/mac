@@ -23,7 +23,7 @@ struct EdgeFormSection: View {
     @State private var moveSheet: Bool?
     /// Also send to (E1): the Worker's own settings, read when the section opens.
     @State private var notifyURL = ""
-    @State private var notifyFormat: EdgeRemoteConfig.Format = .ntfy
+    @State private var notifyFormat: EdgeRemoteConfig.Format = EdgeRemoteConfig.defaultFormat
     @State private var sendState: SendState = .idle
 
     private enum SendState: Equatable {
@@ -320,7 +320,7 @@ struct EdgeFormSection: View {
 
     private func alsoSendToSection(_ edge: EdgeSettings) -> some View {
         Section {
-            TextField("Address", text: $notifyURL, prompt: Text(verbatim: "https://ntfy.sh/your-topic"))
+            TextField("Address", text: $notifyURL, prompt: Text(verbatim: notifyFormat.placeholder))
                 .onChange(of: notifyURL) { if sendState != .loading { sendState = .idle } }
             Picker("Format", selection: $notifyFormat) {
                 Text(verbatim: "ntfy").tag(EdgeRemoteConfig.Format.ntfy)
@@ -371,7 +371,8 @@ struct EdgeFormSection: View {
         do {
             let status = try await EdgeClient(base: edge.url, edgeKey: key).status()
             notifyURL = status.config.notifyUrl ?? ""
-            notifyFormat = status.config.notifyUrl == nil ? .ntfy : status.config.notifyFormat
+            // What the Worker has, its default (Webhook JSON) on a new one.
+            notifyFormat = status.config.notifyFormat
             sendState = .idle
         } catch {
             sendState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)

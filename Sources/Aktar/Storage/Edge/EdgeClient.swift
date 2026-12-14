@@ -38,7 +38,18 @@ struct EdgeRemoteConfig: Equatable, Sendable {
     enum Format: String, Sendable, CaseIterable {
         case ntfy
         case json
+
+        /// The address field's example for this format.
+        var placeholder: String {
+            switch self {
+            case .ntfy: "https://ntfy.sh/your-topic"
+            case .json: "https://example.com/webhook"
+            }
+        }
     }
+
+    /// A new Worker's format (`notify_format` unset: edge src/config.ts).
+    static let defaultFormat: Format = .json
 
     var notifyUrl: String?
     var notifyFormat: Format
@@ -56,7 +67,7 @@ struct EdgeRemoteConfig: Equatable, Sendable {
 
     init(_ object: [String: Any]) {
         notifyUrl = (object["notifyUrl"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        notifyFormat = (object["notifyFormat"] as? String).flatMap(Format.init(rawValue:)) ?? .json
+        notifyFormat = (object["notifyFormat"] as? String).flatMap(Format.init(rawValue:)) ?? Self.defaultFormat
         notifyKinds = (object["notifyKinds"] as? [Any] ?? []).compactMap { $0 as? String }
         turnstileSiteKey = (object["turnstileSiteKey"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         hasTurnstileSecret = object["hasTurnstileSecret"] as? Bool ?? false
