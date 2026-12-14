@@ -480,6 +480,9 @@ unguessable, and the setup sheet recommends a custom domain.
   Download Limit) shows "Used up" on its link row once the limit is used up,
   and its details then offer no way to copy, share, show as a QR code or
   open that link (toolbar, more menu, preview's Open in Browser included).
+- A limited key never gets a temporary (presigned) link, single or in a
+  bulk Copy Temporary Links (skipped as "Download limit"): it would go
+  around the limit.
 - Local API: `POST /v1/uploads?downloads=<1-100>` (upload with a limit; the
   response's `url` is the limited link) and
   `POST /v1/uploads/{id}/limited-link {"downloads": n}` → `{url}`. 400 with
