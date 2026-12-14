@@ -645,8 +645,8 @@ the app lists, downloads and uploads every file, keeping what it can:
 XBackBone is desktop and Mac only (it reads a folder and SQLite file).
 
 chibisafe: the app tries v7 first (`/api/v1/files`); a 404 there means
-v6 (`/api/files`). Both answer 401 to a bad key ("chibisafe didn't accept
-this API key."). Sources: chibisafe v6.7.0 `packages/backend` and v7.0.3
+v6 (`/api/files`). Both answer 401 to a bad key ("chibisafe refused the API
+token.", the existing "{service} refused the API token."). Sources: chibisafe v6.7.0 `packages/backend` and v7.0.3
 `apps/api` (chibisafe.app/docs/integrations/files-api, api-keys, uploads).
 
 Each file is uploaded through the target destination's normal upload (path
