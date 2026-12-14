@@ -373,7 +373,13 @@ struct DestinationFormView: View {
         let provider = more.uploadProvider.flatMap { UploadProviders.find($0)?.name }
             ?? (preset == .customS3 ? pickedProvider?.name : nil)
             ?? preset.displayName
-        return existing?.isDefault == true ? "\(provider) \u{00B7} \(String(localized: "default destination"))" : provider
+        return isDefaultNow ? "\(provider) \u{00B7} \(String(localized: "default destination"))" : provider
+    }
+
+    /// Whether the saved destination is the default now: Move and Keep
+    /// Links, run from this form, can hand that role to its target.
+    private var isDefaultNow: Bool {
+        appState.destinationStore.destinations.first { $0.id == destinationID }?.isDefault ?? existing?.isDefault ?? false
     }
 
     /// Provider, name, the connection and the keys, the public address and
@@ -1861,7 +1867,7 @@ struct DestinationFormView: View {
             publicBaseURL: preset.kind == .http ? "" : effectivePublicBaseURL,
             objectPathTemplate: objectPathTemplate,
             forcePathStyle: isS3 ? forcePathStyle : false,
-            isDefault: existing?.isDefault ?? false,
+            isDefault: isDefaultNow,
             outputMode: outputMode,
             expiryDays: expiryDays,
             temporaryLink: temporaryLink,
