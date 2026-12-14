@@ -645,7 +645,11 @@ the app lists, downloads and uploads every file, keeping what it can:
 XBackBone is desktop and Mac only (it reads a folder and SQLite file).
 
 chibisafe: the app tries v7 first (`/api/v1/files`); a 404 there means
-v6 (`/api/files`). Both answer 401 to a bad key ("chibisafe refused the API
+v6 (`/api/files`). A v6 `url` whose host is a single label without a dot
+(other than `localhost`, e.g. `http://chibisafe_server:8000/x.png` from
+the bundled Caddy setup without `serveUploadsFrom`) is an internal
+address: the app downloads from, and redirects, `<base>/<path of url>`
+instead. Both answer 401 to a bad key ("chibisafe refused the API
 token.", the existing "{service} refused the API token."). Sources: chibisafe v6.7.0 `packages/backend` and v7.0.3
 `apps/api` (chibisafe.app/docs/integrations/files-api, api-keys, uploads).
 
