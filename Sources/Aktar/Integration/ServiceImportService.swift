@@ -8,9 +8,9 @@ private let importLog = Logger(subsystem: "com.getaktar.mac", category: "Service
 /// the service's API with the pasted token (never saved, sent only to the
 /// service's own address) or XBackBone's export folder, each file
 /// downloaded to a temporary folder and uploaded through the target's
-/// normal upload, the state in import-<service>-<hash>.json next to
-/// destinations.json, then the redirects and views sent to the target's
-/// Aktar Edge. One import at a time; closing the sheet doesn't stop it.
+/// normal upload, the state (one per address and target) in
+/// import-<service>-<hash>.json next to destinations.json, then the
+/// redirects and views sent to the target's Aktar Edge. One import at a time; closing the sheet doesn't stop it.
 /// The steps themselves are in `EdgeImport`.
 @MainActor
 @Observable
@@ -76,11 +76,9 @@ final class ServiceImportService {
     }
 
     /// Whether an earlier import of this address into this destination
-    /// stopped with files to go (the state of one that finished is kept,
-    /// but it isn't unfinished).
+    /// stopped with files to go (`ImportStateStore.hasUnfinished`).
     func hasUnfinished(service: ImportService, base: String, targetID: UUID) -> Bool {
-        guard let saved = store.load(service: service, base: base) else { return false }
-        return saved.targetId == targetID.uuidString && !saved.done.isEmpty && !saved.finished
+        store.hasUnfinished(service: service, base: base, targetId: targetID.uuidString)
     }
 
     func cancel() {
@@ -113,7 +111,7 @@ final class ServiceImportService {
             guard appState.destinationStore.destinations.contains(where: { $0.id == targetID }) else {
                 throw EdgeImport.ImportError(message: String(localized: "Pick the destination the files go to."))
             }
-            var state = ImportState.resume(store.load(service: service, base: base), service: service, base: base, targetId: targetID.uuidString)
+            var state = ImportState.resume(store.load(service: service, base: base, targetId: targetID.uuidString), service: service, base: base, targetId: targetID.uuidString)
             state.finished = false
             let client = ServiceClient(service: service, base: base, token: token)
 

@@ -473,9 +473,13 @@ final class EdgeImportTests: XCTestCase {
     }
 
     func testStateFile() throws {
-        XCTAssertEqual(ImportState.fileName(service: .zipline, base: "https://zip.example.com"),
-                       "import-zipline-244021c0601bdb08.json")
-        XCTAssertEqual(ImportState.fileName(service: .zipline, base: "https://ZIP.example.com"), ImportState.fileName(service: .zipline, base: "https://zip.example.com"))
+        // SHA-256 of "https://zip.example.com\nT1".
+        XCTAssertEqual(ImportState.fileName(service: .zipline, base: "https://zip.example.com", targetId: "T1"),
+                       "import-zipline-fbf529a1c357bbd0.json")
+        XCTAssertEqual(ImportState.fileName(service: .zipline, base: "https://ZIP.example.com", targetId: "T1"),
+                       ImportState.fileName(service: .zipline, base: "https://zip.example.com", targetId: "T1"))
+        XCTAssertNotEqual(ImportState.fileName(service: .zipline, base: "https://zip.example.com", targetId: "T1"),
+                          ImportState.fileName(service: .zipline, base: "https://zip.example.com", targetId: "T2"))
 
         var state = ImportState(service: .zipline, base: "https://zip.example.com", targetId: "T1")
         state.done = ["a": "https://files.example.com/a.png"]
@@ -501,10 +505,63 @@ final class EdgeImportTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = ImportStateStore(folder: folder)
         store.save(state)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(ImportState.fileName(service: .zipline, base: state.base)).path))
-        XCTAssertEqual(store.load(service: .zipline, base: state.base), state)
-        store.clear(service: .zipline, base: state.base)
-        XCTAssertNil(store.load(service: .zipline, base: state.base))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(ImportState.fileName(service: .zipline, base: state.base, targetId: "T1")).path))
+        XCTAssertEqual(store.load(service: .zipline, base: state.base, targetId: "T1"), state)
+        XCTAssertNil(store.load(service: .zipline, base: state.base, targetId: "T2"))
+        store.clear(service: .zipline, base: state.base, targetId: "T1")
+        XCTAssertNil(store.load(service: .zipline, base: state.base, targetId: "T1"))
+    }
+
+    /// Importing the same address into A, then B, then A again: each
+    /// target keeps its own state, so the second run into A skips what A
+    /// already has and B's run doesn't wipe it.
+    func testOneStatePerAddressAndTarget() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("import-state-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ImportStateStore(folder: folder)
+        let base = "https://safe.example.com"
+        let items = [Self.item("one"), Self.item("two")]
+        func importInto(_ target: String) async -> (uploaded: [String], state: ImportState) {
+            var uploaded: [String] = []
+            let state = ImportState.resume(store.load(service: .chibisafe, base: base, targetId: target), service: .chibisafe, base: base, targetId: target)
+            let result = await EdgeImport.run(items: items, state: state, inHistory: { _ in true }, transfer: { item in
+                uploaded.append(item.sourceId)
+                return EdgeImport.Uploaded(link: "https://\(target).example.com/\(item.sourceId)", key: "\(target)/\(item.sourceId)")
+            }, saveState: { store.save($0) }, isCancelled: { false })
+            var finished = result.state
+            finished.finished = true
+            store.save(finished)
+            return (uploaded, finished)
+        }
+
+        let firstA = await importInto("A")
+        XCTAssertEqual(firstA.uploaded, ["one", "two"])
+        let intoB = await importInto("B")
+        XCTAssertEqual(intoB.uploaded, ["one", "two"], "another target starts from nothing")
+        let againA = await importInto("A")
+        XCTAssertEqual(againA.uploaded, [], "A's state survived the import into B")
+        XCTAssertEqual(againA.state.done, firstA.state.done)
+        XCTAssertEqual(store.load(service: .chibisafe, base: base, targetId: "B")?.done["one"], "https://B.example.com/one")
+    }
+
+    /// The "stopped before it was done" note looks at the chosen target's state.
+    func testUnfinishedIsPerTarget() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("import-state-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ImportStateStore(folder: folder)
+        let base = "https://safe.example.com"
+        let a = UUID(), b = UUID()
+        var stopped = ImportState(service: .chibisafe, base: base, targetId: a.uuidString)
+        stopped.done = ["one": "https://a.example.com/one"]
+        store.save(stopped)
+        var finished = ImportState(service: .chibisafe, base: base, targetId: b.uuidString)
+        finished.done = ["one": "https://b.example.com/one"]
+        finished.finished = true
+        store.save(finished)
+
+        XCTAssertTrue(store.hasUnfinished(service: .chibisafe, base: base, targetId: a.uuidString))
+        XCTAssertFalse(store.hasUnfinished(service: .chibisafe, base: base, targetId: b.uuidString), "B's import finished")
+        XCTAssertFalse(store.hasUnfinished(service: .chibisafe, base: base, targetId: UUID().uuidString))
     }
 
     // MARK: - Old links and counts

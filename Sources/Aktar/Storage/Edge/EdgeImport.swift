@@ -837,10 +837,11 @@ enum EdgeImport {
     }
 }
 
-/// `import-<service>-<hash of the address>.json` next to the app's data:
-/// the done source ids with their new links and keys, and the ids whose
-/// views Edge has. A state for another target starts over. It's kept after
-/// an import finishes.
+/// `import-<service>-<hash of the address and target>.json` next to the
+/// app's data: the done source ids with their new links and keys, and the
+/// ids whose views Edge has. One state per address and target, so
+/// importing the same address into A, then B, then A again skips what A
+/// already has. It's kept after an import finishes.
 struct ImportState: Equatable, Sendable {
     var service: ImportService
     var base: String
@@ -857,8 +858,10 @@ struct ImportState: Equatable, Sendable {
     /// true.
     var finished = false
 
-    static func fileName(service: ImportService, base: String) -> String {
-        let digest = SHA256.hash(data: Data(base.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
+    /// The first 16 hex characters of the SHA-256 of the normalized
+    /// address, lowercased, + "\n" + the target's id.
+    static func fileName(service: ImportService, base: String, targetId: String) -> String {
+        let digest = SHA256.hash(data: Data((base.lowercased() + "\n" + targetId).utf8)).map { String(format: "%02x", $0) }.joined()
         return "import-\(service.rawValue)-\(digest.prefix(16)).json"
     }
 
@@ -900,21 +903,30 @@ struct ImportStateStore: Sendable {
         self.folder = folder
     }
 
-    private func url(_ service: ImportService, _ base: String) -> URL {
-        folder.appendingPathComponent(ImportState.fileName(service: service, base: base))
+    private func url(_ service: ImportService, _ base: String, _ targetId: String) -> URL {
+        folder.appendingPathComponent(ImportState.fileName(service: service, base: base, targetId: targetId))
     }
 
-    func load(service: ImportService, base: String) -> ImportState? {
-        (try? Data(contentsOf: url(service, base))).flatMap(ImportState.decode)
+    /// The state of importing this address into this target.
+    func load(service: ImportService, base: String, targetId: String) -> ImportState? {
+        (try? Data(contentsOf: url(service, base, targetId))).flatMap(ImportState.decode)
+    }
+
+    /// Whether an earlier import of this address into this target stopped
+    /// with files to go (the state of one that finished is kept, but it
+    /// isn't unfinished).
+    func hasUnfinished(service: ImportService, base: String, targetId: String) -> Bool {
+        guard let saved = load(service: service, base: base, targetId: targetId) else { return false }
+        return saved.targetId == targetId && !saved.done.isEmpty && !saved.finished
     }
 
     func save(_ state: ImportState) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? state.encoded().write(to: url(state.service, state.base), options: .atomic)
+        try? state.encoded().write(to: url(state.service, state.base, state.targetId), options: .atomic)
     }
 
-    func clear(service: ImportService, base: String) {
-        try? FileManager.default.removeItem(at: url(service, base))
+    func clear(service: ImportService, base: String, targetId: String) {
+        try? FileManager.default.removeItem(at: url(service, base, targetId))
     }
 }
 
