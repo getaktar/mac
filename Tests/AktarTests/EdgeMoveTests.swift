@@ -371,11 +371,17 @@ final class EdgeMoveTests: XCTestCase {
         let target = Self.b2()
         var state = EdgeMoveState(source: source.id, target: target.id)
         XCTAssertEqual(EdgeMoveNames(state: state, destinations: [source, target]),
-                       EdgeMoveNames(source: "R2", target: "B2", host: "files.example.com"))
+                       EdgeMoveNames(source: "R2", target: "B2", host: "files.example.com", sourceId: source.id.uuidString))
         let moved = try EdgeMove.finishedMove(source: source, target: target)
         state.phase = .finished
-        XCTAssertEqual(EdgeMoveNames(state: state, destinations: [moved.source, moved.target]),
-                       EdgeMoveNames(source: "R2", target: "B2", host: "files.example.com"))
+        let names = try XCTUnwrap(EdgeMoveNames(state: state, destinations: [moved.source, moved.target]))
+        XCTAssertEqual(names, EdgeMoveNames(source: "R2", target: "B2", host: "files.example.com", sourceId: source.id.uuidString))
+        // The result's note shows while the old destination has no address.
+        XCTAssertTrue(names.showsNoPublicAddress([moved.source, moved.target]))
+        var readdressed = moved.source
+        readdressed.publicBaseURL = "https://old.example.com"
+        XCTAssertFalse(names.showsNoPublicAddress([readdressed, moved.target]))
+        XCTAssertFalse(names.showsNoPublicAddress([moved.target]), "the source is gone")
         XCTAssertNil(EdgeMoveNames(state: state, destinations: [moved.source]), "the target is gone")
     }
 

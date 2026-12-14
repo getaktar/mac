@@ -62,7 +62,7 @@ struct EdgeMoveView: View {
     private var names: EdgeMoveNames {
         if let savedNames { return savedNames }
         let (source, target) = pair
-        return EdgeMoveNames(source: source.name, target: target?.name ?? "", host: host)
+        return EdgeMoveNames(source: source.name, target: target?.name ?? "", host: host, sourceId: source.id.uuidString)
     }
 
     var body: some View {
@@ -250,9 +250,11 @@ struct EdgeMoveView: View {
                 Text("The files in \(sourceName) can be deleted when you no longer need them.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: EdgeMove.noPublicAddressText(source: sourceName, host: host, target: targetName))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if moved.showsNoPublicAddress(store.destinations) {
+                    Text(verbatim: EdgeMove.noPublicAddressText(source: sourceName, host: host, target: targetName))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         default:
             Section {
@@ -260,9 +262,11 @@ struct EdgeMoveView: View {
                     .foregroundStyle(.green)
                 Text("Links on \(host) are served from \(targetName), and new uploads to it get the same links. Edge still reads \(sourceName) for anything missing.")
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: EdgeMove.noPublicAddressText(source: sourceName, host: host, target: targetName))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if moved.showsNoPublicAddress(store.destinations) {
+                    Text(verbatim: EdgeMove.noPublicAddressText(source: sourceName, host: host, target: targetName))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
                     Button("Stop Reading the Old Bucket") { service.stopReadingOldBucket(appState: appState) }
                         .disabled(service.isRunning)

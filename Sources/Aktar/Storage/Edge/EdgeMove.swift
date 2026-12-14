@@ -628,11 +628,21 @@ struct EdgeMoveNames: Equatable, Sendable {
     var source: String
     var target: String
     var host: String
+    /// The old destination's id, to see whether it has an address again.
+    var sourceId: String?
 
-    init(source: String, target: String, host: String) {
+    init(source: String, target: String, host: String, sourceId: String? = nil) {
         self.source = source
         self.target = target
         self.host = host
+        self.sourceId = sourceId
+    }
+
+    /// Whether the result says the old destination has no public address:
+    /// only while it's still here without one.
+    func showsNoPublicAddress(_ destinations: [DestinationConfig]) -> Bool {
+        guard let sourceId, let source = destinations.first(where: { $0.id.uuidString == sourceId }) else { return false }
+        return source.publicBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Nil when either destination is gone.
@@ -641,6 +651,7 @@ struct EdgeMoveNames: Equatable, Sendable {
               let target = destinations.first(where: { $0.id.uuidString == state.targetId }) else { return nil }
         self.source = source.name
         self.target = target.name
+        sourceId = state.sourceId
         // The Worker's host: the source's while copying, the target's after.
         let holder = state.phase == .copying ? source : target
         host = holder.edge?.host ?? source.edge?.host ?? target.edge?.host
