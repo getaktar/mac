@@ -608,8 +608,10 @@ setup sheet says so.
   `publicBaseURL` and `edge` (and `temporaryLink` 7 days when `linkDays` is
   set), move the edge key in the secure store from the source id to the
   target id, save the source without `edge` and without `publicBaseURL`
-  (the host serves the target now; a new upload to the source gets the
-  source's own link kind, like a destination without a public URL), re-point
+  (the host serves the target now; the source keeps its other settings,
+  `temporaryLink` included, and an upload to it stops with the existing
+  "This destination's Public Base URL isn't a valid web address. Fix it in
+  Settings > Destinations." until the user gives it an address), re-point
   the Library records, set the state to `finished`. The result and the
   source's Edge section say "{source} no longer has a public address: {host}
   serves {target} now." **Stop Reading the Old Bucket** sends `PUT origins
