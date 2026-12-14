@@ -130,7 +130,7 @@ final class EdgeImportTests: XCTestCase {
     func testChibisafeInternalURLs() {
         let base = "https://safe.example.com"
         XCTAssertEqual(EdgeImport.chibisafeURL("http://chibisafe_server:8000/a b.png", base: base), "https://safe.example.com/a%20b.png")
-        XCTAssertEqual(EdgeImport.chibisafeURL("http://backend/x.png?v=1", base: base), "https://safe.example.com/x.png?v=1")
+        XCTAssertEqual(EdgeImport.chibisafeURL("http://backend/x.png?v=1", base: base), "https://safe.example.com/x.png%3Fv=1", "the whole rest is a path, as for every old URL")
         XCTAssertEqual(EdgeImport.chibisafeURL("http://localhost:8000/x.png", base: base), "http://localhost:8000/x.png")
         XCTAssertEqual(EdgeImport.chibisafeURL("https://cdn.safe.example.com/x.png", base: base), "https://cdn.safe.example.com/x.png")
         XCTAssertFalse(EdgeImport.isInternalHost("http://[::1]:8000/x.png"))
