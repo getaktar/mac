@@ -450,9 +450,9 @@ enum EdgeMove {
     /// (same host) and the `edge` object as it is (same Worker); with Edge's
     /// 30 days or a year as its link, `temporaryLink` is 7 days as E3 keeps
     /// it. The old destination is kept without Edge and without the
-    /// public address it handed over (the host serves the target now): its
-    /// new uploads get temporary links, 7 days unless it had another
-    /// length already, since a link on that host would point at the target.
+    /// public address it handed over (the host serves the target now); its
+    /// other settings stay as they are, and an upload to it stops with the
+    /// invalid Public Base URL message until it's given an address.
     static func finishedMove(source: DestinationConfig, target: DestinationConfig) throws -> (source: DestinationConfig, target: DestinationConfig) {
         guard let edge = source.edge else { throw OriginError(message: EdgeLocalAPI.noEdge) }
         var newTarget = target
@@ -462,7 +462,6 @@ enum EdgeMove {
         var newSource = source
         newSource.edge = nil
         newSource.publicBaseURL = ""
-        if newSource.temporaryLink == nil { newSource.temporaryLink = .week }
         return (newSource, newTarget)
     }
 

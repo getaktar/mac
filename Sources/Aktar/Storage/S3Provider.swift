@@ -245,17 +245,6 @@ final class S3Provider: StorageBackend, Sendable {
         try await s3.signURL(url: try endpointURL(for: objectKey), httpMethod: .GET, expires: .seconds(seconds))
     }
 
-    /// An upload's link as its record keeps it: under the Public Base URL,
-    /// or, for a destination without one (Aktar Edge's Move and Keep Links
-    /// leaves the old destination so, docs/aktar-edge.md, O4), its address
-    /// at the S3 endpoint; what's copied is then a temporary link.
-    static func recordLink(config: DestinationConfig, objectKey: String) -> URL? {
-        if config.publicBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return try? endpointURL(config: config, objectKey: objectKey)
-        }
-        return PublicURLResolver.resolve(baseURL: config.publicBaseURL, objectKey: objectKey)
-    }
-
     /// The object's address at the S3 endpoint, unsigned: path style
     /// (`https://endpoint/bucket/key`) or virtual hosted
     /// (`https://bucket.endpoint/key`).

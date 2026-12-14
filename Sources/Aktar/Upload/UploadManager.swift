@@ -1229,10 +1229,7 @@ final class UploadManager {
                     guard let sent else { throw StorageError.unsupported }
                     result = UploadResult(objectKey: objectKey, publicURL: sent.publicURL, byteSize: Int(bodySize), remote: sent.remote)
                 } else {
-                    let publicURL = destination.kind == .s3
-                        ? S3Provider.recordLink(config: destination, objectKey: objectKey)
-                        : PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: objectKey)
-                    guard let publicURL else {
+                    guard let publicURL = PublicURLResolver.resolve(baseURL: destination.publicBaseURL, objectKey: objectKey) else {
                         throw StorageError.invalidPublicBaseURL
                     }
                     result = UploadResult(objectKey: objectKey, publicURL: publicURL, byteSize: Int(bodySize), remote: sent?.remote)

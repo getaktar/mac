@@ -1824,9 +1824,7 @@ struct DestinationFormView: View {
 
     private var canSave: Bool {
         let base = effectivePublicBaseURL
-        // An S3 destination with temporary links can do without one (as
-        // Aktar Edge's Move and Keep Links leaves the old destination).
-        let needsBase = more.requiresPublicBaseURL(preset: preset) && !(preset.kind == .s3 && temporaryLink != nil)
+        let needsBase = more.requiresPublicBaseURL(preset: preset)
         let credentialsOK = existing != nil || preset.kind == .http || preset.kind == .local
             || (usesTokenOnly ? !secretAccessKey.isEmpty : (!accessKeyId.isEmpty && !secretAccessKey.isEmpty))
         return !name.isEmpty && (preset.kind != .s3 || !bucket.isEmpty) && hasEndpoint && serverURLProblem == nil

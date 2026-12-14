@@ -382,17 +382,16 @@ final class EdgeMoveTests: XCTestCase {
         XCTAssertEqual(newTarget.bucket, "files")
         XCTAssertNil(newSource.edge)
         // The host serves the target now: the source keeps no public
-        // address, and its new uploads get temporary links.
+        // address (an upload to it stops until it gets one) and its other
+        // settings as they were.
         XCTAssertEqual(newSource.publicBaseURL, "")
-        XCTAssertEqual(newSource.temporaryLink, .week)
-        XCTAssertEqual(S3Provider.recordLink(config: newSource, objectKey: "a b.png")?.absoluteString,
-                       "https://aktar.acc.r2.cloudflarestorage.com/a%20b.png")
+        XCTAssertNil(newSource.temporaryLink)
+        XCTAssertNil(PublicURLResolver.resolve(baseURL: newSource.publicBaseURL, objectKey: "a.png"), "uploads stop with invalidPublicBaseURL")
         XCTAssertEqual(EdgeMove.noPublicAddressText(source: "R2", host: "files.example.com", target: "B2"),
                        "R2 no longer has a public address: files.example.com serves B2 now.")
         var hourly = Self.r2Source()
         hourly.temporaryLink = .hour
-        XCTAssertEqual(try EdgeMove.finishedMove(source: hourly, target: target).source.temporaryLink, .hour, "its own length stays")
-        XCTAssertEqual(S3Provider.recordLink(config: target, objectKey: "x.png")?.absoluteString, "https://f003.backblazeb2.com/file/files/x.png")
+        XCTAssertEqual(try EdgeMove.finishedMove(source: hourly, target: target).source.temporaryLink, .hour, "its own setting stays")
 
         // Without linkDays the target's own link setting stays.
         let plain = FakeFinishing()
