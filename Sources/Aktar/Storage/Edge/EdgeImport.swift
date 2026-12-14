@@ -681,7 +681,7 @@ enum EdgeImport {
 
     /// "Imported 1,204 of 3,310 files", with ", 3 failed" when some did.
     static func progressText(_ progress: Progress) -> String {
-        let line = String(localized: "Imported \(progress.imported.formatted()) of \(progress.total.formatted()) files")
+        let line = String(localized: "Imported \(progress.imported) of \(progress.total) files")
         guard progress.failed > 0 else { return line }
         return line + ", " + String(localized: "\(progress.failed) failed")
     }

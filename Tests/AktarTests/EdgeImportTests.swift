@@ -154,6 +154,10 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertEqual(try text("de", summary, 1, 0, 1), "1 Datei importiert, 0 fehlgeschlagen, 1 Kurzlink.")
         XCTAssertEqual(try text("ru", summary, 5, 0, 2), "Импортировано 5 файлов, 0 с ошибкой, 2 короткие ссылки.")
         XCTAssertEqual(try text("tr", summary, 1, 0, 1), "1 dosya içe aktarıldı, 0 başarısız, 1 kısa bağlantı.")
+        let progress = "Imported %lld of %lld files"
+        XCTAssertEqual(try text("en", progress, 1, 1), "Imported 1 of 1 file")
+        XCTAssertEqual(try text("en", progress, 1, 3), "Imported 1 of 3 files")
+        XCTAssertEqual(try text("ru", progress, 2, 5), "Импортировано 2 из 5 файлов")
         let skipped = "%lld short links aren\u{2019}t https addresses and were skipped."
         XCTAssertEqual(try text("en", skipped, 1), "1 short link isn\u{2019}t an https address and was skipped.")
         XCTAssertEqual(try text("en", skipped, 4), "4 short links aren\u{2019}t https addresses and were skipped.")
