@@ -10,6 +10,8 @@ final class TrashModel {
         let destinationID: UUID
         let entry: Trash.Entry
         let size: Int64
+        /// When its record went to the Trash, if the history has it.
+        var deletedAt: Date?
         var id: String { destinationID.uuidString + "|" + entry.trashKey }
 
         static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
@@ -42,7 +44,13 @@ final class TrashModel {
         for destination in appState.destinationStore.destinations where destination.usesTrash && destination.capabilities.list {
             do {
                 let objects = try await appState.uploadManager.listTrash(destination)
-                let items = Trash.listed(objects).map { Item(destinationID: destination.id, entry: $0.entry, size: $0.size) }
+                var trashedAt: [String: Date] = [:]
+                for record in appState.uploadManager.repository.trashedRecords(destinationID: destination.id) {
+                    if let key = record.trashKey, let date = record.trashedAt { trashedAt[key] = date }
+                }
+                let items = Trash.listed(objects).map {
+                    Item(destinationID: destination.id, entry: $0.entry, size: $0.size, deletedAt: trashedAt[$0.entry.trashKey])
+                }
                 loaded.append(Group(destination: destination, items: items, allKeys: objects.map(\.key)))
             } catch {
                 loaded.append(Group(destination: destination, items: [], allKeys: [], error: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
@@ -229,7 +237,7 @@ struct TrashDetailView: View {
                     Text(verbatim: item.entry.name).font(.title3.bold())
                     VStack(alignment: .leading, spacing: 8) {
                         DetailRow(label: "Folder", value: item.entry.folder.isEmpty ? "/" : item.entry.folder)
-                        DetailRow(label: "Deleted", value: item.entry.deletedOn.formatted(date: .abbreviated, time: .omitted))
+                        DetailRow(label: "Deleted", value: Trash.deletedDate(deletedOn: item.entry.deletedOn, deletedAt: item.deletedAt))
                         DetailRow(label: "File size", value: ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
                     }
                     let days = Trash.daysLeft(deletedOn: item.entry.deletedOn)

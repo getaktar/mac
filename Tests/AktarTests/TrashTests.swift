@@ -27,6 +27,21 @@ final class TrashTests: XCTestCase {
         XCTAssertEqual(Trash.expiredFolders(folders, now: now), [".aktar-trash/2026-11-03/"])
     }
 
+    /// Deleted at 00:20 on Dec 15 in Istanbul goes to the 2026-12-14
+    /// folder (UTC); the details show the record's own time in local time,
+    /// and without a record the folder's day, not the day before it.
+    func testDeletedDateIsLocalWhenKnown() {
+        let istanbul = TimeZone(identifier: "Europe/Istanbul")!
+        let newYork = TimeZone(identifier: "America/New_York")!
+        let locale = Locale(identifier: "en_US")
+        let deletedAt = date("2026-12-14T21:20:00Z")
+        let folderDay = date("2026-12-14T00:00:00Z")
+        XCTAssertEqual(Trash.key(for: "a.png", deletedAt: deletedAt), ".aktar-trash/2026-12-14/a.png")
+        XCTAssertEqual(Trash.deletedDate(deletedOn: folderDay, deletedAt: deletedAt, timeZone: istanbul, locale: locale), "Dec 15, 2026")
+        XCTAssertEqual(Trash.deletedDate(deletedOn: folderDay, deletedAt: nil, timeZone: istanbul, locale: locale), "Dec 14, 2026")
+        XCTAssertEqual(Trash.deletedDate(deletedOn: folderDay, deletedAt: nil, timeZone: newYork, locale: locale), "Dec 14, 2026")
+    }
+
     func testRestoreNames() {
         XCTAssertEqual(Trash.candidate("2026/12/a.png", number: 2), "2026/12/a-2.png")
         XCTAssertEqual(Trash.candidate("a.tar.gz", number: 3), "a.tar-3.gz")

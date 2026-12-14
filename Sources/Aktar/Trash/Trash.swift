@@ -69,6 +69,17 @@ enum Trash {
         return Entry(trashKey: key, originalKey: original, deletedOn: day)
     }
 
+    /// The date the Trash shows for a delete: the record's own deletion time
+    /// (`trashedAt`) in local time when there is one, else the folder's UTC
+    /// day as it is (formatting that UTC midnight in local time could give
+    /// the day before).
+    static func deletedDate(deletedOn: Date, deletedAt: Date?, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+        if let deletedAt {
+            return deletedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: timeZone))
+        }
+        return deletedOn.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: utc.timeZone))
+    }
+
     /// "Deleted for good in N days": 30 minus the days since the delete,
     /// at least 0.
     static func daysLeft(deletedOn: Date, now: Date = .now) -> Int {
