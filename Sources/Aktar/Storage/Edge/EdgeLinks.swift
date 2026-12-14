@@ -392,6 +392,28 @@ enum EdgeOwnLimitRow {
     }
 }
 
+/// What the details found out from `GET limits` about records uploaded with
+/// a Download Limit, so the details (link row, toolbar, more menu, preview),
+/// the zoomed preview, the context menu and Command-C agree: once the own
+/// link is used up, none of them copy, share, show or open it. Not known
+/// (never asked, or no answer) keeps today's actions.
+@MainActor
+@Observable
+final class EdgeOwnLimitState {
+    static let shared = EdgeOwnLimitState()
+
+    private(set) var usedUp: [UUID: Bool] = [:]
+
+    func set(_ value: Bool, for id: UUID) {
+        usedUp[id] = value
+    }
+
+    /// Whether the record's own link is known to be used up.
+    func isUsedUp(_ record: UploadRecord) -> Bool {
+        EdgeOwnLimitRow.showsUsedUp(edgeLimit: record.edgeLimit, usedUp: usedUp[record.id])
+    }
+}
+
 extension UploadRecord {
     /// Uploaded with a download limit (E2): its key is a limited key.
     var isEdgeLimited: Bool { edgeLimit != nil || EdgeLimits.isLimited(objectKey) }

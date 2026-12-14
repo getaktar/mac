@@ -282,6 +282,26 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertFalse(EdgeOwnLimitRow.showsUsedUp(edgeLimit: nil, usedUp: true))
     }
 
+    /// The details, the zoomed preview, the context menu and Command-C read
+    /// the same answer: a limited record known to be used up offers its
+    /// link nowhere; not known, or not limited, keeps today's actions.
+    @MainActor
+    func testUsedUpStateIsShared() {
+        let state = EdgeOwnLimitState()
+        let limited = UploadRecord(localFilename: "a.png", objectKey: "aktar-limited/k/a.png", publicURLString: "https://e.example.com/aktar-limited/k/a.png",
+                                   destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
+        limited.edgeLimit = 1
+        let plain = UploadRecord(localFilename: "b.png", objectKey: "b.png", publicURLString: "https://e.example.com/b.png",
+                                 destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
+        XCTAssertFalse(state.isUsedUp(limited), "not known yet")
+        state.set(false, for: limited.id)
+        XCTAssertFalse(state.isUsedUp(limited))
+        state.set(true, for: limited.id)
+        XCTAssertTrue(state.isUsedUp(limited))
+        state.set(true, for: plain.id)
+        XCTAssertFalse(state.isUsedUp(plain), "only a record uploaded with a Download Limit")
+    }
+
     func testLimitStatus() async throws {
         RESTStub.shared.reset { _ in .json(["key": "aktar-limited/k/a", "max": 3, "used": 1, "remaining": 2, "deleteFile": true, "createdAt": 1, "doneAt": NSNull()]) }
         let limit = try await maker().client.limit(key: "aktar-limited/k/a b")

@@ -275,7 +275,11 @@ struct LibraryView: View {
             selection: $selectedIDs,
             actions: actions,
             deleting: deletionInFlight,
-            copy: { record in ClipboardService.copy(appState.uploadManager.copyText(for: record)) },
+            copy: { record in
+                // A used-up own link isn't copied (docs/aktar-edge.md, E2).
+                guard !EdgeOwnLimitState.shared.isUsedUp(record) else { return NSSound.beep() }
+                ClipboardService.copy(appState.uploadManager.copyText(for: record))
+            },
             trash: { list in actions.deleteRemote(list.map(\.id)) },
             zoom: { record in zoomedRecord = record },
             upload: { chooseAndUpload() },
@@ -859,17 +863,21 @@ struct LibraryView: View {
                 }
                 Divider()
             }
-            RecordShortLinkMenuItems(record: record)
-            Button("Copy Markdown") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown)) }
-            Button("Copy HTML") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .html)) }
-            RecordTemporaryLinkMenu(record: record)
-            RecordLimitedLinkMenuItem(record: record)
-            Button("Show QR Code") {
-                QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
-            }
-            Divider()
-            Button("Open in Browser") {
-                if let url = record.shareURL { NSWorkspace.shared.open(url) }
+            // Once the details found a limited upload's own link used up,
+            // it's offered nowhere (docs/aktar-edge.md, E2).
+            if !EdgeOwnLimitState.shared.isUsedUp(record) {
+                RecordShortLinkMenuItems(record: record)
+                Button("Copy Markdown") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown)) }
+                Button("Copy HTML") { ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .html)) }
+                RecordTemporaryLinkMenu(record: record)
+                RecordLimitedLinkMenuItem(record: record)
+                Button("Show QR Code") {
+                    QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
+                }
+                Divider()
+                Button("Open in Browser") {
+                    if let url = record.shareURL { NSWorkspace.shared.open(url) }
+                }
             }
             Button("Reveal Details") { selectedIDs = [record.id] }
             Divider()
@@ -1137,7 +1145,7 @@ struct LibraryView: View {
                     .keyboardShortcut(KeyEquivalent(option.shortcutKey!), modifiers: [.command])
             }
             Button("") {
-                if let record = records.first(where: { selectedIDs == [$0.id] }) {
+                if let record = records.first(where: { selectedIDs == [$0.id] }), !EdgeOwnLimitState.shared.isUsedUp(record) {
                     ClipboardService.copy(appState.uploadManager.copyText(for: record))
                 }
             }
@@ -1872,9 +1880,6 @@ private struct UploadDetailView: View {
     /// Where a WebDAV or SFTP upload's preview loads from, once known
     /// (`BackendPreview`); S3 previews load from the public link as before.
     @State private var resolvedPreview: (id: UUID, url: URL?)?
-    /// Whether a limited upload's own link is used up, from `GET limits`
-    /// (nil while that isn't known).
-    @State private var ownLimitUsedUp: (id: UUID, usedUp: Bool)?
     @Environment(AppState.self) private var appState
 
     var body: some View {
@@ -1892,7 +1897,10 @@ private struct UploadDetailView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 linkSection
-                ShortLinkSection(record: record)
+                // A short link would lead to the used-up link.
+                if !ownLinkUsedUp {
+                    ShortLinkSection(record: record)
+                }
                 EdgeStatsSection(record: record)
                 EdgeLinksSection(record: record)
                 EdgeCommentsSection(record: record)
@@ -1925,16 +1933,17 @@ private struct UploadDetailView: View {
             guard record.edgeLimit != nil else { return }
             do {
                 let limit = try await appState.uploadManager.edgeOwnLimit(of: record)
-                ownLimitUsedUp = (record.id, EdgeLimit.isUsedUp(limit))
+                EdgeOwnLimitState.shared.set(EdgeLimit.isUsedUp(limit), for: record.id)
             } catch {
                 // No answer keeps today's row.
             }
         }
     }
 
-    /// The link row says "Used up" instead of Copy, QR code and Open.
+    /// The link row says "Used up" instead of Copy, QR code and Open, and
+    /// nothing else in the details copies, shares, shows or opens the link.
     private var ownLinkUsedUp: Bool {
-        EdgeOwnLimitRow.showsUsedUp(edgeLimit: record.edgeLimit, usedUp: ownLimitUsedUp?.id == record.id ? ownLimitUsedUp?.usedUp : nil)
+        EdgeOwnLimitState.shared.isUsedUp(record)
     }
 
     /// Synced from a destination that isn't on this Mac.
@@ -2114,7 +2123,7 @@ private struct UploadDetailView: View {
 
     private var fileKindPreview: some View {
         Button {
-            if let url = record.shareURL { NSWorkspace.shared.open(url) }
+            if !ownLinkUsedUp, let url = record.shareURL { NSWorkspace.shared.open(url) }
         } label: {
             VStack(spacing: 10) {
                 // A video's frame, a document's first page and the like.
@@ -2133,12 +2142,15 @@ private struct UploadDetailView: View {
                         .font(.system(size: 44))
                         .foregroundStyle(.secondary)
                 }
-                Text("Open in Browser").font(.caption).foregroundStyle(Color.accentColor)
+                if !ownLinkUsedUp {
+                    Text("Open in Browser").font(.caption).foregroundStyle(Color.accentColor)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.secondary.opacity(0.06))
         }
         .buttonStyle(.plain)
+        .disabled(ownLinkUsedUp)
     }
 
     private var brokenPreview: some View {
@@ -2147,10 +2159,12 @@ private struct UploadDetailView: View {
                 .font(.system(size: 28))
                 .foregroundStyle(.secondary)
             Text("Preview unavailable").font(.caption).foregroundStyle(.secondary)
-            Button("Open in Browser") {
-                if let url = record.publicURL { NSWorkspace.shared.open(url) }
+            if !ownLinkUsedUp {
+                Button("Open in Browser") {
+                    if let url = record.publicURL { NSWorkspace.shared.open(url) }
+                }
+                .font(.caption)
             }
-            .font(.caption)
         }
     }
 
@@ -2270,34 +2284,41 @@ private struct UploadDetailView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup {
-            Button {
-                copyURL()
-            } label: {
-                Label(justCopiedURL ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy URL"), systemImage: justCopiedURL ? "checkmark" : "doc.on.doc")
+            // A used-up own link is offered nowhere (docs/aktar-edge.md, E2).
+            if !ownLinkUsedUp {
+                Button {
+                    copyURL()
+                } label: {
+                    Label(justCopiedURL ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy URL"), systemImage: justCopiedURL ? "checkmark" : "doc.on.doc")
+                }
             }
             Menu {
-                // With the short link when the upload has one.
-                Menu("Copy As") {
-                    Button("Markdown") {
-                        ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown))
+                if !ownLinkUsedUp {
+                    // With the short link when the upload has one.
+                    Menu("Copy As") {
+                        Button("Markdown") {
+                            ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown))
+                        }
+                        Button("HTML") {
+                            ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .html))
+                        }
+                        Button("Custom") {
+                            ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .custom))
+                        }
                     }
-                    Button("HTML") {
-                        ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .html))
-                    }
-                    Button("Custom") {
-                        ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .custom))
-                    }
+                    RecordShortLinkMenuItems(record: record)
                 }
-                RecordShortLinkMenuItems(record: record)
                 Button("Copy Object Key") { ClipboardService.copy(record.objectKey) }
-                RecordTemporaryLinkMenu(record: record)
-                RecordLimitedLinkMenuItem(record: record)
-                Button("Show QR Code") {
-                    QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
-                }
-                Divider()
-                Button("Open in Browser") {
-                    if let url = record.shareURL { NSWorkspace.shared.open(url) }
+                if !ownLinkUsedUp {
+                    RecordTemporaryLinkMenu(record: record)
+                    RecordLimitedLinkMenuItem(record: record)
+                    Button("Show QR Code") {
+                        QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
+                    }
+                    Divider()
+                    Button("Open in Browser") {
+                        if let url = record.shareURL { NSWorkspace.shared.open(url) }
+                    }
                 }
                 Divider()
                 if notHere {
@@ -2383,7 +2404,7 @@ private struct ZoomedPreviewView: View {
                 case .failure:
                     VStack(spacing: 8) {
                         Text("Preview unavailable").foregroundStyle(.secondary)
-                        if let url = record.publicURL {
+                        if let url = record.publicURL, !EdgeOwnLimitState.shared.isUsedUp(record) {
                             Button("Open in Browser") { NSWorkspace.shared.open(url) }
                         }
                     }

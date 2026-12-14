@@ -187,7 +187,8 @@ struct EdgeLinksSection: View {
     private var entries: [EdgeLinkEntry] { EdgeLinkStore.shared.links(for: record.id) }
 
     var body: some View {
-        let canMake = EdgeLinkActions.canMakeLinks(for: record, appState: appState)
+        // A used-up own upload's file is gone, so there's nothing to copy.
+        let canMake = EdgeLinkActions.canMakeLinks(for: record, appState: appState) && !EdgeOwnLimitState.shared.isUsedUp(record)
         if canMake || !entries.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Edge links").font(.subheadline.bold()).foregroundStyle(.secondary)
