@@ -607,9 +607,13 @@ setup sheet says so.
 - **Finish** (step 4) in this order: save the target with the source's
   `publicBaseURL` and `edge` (and `temporaryLink` 7 days when `linkDays` is
   set), move the edge key in the secure store from the source id to the
-  target id, save the source without `edge`, re-point the Library records,
-  set the state to `finished`. **Stop Reading the Old Bucket** sends `PUT
-  origins [target]` and clears the state.
+  target id, save the source without `edge` and without `publicBaseURL`
+  (the host serves the target now; a new upload to the source gets the
+  source's own link kind, like a destination without a public URL), re-point
+  the Library records, set the state to `finished`. The result and the
+  source's Edge section say "{source} no longer has a public address: {host}
+  serves {target} now." **Stop Reading the Old Bucket** sends `PUT origins
+  [target]` and clears the state.
 - **Non-R2 destination setting up Edge** (route mode only; the public host
   must be on a zone in the account): the upload has no `r2_bucket` binding,
   and after step 6 the app sends `PUT origins [self]` with its keys. The
