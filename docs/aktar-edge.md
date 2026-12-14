@@ -614,7 +614,10 @@ setup sheet says so.
   Settings > Destinations." until the user gives it an address), re-point
   the Library records, set the state to `finished`. The result and the
   source's Edge section say "{source} no longer has a public address: {host}
-  serves {target} now." **Stop Reading the Old Bucket** sends `PUT origins
+  serves {target} now." (the section stops saying it once the source has a
+  `publicBaseURL` again; after a finished move the source and target names
+  come from the saved state, never from the sheet's picker). **Stop Reading
+  the Old Bucket** sends `PUT origins
   [target]` and clears the state.
 - **Non-R2 destination setting up Edge** (route mode only; the public host
   must be on a zone in the account): the upload has no `r2_bucket` binding,
@@ -701,7 +704,9 @@ Short links (Zipline URLs) become redirects only (no upload).
   a second run skips done ids and still sends all redirects and counts.
   Removed when an import finishes with nothing failed.
 - **Targets.** Any destination the app can upload to, except ones that
-  encrypt uploads (their files can't be opened from a redirect).
+  encrypt uploads (their files can't be opened from a redirect) and S3
+  destinations without a `publicBaseURL` (for example the source of a
+  finished move: every upload to it would stop).
 - **Unpublished XBackBone files** (`published` 0) are imported but get no
   redirects (their old links were open to their owner only).
 - **Token.** The service token is used for the import only, never saved,
