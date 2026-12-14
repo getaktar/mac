@@ -1872,6 +1872,9 @@ private struct UploadDetailView: View {
     /// Where a WebDAV or SFTP upload's preview loads from, once known
     /// (`BackendPreview`); S3 previews load from the public link as before.
     @State private var resolvedPreview: (id: UUID, url: URL?)?
+    /// Whether a limited upload's own link is used up, from `GET limits`
+    /// (nil while that isn't known).
+    @State private var ownLimitUsedUp: (id: UUID, usedUp: Bool)?
     @Environment(AppState.self) private var appState
 
     var body: some View {
@@ -1918,6 +1921,20 @@ private struct UploadDetailView: View {
             )
             resolvedPreview = (record.id, url)
         }
+        .task(id: record.id) {
+            guard record.edgeLimit != nil else { return }
+            do {
+                let limit = try await appState.uploadManager.edgeOwnLimit(of: record)
+                ownLimitUsedUp = (record.id, EdgeLimit.isUsedUp(limit))
+            } catch {
+                // No answer keeps today's row.
+            }
+        }
+    }
+
+    /// The link row says "Used up" instead of Copy, QR code and Open.
+    private var ownLinkUsedUp: Bool {
+        EdgeOwnLimitRow.showsUsedUp(edgeLimit: record.edgeLimit, usedUp: ownLimitUsedUp?.id == record.id ? ownLimitUsedUp?.usedUp : nil)
     }
 
     /// Synced from a destination that isn't on this Mac.
@@ -2160,24 +2177,28 @@ private struct UploadDetailView: View {
                     .textSelection(.enabled)
                     .help(record.shareURLString)
                 Spacer(minLength: 8)
-                Button {
-                    copyURL()
-                } label: {
-                    Image(systemName: justCopiedURL ? "checkmark" : "doc.on.doc")
+                if ownLinkUsedUp {
+                    Text("Used up").foregroundStyle(.secondary)
+                } else {
+                    Button {
+                        copyURL()
+                    } label: {
+                        Image(systemName: justCopiedURL ? "checkmark" : "doc.on.doc")
+                    }
+                    .help("Copy URL")
+                    Button {
+                        QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
+                    } label: {
+                        Image(systemName: "qrcode")
+                    }
+                    .help("Show QR Code")
+                    Button {
+                        if let url = record.shareURL { NSWorkspace.shared.open(url) }
+                    } label: {
+                        Image(systemName: "arrow.up.forward.square")
+                    }
+                    .help("Open in Browser")
                 }
-                .help("Copy URL")
-                Button {
-                    QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
-                } label: {
-                    Image(systemName: "qrcode")
-                }
-                .help("Show QR Code")
-                Button {
-                    if let url = record.shareURL { NSWorkspace.shared.open(url) }
-                } label: {
-                    Image(systemName: "arrow.up.forward.square")
-                }
-                .help("Open in Browser")
             }
             .buttonStyle(.plain)
             if record.sharePageKey != nil, !record.isEncrypted {

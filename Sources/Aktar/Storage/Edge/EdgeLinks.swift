@@ -374,6 +374,24 @@ extension EdgeLinkMaker {
     }
 }
 
+extension EdgeLimit {
+    /// Whether a limited key is used up, from its `GET limits` answer: no
+    /// limit any more (used up and gone, or closed) or nothing left.
+    static func isUsedUp(_ limit: EdgeLimit?) -> Bool {
+        guard let limit else { return true }
+        return limit.remaining <= 0 || limit.doneAt != nil
+    }
+}
+
+/// The link row of a record uploaded with a Download Limit (`edgeLimit`):
+/// "Used up" without Copy, QR code or Open once its limit is used up, and
+/// the usual row while that isn't known (`usedUp` nil).
+enum EdgeOwnLimitRow {
+    static func showsUsedUp(edgeLimit: Int?, usedUp: Bool?) -> Bool {
+        edgeLimit != nil && usedUp == true
+    }
+}
+
 extension UploadRecord {
     /// Uploaded with a download limit (E2): its key is a limited key.
     var isEdgeLimited: Bool { edgeLimit != nil || EdgeLimits.isLimited(objectKey) }

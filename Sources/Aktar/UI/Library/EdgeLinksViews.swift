@@ -282,8 +282,9 @@ struct EdgeLinksSection: View {
         for entry in entries where entry.kind == .limit {
             if limits[entry.url] == nil { limits[entry.url] = .loading }
             do {
-                if let limit = try await appState.uploadManager.edgeLimitStatus(entry) {
-                    limits[entry.url] = limit.remaining > 0 && limit.doneAt == nil ? .open(limit) : .usedUp
+                let limit = try await appState.uploadManager.edgeLimitStatus(entry)
+                if let limit, !EdgeLimit.isUsedUp(limit) {
+                    limits[entry.url] = .open(limit)
                 } else {
                     limits[entry.url] = .usedUp
                 }

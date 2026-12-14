@@ -74,6 +74,13 @@ extension UploadManager {
         EdgeLinkStore.shared.remove(entry)
     }
 
+    /// The limit of a record whose own key is limited (Upload with a
+    /// Download Limit), as the Worker has it now; nil when it has none.
+    func edgeOwnLimit(of record: UploadRecord) async throws -> EdgeLimit? {
+        guard let destination = destinationStore.destination(for: record), let maker = edgeMaker(for: destination) else { throw EdgeLinkMaker.MakerError.noEdge }
+        return try await maker.client.limit(key: record.objectKey)
+    }
+
     /// Before a limited upload's file is deleted: its limit is closed,
     /// best effort.
     func closeEdgeLimit(of record: UploadRecord, destination: DestinationConfig) async {

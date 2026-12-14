@@ -266,6 +266,22 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertEqual(EdgeForget.keys(recordKey: "x.png", pageKey: "", copies: []), ["x.png"])
     }
 
+    // MARK: - The record's own link row
+
+    /// "Used up" on a limited upload's link row once GET limits says so;
+    /// the usual row while that isn't known or for other records.
+    func testUsedUpLinkRow() {
+        XCTAssertTrue(EdgeLimit.isUsedUp(nil))
+        XCTAssertTrue(EdgeLimit.isUsedUp(EdgeLimit(key: "k", max: 1, used: 1)))
+        XCTAssertTrue(EdgeLimit.isUsedUp(EdgeLimit(key: "k", max: 3, used: 1, doneAt: 5)))
+        XCTAssertFalse(EdgeLimit.isUsedUp(EdgeLimit(key: "k", max: 3, used: 1)))
+
+        XCTAssertTrue(EdgeOwnLimitRow.showsUsedUp(edgeLimit: 1, usedUp: true))
+        XCTAssertFalse(EdgeOwnLimitRow.showsUsedUp(edgeLimit: 1, usedUp: false))
+        XCTAssertFalse(EdgeOwnLimitRow.showsUsedUp(edgeLimit: 1, usedUp: nil))
+        XCTAssertFalse(EdgeOwnLimitRow.showsUsedUp(edgeLimit: nil, usedUp: true))
+    }
+
     func testLimitStatus() async throws {
         RESTStub.shared.reset { _ in .json(["key": "aktar-limited/k/a", "max": 3, "used": 1, "remaining": 2, "deleteFile": true, "createdAt": 1, "doneAt": NSNull()]) }
         let limit = try await maker().client.limit(key: "aktar-limited/k/a b")
