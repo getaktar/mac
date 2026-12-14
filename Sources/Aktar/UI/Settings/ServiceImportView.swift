@@ -316,7 +316,10 @@ struct ServiceImportView: View {
                 }
             }
 
-            if !outcome.hosts.isEmpty {
+            // The old hosts with the note to point them at Cloudflare only
+            // when the old links went to the target's Edge; the map below
+            // is the way without it.
+            if case .sent = outcome.edge, target?.edge != nil, !outcome.hosts.isEmpty {
                 Section {
                     ForEach(outcome.hosts, id: \.self) { host in
                         LabeledContent("Old links") {
