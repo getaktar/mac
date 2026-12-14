@@ -325,8 +325,9 @@ final class QuickShareTests: XCTestCase {
 }
 
 /// Just enough HTTP/1.1 on the loopback interface to answer a download:
-/// one canned response per path, then the connection closes.
-private final class TinyHTTPServer: @unchecked Sendable {
+/// one canned response per path, then the connection closes. Also used
+/// by S3ProviderTests to answer Soto with bare statuses.
+final class TinyHTTPServer: @unchecked Sendable {
     struct Response: Sendable {
         var status: Int
         var headers: [String: String]
@@ -394,7 +395,7 @@ private final class TinyHTTPServer: @unchecked Sendable {
 }
 
 /// Runs its block once, whichever thread gets there first.
-private final class Once: @unchecked Sendable {
+final class Once: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
 

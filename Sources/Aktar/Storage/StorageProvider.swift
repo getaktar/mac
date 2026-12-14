@@ -154,4 +154,10 @@ extension StorageError {
     static var invalidPublicBaseURL: StorageError {
         .unknown(String(localized: "This destination\u{2019}s Public Base URL isn\u{2019}t a valid web address. Fix it in Settings > Destinations."))
     }
+
+    /// S3: a refusal without an error code, such as the bodiless 400 R2
+    /// answers a HEAD request with when the Access Key ID is malformed.
+    static func requestRefused(status: Int) -> StorageError {
+        .unknown(String(localized: "The storage refused the request (HTTP \(status)). Check your Access Key ID and Secret Access Key."))
+    }
 }

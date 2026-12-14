@@ -616,7 +616,32 @@ final class S3Provider: StorageBackend, Sendable {
             || description.contains("unauthorized") {
             return .invalidCredentials
         }
+        if let status = statusWithoutCode(of: error) {
+            switch status {
+            case 401: return .invalidCredentials
+            case 403: return .accessDenied
+            case 404: return .bucketNotFound(bucket)
+            case 400: return .requestRefused(status: status)
+            default: return .unknown(String(localized: "The server answered with HTTP \(status)."))
+            }
+        }
         return .unknown((error as? LocalizedError)?.errorDescription ?? "\(error)")
+    }
+
+    /// The HTTP status of a failure that came without an S3 error code:
+    /// Soto's raw error ("Unhandled error, code: 400 Bad Request, body:")
+    /// or the "NotFound" it makes of a bodiless 404. HEAD replies have no
+    /// body, so a HEAD bucket refused by R2 for a malformed Access Key ID
+    /// is only a bare 400. Nil for failures that carry a code.
+    static func statusWithoutCode(of error: Error) -> Int? {
+        if let raw = error as? AWSRawError {
+            return Int(raw.context.responseCode.code)
+        }
+        if let error = error as? AWSErrorType, error.errorCode == "NotFound",
+           let code = error.context?.responseCode.code {
+            return Int(code)
+        }
+        return nil
     }
 }
 

@@ -145,6 +145,46 @@ final class S3ProviderTests: XCTestCase {
         XCTAssertTrue(message.contains("SlowDown"))
     }
 
+    /// Test Connection against a server that answers every request with
+    /// a bare status and no body, the way R2 answers a HEAD bucket signed
+    /// with a malformed Access Key ID (400).
+    private func connectionTestMessage(status: Int) async throws -> String {
+        let server = try await TinyHTTPServer.start { _ in .init(status: status, headers: [:], body: Data()) }
+        defer { server.stop() }
+        let config = DestinationConfig(
+            name: "D", preset: .minIO, endpoint: "http://127.0.0.1:\(server.port)", region: "us-east-1", bucket: "photos",
+            publicBaseURL: "https://files.example.com", objectPathTemplate: "{short}.{ext}", forcePathStyle: true, isDefault: false
+        )
+        let provider = S3Provider(config: config, credentials: StorageCredentials(accessKeyId: "not-a-key", secretAccessKey: "secret", sessionToken: nil))
+        do {
+            _ = try await provider.testConnection()
+            XCTFail("HTTP \(status) passed the test")
+            return ""
+        } catch let error as StorageError {
+            return error.localizedDescription
+        }
+    }
+
+    func testBodilessRefusalsGetReadableMessages() async throws {
+        let refused = try await connectionTestMessage(status: 400)
+        XCTAssertEqual(refused, StorageError.requestRefused(status: 400).localizedDescription)
+        XCTAssertEqual(refused, "The storage refused the request (HTTP 400). Check your Access Key ID and Secret Access Key.")
+
+        let unauthorized = try await connectionTestMessage(status: 401)
+        XCTAssertEqual(unauthorized, StorageError.invalidCredentials.localizedDescription)
+        let forbidden = try await connectionTestMessage(status: 403)
+        XCTAssertEqual(forbidden, StorageError.accessDenied.localizedDescription)
+        let missing = try await connectionTestMessage(status: 404)
+        XCTAssertEqual(missing, StorageError.bucketNotFound("photos").localizedDescription)
+
+        let other = try await connectionTestMessage(status: 409)
+        XCTAssertEqual(other, "The server answered with HTTP 409.")
+        for message in [refused, unauthorized, forbidden, missing, other] {
+            XCTAssertFalse(message.contains("Unhandled"), message)
+            XCTAssertFalse(message.contains("body:"), message)
+        }
+    }
+
     // MARK: - Cloudflare R2
 
     func testR2KeysAreDerivedFromTheToken() {

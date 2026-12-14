@@ -239480,6 +239480,106 @@
         }
       }
     },
+    "The storage refused the request (HTTP %lld). Check your Access Key ID and Secret Access Key." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Speicher hat die Anfrage abgelehnt (HTTP %lld). Überprüfe Access Key ID und Secret Access Key."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El almacenamiento rechazó la solicitud (HTTP %lld). Revisa tu Access Key ID y tu Secret Access Key."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le stockage a refusé la requête (HTTP %lld). Vérifiez votre Access Key ID et votre Secret Access Key."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penyimpanan menolak permintaan (HTTP %lld). Periksa ID Kunci Akses dan Kunci Akses Rahasia Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’archiviazione ha rifiutato la richiesta (HTTP %lld). Controlla l’ID chiave di accesso e la chiave di accesso segreta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストレージがリクエストを拒否しました (HTTP %lld)。アクセスキーIDとシークレットアクセスキーを確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스토리지가 요청을 거부했습니다(HTTP %lld). 액세스 키 ID와 비밀 액세스 키를 확인하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De opslag heeft het verzoek geweigerd (HTTP %lld). Controleer je Access Key ID en Secret Access Key."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magazyn odrzucił żądanie (HTTP %lld). Sprawdź Access Key ID i Secret Access Key."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O armazenamento recusou a solicitação (HTTP %lld). Verifique seu Access Key ID e sua Secret Access Key."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилище отклонило запрос (HTTP %lld). Проверьте Access Key ID и Secret Access Key."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depolama isteği reddetti (HTTP %lld). Access Key ID ve Secret Access Key değerlerini kontrol et."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховище відхилило запит (HTTP %lld). Перевірте Access Key ID і Secret Access Key."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bộ lưu trữ đã từ chối yêu cầu (HTTP %lld). Hãy kiểm tra Access Key ID và Secret Access Key."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储拒绝了请求 (HTTP %lld)。请检查访问密钥 ID 和私有访问密钥。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存空間拒絕了請求 (HTTP %lld)。請檢查你的存取金鑰 ID 和私密存取金鑰。"
+          }
+        }
+      }
+    },
     "The sync data in %@ is damaged." : {
       "localizations" : {
         "de" : {
