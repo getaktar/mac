@@ -165553,7 +165553,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedefin Herkese Açık Temel URL'si geçerli bir web adresi değil. Ayarlar > Hedefler'den düzelt."
+            "value" : "Bu hedefin Genel Temel URL'si geçerli bir web adresi değil. Ayarlar > Hedefler'den düzelt."
           }
         },
         "uk" : {
