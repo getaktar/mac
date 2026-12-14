@@ -1804,6 +1804,106 @@
         }
       }
     },
+    "%@ no longer has a public address: %@ serves %@ now." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ hat keine öffentliche Adresse mehr: %2$@ liefert jetzt %3$@ aus."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ya no tiene una dirección pública: %2$@ sirve ahora %3$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ n’a plus d’adresse publique : %2$@ sert désormais %3$@."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ tidak lagi punya alamat publik: %2$@ kini menyajikan %3$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ non ha più un indirizzo pubblico: ora %2$@ serve %3$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ には公開アドレスがなくなりました。%2$@ は今後 %3$@ を配信します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@에는 더 이상 공개 주소가 없습니다. 이제 %2$@에서 %3$@을(를) 제공합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ heeft geen openbaar adres meer: %2$@ serveert nu %3$@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ nie ma już publicznego adresu: %2$@ obsługuje teraz %3$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ não tem mais um endereço público: %2$@ agora serve %3$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У %1$@ больше нет публичного адреса: %2$@ теперь отдаёт %3$@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ artık herkese açık bir adrese sahip değil: %2$@ artık %3$@ hedefini sunuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ більше не має публічної адреси: %2$@ тепер віддає %3$@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ không còn địa chỉ công khai: %2$@ giờ phục vụ %3$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 不再有公开地址：%2$@ 现在提供 %3$@ 的文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 不再有公開位址：%2$@ 現在提供 %3$@ 的檔案。"
+          }
+        }
+      }
+    },
     "%@ of recording will be thrown away." : {
       "localizations" : {
         "de" : {

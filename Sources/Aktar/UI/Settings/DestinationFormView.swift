@@ -316,6 +316,24 @@ struct DestinationFormView: View {
             .padding(.vertical, 12)
         }
         .frame(width: 520, height: 580)
+        // Move and Keep Links, opened from this form, takes the public
+        // address away when it finishes: Save mustn't put it back.
+        .onChange(of: storedLinkSettings) { old, new in
+            guard let old, let new, old != new else { return }
+            publicBaseURL = new.publicBaseURL
+            temporaryLink = new.temporaryLink
+        }
+    }
+
+    private struct StoredLinkSettings: Equatable {
+        var publicBaseURL: String
+        var temporaryLink: TemporaryLinkDuration?
+    }
+
+    /// The saved destination's address and link setting, as the store has them now.
+    private var storedLinkSettings: StoredLinkSettings? {
+        appState.destinationStore.destinations.first { $0.id == destinationID }
+            .map { StoredLinkSettings(publicBaseURL: $0.publicBaseURL, temporaryLink: $0.temporaryLink) }
     }
 
     /// The provider tile, the destination's name and Essentials / Advanced.
@@ -1806,7 +1824,9 @@ struct DestinationFormView: View {
 
     private var canSave: Bool {
         let base = effectivePublicBaseURL
-        let needsBase = more.requiresPublicBaseURL(preset: preset)
+        // An S3 destination with temporary links can do without one (as
+        // Aktar Edge's Move and Keep Links leaves the old destination).
+        let needsBase = more.requiresPublicBaseURL(preset: preset) && !(preset.kind == .s3 && temporaryLink != nil)
         let credentialsOK = existing != nil || preset.kind == .http || preset.kind == .local
             || (usesTokenOnly ? !secretAccessKey.isEmpty : (!accessKeyId.isEmpty && !secretAccessKey.isEmpty))
         return !name.isEmpty && (preset.kind != .s3 || !bucket.isEmpty) && hasEndpoint && serverURLProblem == nil

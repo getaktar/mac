@@ -170,6 +170,11 @@ struct EdgeFormSection: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Moved to \(target?.name ?? ""). Edge still reads \(source?.name ?? "") for anything missing.")
                     .fixedSize(horizontal: false, vertical: true)
+                if move.sourceId == destinationID.uuidString, let host = target?.edge?.host {
+                    Text(verbatim: EdgeMove.noPublicAddressText(source: source?.name ?? "", host: host, target: target?.name ?? ""))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Button("Stop Reading the Old Bucket") { moveSheet = false }
             }
         }

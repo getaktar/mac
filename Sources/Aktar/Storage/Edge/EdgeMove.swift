@@ -449,7 +449,10 @@ enum EdgeMove {
     /// Step 4 on the destinations: the target gets the old public base URL
     /// (same host) and the `edge` object as it is (same Worker); with Edge's
     /// 30 days or a year as its link, `temporaryLink` is 7 days as E3 keeps
-    /// it. The old destination is kept without Edge.
+    /// it. The old destination is kept without Edge and without the
+    /// public address it handed over (the host serves the target now): its
+    /// new uploads get temporary links, 7 days unless it had another
+    /// length already, since a link on that host would point at the target.
     static func finishedMove(source: DestinationConfig, target: DestinationConfig) throws -> (source: DestinationConfig, target: DestinationConfig) {
         guard let edge = source.edge else { throw OriginError(message: EdgeLocalAPI.noEdge) }
         var newTarget = target
@@ -458,7 +461,14 @@ enum EdgeMove {
         newTarget.edge = edge
         var newSource = source
         newSource.edge = nil
+        newSource.publicBaseURL = ""
+        if newSource.temporaryLink == nil { newSource.temporaryLink = .week }
         return (newSource, newTarget)
+    }
+
+    /// The result and the old destination's Edge section after a move.
+    static func noPublicAddressText(source: String, host: String, target: String) -> String {
+        String(localized: "\(source) no longer has a public address: \(host) serves \(target) now.")
     }
 
     /// Step 4 in the spec's order: the target saved with the source's

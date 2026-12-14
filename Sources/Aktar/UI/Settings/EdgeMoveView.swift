@@ -232,12 +232,18 @@ struct EdgeMoveView: View {
                 Text("The files in \(source.name) can be deleted when you no longer need them.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: EdgeMove.noPublicAddressText(source: source.name, host: host, target: targetName))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         default:
             Section {
                 Label("The files are on \(targetName) now.", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                 Text("Links on \(host) are served from \(targetName), and new uploads to it get the same links. Edge still reads \(source.name) for anything missing.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: EdgeMove.noPublicAddressText(source: source.name, host: host, target: targetName))
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Stop Reading the Old Bucket") { service.stopReadingOldBucket(appState: appState) }
