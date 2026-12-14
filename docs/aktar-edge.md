@@ -182,7 +182,12 @@ picker).
    `{"name": "<worker>"}` → `result.uuid`.
 2. **Edge key.** A new one, unless this destination already has one in the
    secure store (reinstall / update keeps it, so links signed with it stay
-   valid).
+   valid). A new key is saved in the secure store under the destination's
+   id right away, before the upload, so a setup that fails after step 3
+   and is run again uses the same key as the Worker already deployed
+   (otherwise Cloudflare can keep serving the earlier upload, with the
+   other key, for a while and the app's requests get 401). When the setup
+   fails and the destination isn't saved, the key is deleted again.
 3. **Upload the Worker.** `PUT /accounts/{a}/workers/scripts/<worker>` with a
    multipart body, built by hand (identical on every platform; the vectors'
    `upload` entry pins the bytes for a fixed boundary and script):
@@ -225,7 +230,14 @@ picker).
 6. **Check.** Poll `GET <url>/_aktar/v1/info` (up to 20 s, every 2 s: a new
    route or workers.dev address can take a moment) until `app` is
    `aktar-edge`, then `PUT <url>/_aktar/v1/admin/config` with the Turnstile
-   keys (if any) and `GET .../admin/status` with the edge key.
+   keys (if any) and `GET .../admin/status` with the edge key. A new Worker
+   and a new D1 database can answer 401 or 5xx for a few seconds (the
+   upload and the database still reaching every location): the admin
+   requests of this step are retried every 2 s for up to 30 s on 401, 5xx
+   or no answer before the step fails. A failed step shows its message
+   with the underlying detail (HTTP status or the system's error), e.g.
+   "Aktar Edge can't be reached right now. (HTTP 503)", on the setup's
+   result page as in the Edge section.
 7. **Save** the `edge` object and the key. The result page shows the URL,
    the version, what works in this mode (route: "Views of every link are
    counted."; workers.dev: "Views are counted for share pages and links made
@@ -379,8 +391,10 @@ plans' adaptive datasets, and can't do E2 to E4 anyway.
   viewed** (date, or "Not yet"), and "Includes your own visits." Fetched
   with `POST stats` when the details open (all the selected records' keys in
   one call), kept in memory for 60 s. In workers.dev mode, records whose link
-  doesn't go through Edge show "Not counted: this link goes straight to the
-  bucket." instead.
+  doesn't go through Edge still show Views, Downloads and First viewed
+  (what Edge links and the share page counted) with the note "Only Edge
+  links and share pages are counted. This file's own link goes straight to
+  the bucket." under them.
 - Views where the Library has columns (Mac/desktop Table) get a **Views**
   column filled for the visible rows the same way (optional on mobile).
 - **Notifications.** The app pulls `GET events?since=<last id>` per Edge
