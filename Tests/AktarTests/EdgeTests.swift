@@ -514,6 +514,52 @@ final class EdgeTests: XCTestCase {
         XCTAssertTrue(upload.bodyText.contains(EdgeBundle.metadata(databaseId: "db", bucket: "aktar", edgeKey: saved)))
     }
 
+    func testCheckRetriesANewWorkersFirstAnswers() async throws {
+        var installer = installer()
+        installer.checkTimeout = .seconds(5)
+        // 401 (the earlier upload's key still answering), 5xx with Edge's own
+        // error (the new database), 5xx from Cloudflare and no Aktar answer.
+        let failures: [RESTStub.Answer] = [
+            .json(["error": "unauthorized"], status: 401),
+            .json(["error": "Aktar Edge failed to answer."], status: 500),
+            .status(503, "<html>"),
+            .status(200, "not json"),
+        ]
+        for failure in failures {
+            let steps = Steps()
+            stubInstall(steps: steps, failures: 2, failure: failure)
+            let result = try await installer.install(account: account, bucket: "aktar", r2: true, plan: Self.workersDev, existingKey: nil, existing: nil, script: Data("x".utf8))
+            XCTAssertEqual(result.edge.version, "1.0.0")
+            XCTAssertEqual(steps.count("config"), 3, "config tried again after \(failure.status)")
+            XCTAssertEqual(steps.count("status"), 3, "status tried again after \(failure.status)")
+        }
+    }
+
+    func testCheckGivesUpAfterItsTimeOrOnARealAnswer() async throws {
+        var installer = installer()
+        installer.checkTimeout = .milliseconds(200)
+        let steps = Steps()
+        stubInstall(steps: steps, failures: 1000, failure: .status(503))
+        do {
+            _ = try await installer.install(account: account, bucket: "aktar", r2: true, plan: Self.workersDev, existingKey: nil, existing: nil, script: Data("x".utf8))
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error as? EdgeError, .unreachable("HTTP 503"))
+        }
+        XCTAssertGreaterThan(steps.count("config"), 2, "tried every pollInterval")
+
+        // A 4xx with Edge's own error is an answer: no second try.
+        let refused = Steps()
+        stubInstall(steps: refused, failures: 1000, failure: .json(["error": "turnstileSecret is required."], status: 400))
+        do {
+            _ = try await installer.install(account: account, bucket: "aktar", r2: true, plan: Self.workersDev, existingKey: nil, existing: nil, script: Data("x".utf8))
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error as? EdgeError, .answered("turnstileSecret is required."))
+        }
+        XCTAssertEqual(refused.count("config"), 1)
+    }
+
     func testUpdateUploadsWithTheSameBindings() async throws {
         let key = EdgeKeys.generate()
         var answered = "0.9.0"

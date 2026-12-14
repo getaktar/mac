@@ -9,11 +9,14 @@ enum EdgeError: LocalizedError, Equatable {
     case answered(String)
     /// No answer, or not one from Aktar Edge.
     case unreachable(String)
+    /// The Worker answered 5xx with an error of its own (a new D1 database
+    /// still reaching every location, say).
+    case failed(status: Int, message: String)
 
     var errorDescription: String? {
         switch self {
         case .refusedKey: return String(localized: "The edge key was refused. Set up Edge again to make a new one.")
-        case .answered(let message): return String(localized: "Aktar Edge answered: \(message)")
+        case .answered(let message), .failed(_, let message): return String(localized: "Aktar Edge answered: \(message)")
         case .unreachable: return String(localized: "Aktar Edge can\u{2019}t be reached right now.")
         }
     }
@@ -22,6 +25,16 @@ enum EdgeError: LocalizedError, Equatable {
     var detail: String? {
         if case .unreachable(let message) = self, !message.isEmpty { return message }
         return nil
+    }
+
+    /// What a new Worker can answer for a few seconds after the upload
+    /// (401, 5xx or nothing), so the setup's check tries again.
+    var isTransient: Bool {
+        switch self {
+        case .refusedKey, .failed: return true
+        case .unreachable(let message): return !message.hasPrefix("HTTP 4")
+        case .answered: return false
+        }
     }
 }
 
@@ -195,7 +208,9 @@ struct EdgeClient: Sendable {
         if status == 401 { throw EdgeError.refusedKey }
         if status == 404, notFoundIsNil { return nil }
         guard (200..<300).contains(status) else {
-            if let message = object?["error"] as? String, !message.isEmpty { throw EdgeError.answered(message) }
+            if let message = object?["error"] as? String, !message.isEmpty {
+                throw status >= 500 ? EdgeError.failed(status: status, message: message) : EdgeError.answered(message)
+            }
             throw EdgeError.unreachable("HTTP \(status)")
         }
         guard let object else { throw EdgeError.unreachable(String(localized: "This address doesn\u{2019}t answer as Aktar Edge.")) }
@@ -274,6 +289,9 @@ struct EdgeInstaller: Sendable {
     var session: URLSession = EdgeClient.defaultSession
     var pollTimeout: Duration = .seconds(20)
     var pollInterval: Duration = .seconds(2)
+    /// How long step 6's admin requests are tried again (every
+    /// `pollInterval`) on 401, 5xx or no answer.
+    var checkTimeout: Duration = .seconds(30)
 
     enum Stage: CaseIterable, Sendable {
         case database, worker, reach, turnstile, check
@@ -434,13 +452,14 @@ struct EdgeInstaller: Sendable {
         let client = EdgeClient(base: edge.url, edgeKey: edgeKey, session: session)
         let info = try await waitForInfo(client) { _ in true }
         edge.version = info.version
+        // A new Worker and database can answer 401 or 5xx for a few seconds.
         if let turnstile {
-            try await client.putConfig(["turnstileSiteKey": turnstile.siteKey, "turnstileSecret": turnstile.secret])
+            try await retryingCheck { try await client.putConfig(["turnstileSiteKey": turnstile.siteKey, "turnstileSecret": turnstile.secret]) }
         }
         if let origins, !origins.isEmpty {
-            try await client.putOrigins(origins)
+            try await retryingCheck { try await client.putOrigins(origins) }
         }
-        _ = try await client.status()
+        _ = try await retryingCheck { try await client.status() }
         return Result(edge: edge, edgeKey: edgeKey, turnstileSkipped: turnstileSkipped)
     }
 
@@ -545,6 +564,22 @@ struct EdgeInstaller: Sendable {
             throw Failure(status: 0, message: "")
         }
         return (siteKey, secret)
+    }
+
+    /// Runs `body` again every `pollInterval` for up to `checkTimeout`
+    /// while it fails with 401, 5xx or no answer; then the last error.
+    @discardableResult
+    func retryingCheck<T>(_ body: () async throws -> T) async throws -> T {
+        let clock = ContinuousClock()
+        let deadline = clock.now + checkTimeout
+        while true {
+            do {
+                return try await body()
+            } catch let error as EdgeError where error.isTransient {
+                if clock.now + pollInterval > deadline { throw error }
+                try await Task.sleep(for: pollInterval)
+            }
+        }
     }
 
     /// Polls `info` until it answers and `accept` agrees, for up to
