@@ -302,7 +302,7 @@ struct ServiceImportView: View {
     private var doneForm: some View {
         if let outcome {
             Section {
-                Label(EdgeImport.summaryText(imported: outcome.result.progress.imported, failed: outcome.result.progress.failed, shortLinks: EdgeImport.hasShortLinks(outcome.service) ? outcome.shortLinks : nil),
+                Label(EdgeImport.summaryText(outcome.result.progress, shortLinks: EdgeImport.hasShortLinks(outcome.service) ? outcome.shortLinks : nil),
                       systemImage: outcome.result.progress.failed == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(outcome.result.progress.failed == 0 ? .green : .orange)
                     .fixedSize(horizontal: false, vertical: true)

@@ -75,11 +75,12 @@ final class ServiceImportService {
         destinations.filter(EdgeImport.isTarget)
     }
 
-    /// Whether an earlier import of this address into this destination left
-    /// files to go.
+    /// Whether an earlier import of this address into this destination
+    /// stopped with files to go (the state of one that finished is kept,
+    /// but it isn't unfinished).
     func hasUnfinished(service: ImportService, base: String, targetID: UUID) -> Bool {
         guard let saved = store.load(service: service, base: base) else { return false }
-        return saved.targetId == targetID.uuidString && !saved.done.isEmpty
+        return saved.targetId == targetID.uuidString && !saved.done.isEmpty && !saved.finished
     }
 
     func cancel() {
@@ -112,7 +113,8 @@ final class ServiceImportService {
             guard appState.destinationStore.destinations.contains(where: { $0.id == targetID }) else {
                 throw EdgeImport.ImportError(message: String(localized: "Pick the destination the files go to."))
             }
-            let state = ImportState.resume(store.load(service: service, base: base), service: service, base: base, targetId: targetID.uuidString)
+            var state = ImportState.resume(store.load(service: service, base: base), service: service, base: base, targetId: targetID.uuidString)
+            state.finished = false
             let client = ServiceClient(service: service, base: base, token: token)
 
             // The listing (and Zipline's short links).
@@ -133,6 +135,7 @@ final class ServiceImportService {
             let result = await EdgeImport.run(
                 items: items,
                 state: state,
+                inHistory: { uploads.repository.hasRecord(key: $0, destinationID: targetID) },
                 transfer: { item in
                     guard let target = appState.destinationStore.destinations.first(where: { $0.id == targetID }) else {
                         throw EdgeImport.ImportError(message: String(localized: "This destination was removed."))
@@ -150,6 +153,7 @@ final class ServiceImportService {
             var outcome = Outcome(service: service, targetID: targetID, result: result, shortLinks: redirects.shortLinks,
                                   skippedShortLinks: redirects.skippedShortLinks, entries: entries, edge: .none)
             if result.cancelled {
+                if !result.state.done.isEmpty { store.save(result.state) }
                 run = .finished(outcome)
                 return
             }
@@ -175,7 +179,9 @@ final class ServiceImportService {
                     outcome.edge = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription, route: route)
                 }
             }
-            if outcome.isComplete { store.clear(service: service, base: base) }
+            // Kept, so importing the address again skips files still in history.
+            outcome.result.state.finished = outcome.isComplete
+            if !outcome.result.state.done.isEmpty { store.save(outcome.result.state) }
             run = .finished(outcome)
         } catch is CancellationError {
             run = .idle

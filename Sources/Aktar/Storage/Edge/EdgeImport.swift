@@ -504,6 +504,9 @@ enum EdgeImport {
         var imported = 0
         var failed = 0
         var total = 0
+        /// Of `imported`, the files an earlier run imported that are still
+        /// in history on the target (skipped this run).
+        var alreadyImported = 0
     }
 
     /// A failure worded for the sheet.
@@ -535,12 +538,16 @@ enum EdgeImport {
 
     /// Every file not done yet: `transfer` downloads it and uploads it to
     /// the target, and its new link and key go into the state, saved after
-    /// each file. A failure is counted and the import goes on; Cancel (the
-    /// task's, or `isCancelled`) stops before the next file.
+    /// each file. A done id is skipped while `inHistory` says the target's
+    /// history still has a record with its key; when that record was
+    /// deleted, its entries are dropped and the file is imported again. A
+    /// failure is counted and the import goes on; Cancel (the task's, or
+    /// `isCancelled`) stops before the next file.
     @MainActor
     static func run(
         items: [ImportItem],
         state: ImportState,
+        inHistory: (String) -> Bool = { _ in true },
         transfer: (ImportItem) async throws -> Uploaded,
         saveState: (ImportState) -> Void,
         report: (Progress) -> Void = { _ in },
@@ -549,8 +556,19 @@ enum EdgeImport {
         var state = state
         var failures: [Failure] = []
         var failed = 0
+        var already = 0
+        var seen = Set<String>()
+        for item in items where seen.insert(item.sourceId).inserted && state.done[item.sourceId] != nil {
+            // A done id without a key (none is written that way) is kept: there's nothing to look up.
+            if let key = state.keys[item.sourceId], !inHistory(key) {
+                state.done[item.sourceId] = nil
+                state.keys[item.sourceId] = nil
+            } else {
+                already += 1
+            }
+        }
         func progress() -> Progress {
-            Progress(imported: items.filter { state.done[$0.sourceId] != nil }.count, failed: failed, total: items.count)
+            Progress(imported: items.filter { state.done[$0.sourceId] != nil }.count, failed: failed, total: items.count, alreadyImported: already)
         }
         report(progress())
         var cancelled = false
@@ -791,12 +809,22 @@ enum EdgeImport {
 
     /// "Imported 120 files, 3 failed, 14 short links."; without short
     /// links (nil: chibisafe and XBackBone have none) "Imported 120 files,
-    /// 3 failed."
-    static func summaryText(imported: Int, failed: Int, shortLinks: Int?) -> String {
+    /// 3 failed."; then "5 were already imported." when an earlier run
+    /// imported some that are still in history.
+    static func summaryText(imported: Int, failed: Int, shortLinks: Int?, alreadyImported: Int = 0) -> String {
         // Each count picks its own singular or plural (String Catalog
         // substitutions): "1 file", "1 short link".
-        guard let shortLinks else { return String(localized: "Imported \(imported) files, \(failed) failed.") }
-        return String(localized: "Imported \(imported) files, \(failed) failed, \(shortLinks) short links.")
+        let line = shortLinks.map { String(localized: "Imported \(imported) files, \(failed) failed, \($0) short links.") }
+            ?? String(localized: "Imported \(imported) files, \(failed) failed.")
+        guard alreadyImported > 0 else { return line }
+        return line + " " + String(localized: "\(alreadyImported) were already imported.")
+    }
+
+    /// The summary of a run: the files it imported itself, and the ones an
+    /// earlier run had.
+    static func summaryText(_ progress: Progress, shortLinks: Int?) -> String {
+        summaryText(imported: progress.imported - progress.alreadyImported, failed: progress.failed, shortLinks: shortLinks,
+                    alreadyImported: progress.alreadyImported)
     }
 
     /// Whether the service has short links to import (Zipline).
@@ -811,7 +839,8 @@ enum EdgeImport {
 
 /// `import-<service>-<hash of the address>.json` next to the app's data:
 /// the done source ids with their new links and keys, and the ids whose
-/// views Edge has. A state for another target starts over.
+/// views Edge has. A state for another target starts over. It's kept after
+/// an import finishes.
 struct ImportState: Equatable, Sendable {
     var service: ImportService
     var base: String
@@ -822,6 +851,11 @@ struct ImportState: Equatable, Sendable {
     var keys: [String: String] = [:]
     /// Source ids whose views were sent (the Worker adds them up).
     var counted: [String] = []
+    /// The last run ended complete. The state is kept after that (so
+    /// importing the address again skips files still in history), but
+    /// the sheet doesn't call it an import that stopped. Written only when
+    /// true.
+    var finished = false
 
     static func fileName(service: ImportService, base: String) -> String {
         let digest = SHA256.hash(data: Data(base.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
@@ -837,11 +871,12 @@ struct ImportState: Equatable, Sendable {
             (value as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
         }
         return ImportState(service: service, base: base, targetId: targetId, done: strings(object["done"]), keys: strings(object["keys"]),
-                           counted: (object["counted"] as? [Any] ?? []).compactMap { $0 as? String })
+                           counted: (object["counted"] as? [Any] ?? []).compactMap { $0 as? String }, finished: object["finished"] as? Bool ?? false)
     }
 
     func encoded() -> Data {
-        let object: [String: Any] = ["service": service.rawValue, "base": base, "targetId": targetId, "done": done, "keys": keys, "counted": counted]
+        var object: [String: Any] = ["service": service.rawValue, "base": base, "targetId": targetId, "done": done, "keys": keys, "counted": counted]
+        if finished { object["finished"] = true }
         return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes])) ?? Data()
     }
 

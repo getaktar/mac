@@ -239,6 +239,18 @@ final class UploadRepository {
         return (try? modelContext.fetch(descriptor)) ?? []
     }
 
+    /// Whether history has a record of the object at `key` on the
+    /// destination, one in the Trash included (it can be restored), and not
+    /// one whose file was deleted. An import skips a file it already
+    /// imported while this holds.
+    func hasRecord(key: String, destinationID: UUID) -> Bool {
+        var descriptor = FetchDescriptor<UploadRecord>(
+            predicate: #Predicate { $0.objectKey == key && $0.destinationID == destinationID && $0.remoteDeletedAt == nil }
+        )
+        descriptor.fetchLimit = 1
+        return ((try? modelContext.fetchCount(descriptor)) ?? 0) > 0
+    }
+
     /// A destination's uploads that are still there: not in the trash and
     /// not deleted.
     func records(destinationID: UUID) -> [UploadRecord] {
