@@ -13,8 +13,6 @@ final class EdgeStatsCache {
     enum Entry: Equatable {
         case loading
         case counted(EdgeCounting.RecordStats)
-        /// workers.dev: this record's link goes straight to the bucket.
-        case notCounted
         case failed(String)
     }
 
@@ -32,10 +30,11 @@ final class EdgeStatsCache {
     @ObservationIgnored private var queued: [UUID: (record: UploadRecord, destination: DestinationConfig)] = [:]
     @ObservationIgnored private var flushTask: Task<Void, Never>?
 
-    /// The record's numbers as last known; nil when its destination has no Edge.
+    /// The record's numbers as last known; nil when its destination has no
+    /// Edge. On workers.dev a record whose own link goes straight to the
+    /// bucket still has what Edge links and its share page counted.
     func entry(for record: UploadRecord, destination: DestinationConfig?) -> Entry? {
-        guard let destination, let edge = destination.edge else { return nil }
-        if !Self.isCounted(record, edge: edge) { return .notCounted }
+        guard let destination, destination.edge != nil else { return nil }
         return entries[record.id] ?? .loading
     }
 
@@ -43,8 +42,7 @@ final class EdgeStatsCache {
     /// others queued in the same moment.
     func request(_ records: [UploadRecord], store: DestinationStore) {
         for record in records {
-            guard let destination = store.destination(for: record), let edge = destination.edge,
-                  Self.isCounted(record, edge: edge) else { continue }
+            guard let destination = store.destination(for: record), destination.edge != nil else { continue }
             if let fresh = fromCache(record, destination: destination) {
                 entries[record.id] = .counted(fresh)
                 continue

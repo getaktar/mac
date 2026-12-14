@@ -156575,106 +156575,6 @@
         }
       }
     },
-    "Not counted: this link goes straight to the bucket." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht gezählt: Dieser Link geht direkt zum Bucket."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se cuenta: este enlace va directamente al bucket."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non compté : ce lien va directement au bucket."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tidak dihitung: tautan ini langsung menuju bucket."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non conteggiato: questo link va direttamente al bucket."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "カウント対象外: このリンクはバケットへ直接アクセスします。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "집계되지 않음: 이 링크는 버킷으로 바로 연결됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Niet geteld: deze link gaat rechtstreeks naar de bucket."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nie liczone: ten link prowadzi prosto do bucketu."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não contado: este link vai direto para o bucket."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не учитывается: эта ссылка ведёт прямо в бакет."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sayılmıyor: bu bağlantı doğrudan bucket’a gidiyor."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не враховується: це посилання веде прямо до бакета."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không được đếm: liên kết này đi thẳng tới bucket."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不统计：此链接直接指向存储桶。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不計算：此連結直接指向儲存貯體。"
-          }
-        }
-      }
-    },
     "Not encrypted" : {
       "localizations" : {
         "de" : {
@@ -163886,6 +163786,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "只有同樣加密的目的地才能保存加密檔案的副本。"
+          }
+        }
+      }
+    },
+    "Only Edge links and share pages are counted. This file’s own link goes straight to the bucket." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gezählt werden nur Edge-Links und Freigabeseiten. Der eigene Link dieser Datei geht direkt zum Bucket."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se cuentan los enlaces de Edge y las páginas para compartir. El enlace propio de este archivo va directamente al bucket."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls les liens Edge et les pages de partage sont comptés. Le lien propre à ce fichier va directement au bucket."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanya tautan Edge dan halaman berbagi yang dihitung. Tautan file ini sendiri langsung menuju bucket."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vengono conteggiati solo i link Edge e le pagine di condivisione. Il link di questo file va direttamente al bucket."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カウントされるのは Edge リンクと共有ページだけです。このファイル自体のリンクはバケットへ直接アクセスします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge 링크와 공유 페이지만 집계됩니다. 이 파일 자체의 링크는 버킷으로 바로 연결됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alleen Edge-links en deelpagina’s worden geteld. De eigen link van dit bestand gaat rechtstreeks naar de bucket."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liczone są tylko linki Edge i strony udostępniania. Własny link tego pliku prowadzi prosto do bucketu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só links do Edge e páginas de compartilhamento são contados. O link próprio deste arquivo vai direto para o bucket."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учитываются только ссылки Edge и страницы для отправки. Собственная ссылка этого файла ведёт прямо в бакет."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca Edge bağlantıları ve paylaşım sayfaları sayılır. Bu dosyanın kendi bağlantısı doğrudan bucket’a gider."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Враховуються лише посилання Edge і сторінки для поширення. Власне посилання цього файлу веде прямо до бакета."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chỉ liên kết Edge và trang chia sẻ được đếm. Liên kết riêng của tệp này đi thẳng tới bucket."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只统计 Edge 链接和分享页面。此文件自身的链接直接指向存储桶。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只計算 Edge 連結和分享頁面。此檔案本身的連結直接指向儲存貯體。"
           }
         }
       }

@@ -26,11 +26,12 @@ struct EdgeStatsSection: View {
                         Text("Includes your own visits.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    case .notCounted:
-                        Text("Not counted: this link goes straight to the bucket.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let edge = destination?.edge, !EdgeStatsCache.isCounted(record, edge: edge) {
+                            Text("Only Edge links and share pages are counted. This file\u{2019}s own link goes straight to the bucket.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     case .failed(let message):
                         Label(message, systemImage: "exclamationmark.triangle")
                             .font(.callout)
@@ -46,8 +47,8 @@ struct EdgeStatsSection: View {
     }
 }
 
-/// The Table's Views column: the number, a dash where it isn't counted,
-/// empty without Edge.
+/// The Table's Views column: the number, a dash where it couldn't be
+/// fetched, empty without Edge.
 struct EdgeViewsCell: View {
     let record: UploadRecord
 
@@ -59,7 +60,7 @@ struct EdgeViewsCell: View {
             switch EdgeStatsCache.shared.entry(for: record, destination: destination) {
             case .counted(let stats)?:
                 Text(stats.views.formatted())
-            case .notCounted?, .failed?:
+            case .failed?:
                 Text(verbatim: "-").foregroundStyle(.tertiary)
             case .loading?:
                 Text(verbatim: "")
