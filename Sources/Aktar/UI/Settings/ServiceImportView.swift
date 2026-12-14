@@ -262,10 +262,14 @@ struct ServiceImportView: View {
                 Text(verbatim: EdgeImport.progressHeading(target: target.name, running: importer.isRunning, stopped: stopped))
             }
         } footer: {
-            Text("Keep Aktar open while the files are imported. If it stops, import again with the same address: files already imported are skipped.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            // Only while it runs: an import that failed (before any file,
+            // or stopped) isn't one to keep Aktar open for.
+            if importer.isRunning {
+                Text("Keep Aktar open while the files are imported. If it stops, import again with the same address: files already imported are skipped.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
