@@ -453,7 +453,8 @@ extension UploadManager {
     /// Writes one gallery page to `host` from existing uploads, in list
     /// order, and keeps it as a `LibraryGallery`. Records aren't changed.
     func shareAsGallery(_ ids: [UUID], host: DestinationConfig, deleteAfterDays: Int?) async throws -> GalleryResult {
-        let records = ids.compactMap { repository.record(id: $0) }.prefix(BulkAction.maxGalleryItems)
+        // Never a limited upload (docs/aktar-edge.md, E2).
+        let records = ids.compactMap { repository.record(id: $0) }.filter { !$0.isEdgeLimited }.prefix(BulkAction.maxGalleryItems)
         let members = records.map { record in
             LibraryGalleryBuilder.Member(
                 id: record.id, name: record.localFilename, size: Int64(record.byteSize), mimeType: record.mimeType,
@@ -469,7 +470,7 @@ extension UploadManager {
     /// Share as Gallery... in the bucket browser: objects of `destination`,
     /// which is the host. An object with a history record is that upload.
     func shareAsGallery(objects: [BucketObject], in destination: DestinationConfig, deleteAfterDays: Int?) async throws -> GalleryResult {
-        let members = objects.prefix(BulkAction.maxGalleryItems).map { object in
+        let members = objects.filter { !EdgeLimits.isLimited($0.key) }.prefix(BulkAction.maxGalleryItems).map { object in
             let record = repository.records(key: object.key, destinationID: destination.id).max { $0.writtenAt < $1.writtenAt }
             let ext = (object.name as NSString).pathExtension
             return LibraryGalleryBuilder.Member(

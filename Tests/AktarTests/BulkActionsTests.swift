@@ -52,6 +52,18 @@ final class BulkActionsTests: XCTestCase {
         XCTAssertEqual(BulkReason.downloadLimit.help, "Download limit")
     }
 
+    /// Share as Gallery skips limited records the same way: the page would
+    /// show the file to every visitor (docs/aktar-edge.md, E2).
+    func testGallerySkipsLimitedKeys() {
+        let limited = item(destination(.cloudflareR2), key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a.png")
+        XCTAssertEqual(BulkEligibility.reason(limited, for: .shareGallery), .downloadLimit)
+        XCTAssertNil(BulkEligibility.reason(item(destination(.cloudflareR2)), for: .shareGallery))
+        let split = BulkEligibility.split([limited, item(destination(.cloudflareR2))], for: .shareGallery)
+        XCTAssertEqual(split.eligible.map(\.objectKey), ["shots/a.png"])
+        XCTAssertEqual(split.reasonsText, "Download limit (1)")
+        XCTAssertEqual(BulkEligibility.split([limited], for: .shareGallery).mainReason?.help, "Download limit")
+    }
+
     func testMoveRules() {
         let s3 = destination(.cloudflareR2)
         XCTAssertNil(BulkEligibility.reason(item(s3), for: .move))

@@ -246,8 +246,10 @@ struct BucketListView: View {
                     }
                 }
                 Button("Download as ZIP\u{2026}") { actions.bucketZip(objects, model: model) }
-                if capabilities.sharePages {
-                    Button("Share as Gallery\u{2026}") { actions.sheet = .bucketGallery(model, objects) }
+                // Limited keys are left out (docs/aktar-edge.md, E2).
+                let galleryObjects = objects.filter { !EdgeLimits.isLimited($0.key) }
+                if capabilities.sharePages, !galleryObjects.isEmpty {
+                    Button("Share as Gallery\u{2026}") { actions.sheet = .bucketGallery(model, galleryObjects) }
                 }
                 if capabilities.copy || capabilities.rename {
                     Button("Move to Folder\u{2026}") { actions.sheet = .bucketMove(model, keys) }

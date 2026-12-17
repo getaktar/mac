@@ -183,6 +183,9 @@ enum BulkEligibility {
             return item.hasPublicURL ? nil : .noLink
         case .shareGallery:
             if item.isEncrypted { return .encrypted }
+            // A gallery page would show the file to every visitor
+            // (docs/aktar-edge.md, E2).
+            if EdgeLimits.isLimited(item.objectKey) { return .downloadLimit }
             return item.hasPublicURL || capabilities.keyLinks ? nil : .noLink
         case .move:
             return moveReason(item, destination: destination)

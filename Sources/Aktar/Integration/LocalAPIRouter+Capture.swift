@@ -314,11 +314,16 @@ extension LocalAPIRouter {
         guard let body = try? decode(GalleryBody.self, from: request), !body.uploadIds.isEmpty else {
             return .error(400, "uploadIds is required: the IDs of uploads already made.")
         }
-        let ids = body.uploadIds.compactMap(UUID.init(uuidString:))
-        guard ids.count == body.uploadIds.count else { return .error(400, "uploadIds has an ID that isn't one.") }
+        let requested = body.uploadIds.compactMap(UUID.init(uuidString:))
+        guard requested.count == body.uploadIds.count else { return .error(400, "uploadIds has an ID that isn't one.") }
         let manager = appState.uploadManager
-        let records = ids.compactMap { manager.repository.record(id: $0) }
-        guard records.count == ids.count else { return .error(404, "No upload with one of those IDs.") }
+        var records = requested.compactMap { manager.repository.record(id: $0) }
+        guard records.count == requested.count else { return .error(404, "No upload with one of those IDs.") }
+        // Limited uploads are left out: the page would show them to every
+        // visitor (docs/aktar-edge.md, E2).
+        records.removeAll { $0.isEdgeLimited }
+        guard !records.isEmpty else { return .error(400, "Uploads with a download limit can't be in a gallery.") }
+        let ids = records.map(\.id)
         let items = records.map { manager.bulkItem($0) }
         guard let hostID = BulkEligibility.galleryHosts(items).first?.id,
               let host = appState.destinationStore.destinations.first(where: { $0.id == hostID }) else {
