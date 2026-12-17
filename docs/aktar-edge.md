@@ -485,7 +485,8 @@ unguessable, and the setup sheet recommends a custom domain.
   open that link (toolbar, more menu, preview's Open in Browser included).
 - A limited key never gets a temporary (presigned) link, single or in a
   bulk Copy Temporary Links (skipped as "Download limit"): it would go
-  around the limit.
+  around the limit. Share as Gallery skips limited records the same way
+  ("Download limit"): a gallery page would show the file to every visitor.
 - Local API: `POST /v1/uploads?downloads=<1-100>` (upload with a limit; the
   response's `url` is the limited link) and
   `POST /v1/uploads/{id}/limited-link {"downloads": n}` → `{url}`. 400 with
