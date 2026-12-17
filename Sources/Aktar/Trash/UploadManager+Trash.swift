@@ -28,6 +28,8 @@ extension UploadManager {
         }
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
         for entry in repository.records(key: key, destinationID: destination.id) {
+            // Its limited copies close (docs/aktar-edge.md, E2).
+            closeLimitedCopies(of: entry, destination: destination, provider: provider)
             entry.trashedAt = now
             entry.trashKey = trashKey
         }

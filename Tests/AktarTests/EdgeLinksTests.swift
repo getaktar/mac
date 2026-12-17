@@ -221,6 +221,49 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertEqual(storage.log.count, 1)
     }
 
+    /// Moving a record to the Trash: only its Limited Link copies are
+    /// closed (`DELETE limits`, deleted, `forget` for the copy's key); its
+    /// own key, page and long links stay.
+    func testTrashingARecordClosesItsLimitedCopies() async throws {
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        let storage = Storage()
+        let recordID = UUID()
+        let recordKey = "2026/12/a.png"
+        let copies = [
+            EdgeLinkEntry(recordId: recordID, kind: .limit, key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a.png", url: "https://files.example.com/c1", max: 2),
+            EdgeLinkEntry(recordId: recordID, kind: .limit, key: "aktar-limited/Abcdefghijklmnopqrstuv/a.png", url: "https://files.example.com/c2", max: 1),
+        ]
+        let signed = EdgeLinkEntry(recordId: recordID, kind: .signed, key: recordKey, token: "eyJ.sig", url: "https://files.example.com/_aktar/s/eyJ.sig/a.png", expires: 1_900_000_000)
+        await maker().closeCopies(recordKey: recordKey, entries: copies + [signed]) { storage.note("delete \($0)") }
+
+        let requests = RESTStub.shared.requests
+        XCTAssertEqual(requests.map(\.method), ["DELETE", "DELETE", "POST"])
+        XCTAssertEqual(requests[0].path, "/_aktar/v1/admin/limits")
+        XCTAssertEqual(requests[0].query["key"], copies[0].key)
+        XCTAssertEqual(requests[1].query["key"], copies[1].key)
+        XCTAssertEqual(requests[2].path, "/_aktar/v1/admin/forget")
+        XCTAssertEqual(requests[2].json?["keys"] as? [String], copies.map(\.key))
+        XCTAssertEqual(storage.log, copies.map { "delete \($0.key)" })
+
+        // No copies (only a long link, or a limited upload's own key): nothing is sent.
+        RESTStub.shared.reset { _ in .json(["ok": true]) }
+        let ownKey = "aktar-limited/Abcdefghijklmnopqrstuv/x.pdf"
+        await maker().closeCopies(recordKey: recordKey, entries: [signed]) { storage.note("delete \($0)") }
+        await maker().closeCopies(recordKey: ownKey, entries: [EdgeLinkEntry(recordId: recordID, kind: .limit, key: ownKey, url: "u", max: 1)]) { storage.note("delete \($0)") }
+        XCTAssertTrue(RESTStub.shared.requests.isEmpty)
+        XCTAssertEqual(storage.log.count, 2)
+
+        // Best effort: a failing Worker or bucket throws nothing and every copy is still tried.
+        RESTStub.shared.reset { _ in .json(["error": "boom"], status: 500) }
+        let failing = Storage()
+        await maker().closeCopies(recordKey: recordKey, entries: copies) { key in
+            failing.note("delete \(key)")
+            throw StorageError.unknown("gone")
+        }
+        XCTAssertEqual(failing.log, copies.map { "delete \($0.key)" })
+        XCTAssertEqual(RESTStub.shared.requests.last?.path, "/_aktar/v1/admin/forget")
+    }
+
     /// A Worker made before forget existed (404), one that fails or one
     /// that can't be reached: nothing is thrown and the copies still go.
     func testForgetFailuresAreIgnored() async throws {

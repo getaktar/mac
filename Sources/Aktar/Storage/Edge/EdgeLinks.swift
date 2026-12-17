@@ -376,6 +376,21 @@ extension EdgeLinkMaker {
         }
         try? await client.forget(keys: EdgeForget.keys(recordKey: recordKey, pageKey: pageKey, copies: entries))
     }
+
+    /// A record moved to the Trash: its Limited Link copies are closed the
+    /// way Close does it (`DELETE limits`, the copy deleted from the bucket,
+    /// `forget` for the copy's key), so a file thrown away can't still be
+    /// downloaded through one. The record's own key and counts stay (it can
+    /// be restored). Best effort: nothing here throws.
+    func closeCopies(recordKey: String, entries: [EdgeLinkEntry], delete: @Sendable (String) async throws -> Void) async {
+        let copies = EdgeForget.limitedCopies(entries, recordKey: recordKey)
+        guard !copies.isEmpty else { return }
+        for copy in copies {
+            try? await client.deleteLimit(key: copy.key)
+            try? await delete(copy.key)
+        }
+        try? await client.forget(keys: copies.map(\.key))
+    }
 }
 
 extension EdgeLimit {

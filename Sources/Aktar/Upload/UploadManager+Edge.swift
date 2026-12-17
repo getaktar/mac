@@ -106,6 +106,23 @@ extension UploadManager {
         }
     }
 
+    /// After a record moved to the Trash: its Limited Link copies leave the
+    /// Edge links list and are closed and deleted in the background
+    /// (docs/aktar-edge.md, E2). Its long links stay listed and its own key
+    /// isn't forgotten: it can be restored.
+    func closeLimitedCopies(of record: UploadRecord, destination: DestinationConfig, provider: any StorageBackend) {
+        let copies = EdgeForget.limitedCopies(EdgeLinkStore.shared.links(for: record.id), recordKey: record.objectKey)
+        guard !copies.isEmpty else { return }
+        for copy in copies { EdgeLinkStore.shared.remove(copy) }
+        guard let maker = edgeMaker(for: destination) else { return }
+        let recordKey = record.objectKey
+        Task.detached {
+            await maker.closeCopies(recordKey: recordKey, entries: copies) { key in
+                try await provider.delete(objectKey: key)
+            }
+        }
+    }
+
     /// Whether a record's share page goes when the record does (with the
     /// records in `alsoGoing`): no other history entry points at it.
     func pageGoesWith(_ record: UploadRecord, alsoGoing: Set<UUID> = []) -> Bool {
