@@ -415,6 +415,15 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertNil(EdgeLocalAPI.linkProblem(key: "shots/aktar-limited/a.png"))
     }
 
+    /// A limited upload never gets a share page: `ensureSharePage` and
+    /// `POST /v1/uploads/{id}/share-page` refuse it (400).
+    func testLimitedUploadsGetNoSharePage() {
+        let message = "A file with a download limit never gets a share page."
+        XCTAssertEqual(EdgeLocalAPI.sharePageProblem(objectKey: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a.png", edgeLimit: nil), message)
+        XCTAssertEqual(EdgeLocalAPI.sharePageProblem(objectKey: "2026/12/a.png", edgeLimit: 3), message)
+        XCTAssertNil(EdgeLocalAPI.sharePageProblem(objectKey: "2026/12/a.png", edgeLimit: nil))
+    }
+
     /// A limited upload never gets a temporary link; its error is the
     /// "Download limit" string. Previews read it through `signedURL`.
     func testLimitedRecordsHaveNoTemporaryLink() {

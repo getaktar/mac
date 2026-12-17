@@ -351,11 +351,14 @@ extension LocalAPIRouter {
         guard let uuid = UUID(uuidString: id), let record = appState.uploadManager.repository.record(id: uuid) else {
             return .error(404, "No upload with that ID.")
         }
+        if let problem = EdgeLocalAPI.sharePageProblem(objectKey: record.objectKey, edgeLimit: record.edgeLimit) {
+            return .error(400, problem)
+        }
         do {
             let (url, created) = try await appState.uploadManager.ensureSharePage(for: record)
             return .json(created ? 201 : 200, ["sharePage": ["url": url.absoluteString]])
         } catch let error as UploadManager.SharePageError {
-            return .error(409, error.localizedDescription)
+            return .error(error == .downloadLimit ? 400 : 409, error.localizedDescription)
         } catch {
             return .error(502, error.localizedDescription)
         }

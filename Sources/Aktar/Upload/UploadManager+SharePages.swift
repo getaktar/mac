@@ -49,6 +49,8 @@ extension UploadManager {
     func wantsOwnPage(_ job: UploadJob, destination: DestinationConfig) -> Bool {
         // A link copied before the upload finished already says.
         if let early = job.earlyLink { return early.pageKey != nil }
+        // A limited upload never gets one (docs/aktar-edge.md, E2).
+        if job.input.edgeLimit != nil || job.input.objectKey.map(EdgeLimits.isLimited) == true { return false }
         if job.input.replacing != nil { return replacedPageKey(of: job) != nil }
         return destination.writesSharePages && job.input.watch == nil && job.input.group == nil
             && job.input.request == nil && job.input.objectKey == nil && job.input.folderKey == nil
@@ -369,11 +371,15 @@ extension UploadManager {
     enum SharePageError: LocalizedError {
         case notAllowed
         case encrypted
+        /// A limited upload (docs/aktar-edge.md, E2); only the local API
+        /// asks, so its message isn't translated.
+        case downloadLimit
 
         var errorDescription: String? {
             switch self {
             case .notAllowed: String(localized: "This upload\u{2019}s destination can\u{2019}t hold share pages.")
             case .encrypted: String(localized: "An encrypted upload already opens through its own page.")
+            case .downloadLimit: EdgeLocalAPI.noSharePage
             }
         }
     }
@@ -381,6 +387,7 @@ extension UploadManager {
     /// The upload's share page: the one it has, or one written now next to
     /// the file (docs/screen-recording.md, part 4). `created` says which.
     func ensureSharePage(for record: UploadRecord) async throws -> (url: URL, created: Bool) {
+        if EdgeLocalAPI.sharePageProblem(objectKey: record.objectKey, edgeLimit: record.edgeLimit) != nil { throw SharePageError.downloadLimit }
         if let existing = record.sharePageURL { return (existing, false) }
         guard !record.isEncrypted else { throw SharePageError.encrypted }
         guard let destination = destinationStore.destination(id: record.destinationID),

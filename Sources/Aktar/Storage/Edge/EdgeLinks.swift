@@ -481,6 +481,14 @@ enum EdgeLocalAPI {
     static let encrypted = "Download limits don't work with encrypted uploads."
     static let combined = "The downloads query parameter can't be combined with expires, prefix or short=1."
     static let limitedKey = "A key with a download limit never gets a temporary link."
+    static let noSharePage = "A file with a download limit never gets a share page."
+
+    /// `POST /v1/uploads/{id}/share-page` (and `ensureSharePage`): never
+    /// for a limited upload, whose page would show the file to every
+    /// visitor.
+    static func sharePageProblem(objectKey: String, edgeLimit: Int?) -> String? {
+        edgeLimit != nil || EdgeLimits.isLimited(objectKey) ? noSharePage : nil
+    }
 
     /// `POST /v1/destinations/{id}/links`: refused for a limited key, both
     /// presigned and long links (E2: either would go around the limit).
