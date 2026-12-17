@@ -364,6 +364,20 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertEqual(EdgeLocalAPI.uploadLimit(query: ["downloads": "1", "short": "1"], hasEdge: true, encrypts: false), .problem(EdgeLocalAPI.combined))
     }
 
+    /// `POST /v1/destinations/{id}/links` refuses a limited key, for a
+    /// presigned link and a long one alike.
+    func testLinksRefuseLimitedKeys() {
+        XCTAssertEqual(EdgeLocalAPI.linkProblem(key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a.png"), EdgeLocalAPI.limitedKey)
+        XCTAssertNil(EdgeLocalAPI.linkProblem(key: "2026/12/a.png"))
+        XCTAssertNil(EdgeLocalAPI.linkProblem(key: "shots/aktar-limited/a.png"))
+    }
+
+    /// A limited upload never gets a temporary link; its error is the
+    /// "Download limit" string. Previews read it through `signedURL`.
+    func testLimitedRecordsHaveNoTemporaryLink() {
+        XCTAssertEqual(EdgeLimits.noTemporaryLink.errorDescription, "Download limit")
+    }
+
     func testLimitedLinkBody() {
         XCTAssertEqual(EdgeLocalAPI.limitedLinkDownloads(body: Data()), 1)
         XCTAssertEqual(EdgeLocalAPI.limitedLinkDownloads(body: Data(#"{}"#.utf8)), 1)

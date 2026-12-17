@@ -38,6 +38,20 @@ final class BulkActionsTests: XCTestCase {
         XCTAssertEqual(BulkEligibility.reason(item(destination(.amazonS3)) { $0.isEncrypted = true }, for: .copyTemporaryLinks), .encrypted)
     }
 
+    /// A limited key never gets a temporary link (docs/aktar-edge.md, E2):
+    /// skipped as "Download limit (n)"; other actions don't mind.
+    func testTemporaryLinksSkipLimitedKeys() {
+        let limited = item(destination(.cloudflareR2), key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a.png")
+        XCTAssertEqual(BulkEligibility.reason(limited, for: .copyTemporaryLinks), .downloadLimit)
+        XCTAssertNil(BulkEligibility.reason(limited, for: .deleteRemote))
+        XCTAssertNil(BulkEligibility.reason(item(destination(.cloudflareR2), key: "shots/aktar-limited/a.png"), for: .copyTemporaryLinks))
+        let split = BulkEligibility.split([limited, limited, item(destination(.cloudflareR2))], for: .copyTemporaryLinks)
+        XCTAssertEqual(split.eligible.count, 1)
+        XCTAssertEqual(split.mainReason, .downloadLimit)
+        XCTAssertEqual(split.reasonsText, "Download limit (2)")
+        XCTAssertEqual(BulkReason.downloadLimit.help, "Download limit")
+    }
+
     func testMoveRules() {
         let s3 = destination(.cloudflareR2)
         XCTAssertNil(BulkEligibility.reason(item(s3), for: .move))

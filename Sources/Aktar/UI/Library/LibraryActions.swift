@@ -475,9 +475,9 @@ final class LibraryActions {
     func bucketTemporaryLinks(_ keys: [String], model: BucketBrowserModel, duration: TemporaryLinkDuration) {
         Task {
             do {
-                let text = try await manager.temporaryLinks(keys: keys, in: model.destination, duration: duration)
+                let (text, count) = try await manager.temporaryLinks(keys: keys, in: model.destination, duration: duration)
                 ClipboardService.copy(text)
-                show(String(localized: "Copied \(keys.count) temporary links."))
+                show(String(localized: "Copied \(count) temporary links."))
             } catch {
                 show(BulkReport.shortReason(error))
             }

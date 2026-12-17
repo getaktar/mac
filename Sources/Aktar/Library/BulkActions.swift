@@ -30,6 +30,9 @@ enum BulkReason: String, Hashable, Sendable, CaseIterable {
     case destinationGone
     case notS3
     case encrypted
+    /// A limited key (docs/aktar-edge.md, E2): a temporary link would go
+    /// around its download limit.
+    case downloadLimit
     case hasSharePage
     case hasShortLink
     case customUploader
@@ -47,6 +50,7 @@ enum BulkReason: String, Hashable, Sendable, CaseIterable {
         case .destinationGone: String(localized: "\(count) whose destination was removed")
         case .notS3: String(localized: "\(count) not on S3 storage")
         case .encrypted: String(localized: "\(count) encrypted")
+        case .downloadLimit: String(localized: "\(String(localized: "Download limit")) (\(count))")
         case .hasSharePage: String(localized: "\(count) with a share page")
         case .hasShortLink: String(localized: "\(count) with a short link")
         case .customUploader: String(localized: "\(count) on a custom uploader")
@@ -66,6 +70,7 @@ enum BulkReason: String, Hashable, Sendable, CaseIterable {
         case .destinationGone: String(localized: "These uploads\u{2019} destination was removed.")
         case .notS3: String(localized: "Temporary links need S3 storage.")
         case .encrypted: String(localized: "Encrypted uploads can only be opened through their page.")
+        case .downloadLimit: String(localized: "Download limit")
         case .hasSharePage: String(localized: "Uploads with a share page keep their link where it is.")
         case .hasShortLink: String(localized: "Uploads with a short link keep their link where it is.")
         case .customUploader: String(localized: "A custom uploader\u{2019}s files can\u{2019}t be moved.")
@@ -170,6 +175,7 @@ enum BulkEligibility {
             guard capabilities.temporaryLinks else { return .notS3 }
             // The file is noise; its link is the page.
             if item.isEncrypted { return .encrypted }
+            if EdgeLimits.isLimited(item.objectKey) { return .downloadLimit }
             return nil
         case .downloadZip, .copyTo:
             if item.isEncrypted { return .encrypted }

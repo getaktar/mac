@@ -122,7 +122,8 @@ final class FinderIndexWriter {
             guard record.remoteDeletedAt == nil, record.trashedAt == nil, let path = paths[record.id] else { continue }
             if let expires = record.expiresAt, expires < .now { continue }
             let short = shortLinks.first { $0.uploadID == record.id && $0.status == .active && !ShortLinkRules.isPastExpiry($0.snapshot) }
-            let temporary = record.isEncrypted ? false : (destinations.destination(for: record)?.capabilities.temporaryLinks ?? false)
+            // A limited key never gets one (docs/aktar-edge.md, E2).
+            let temporary = record.isEncrypted || record.isEdgeLimited ? false : (destinations.destination(for: record)?.capabilities.temporaryLinks ?? false)
             entries.append(FinderIndex.Entry(path: path, state: .uploaded, id: record.id.uuidString,
                                              link: record.shareURL?.absoluteString ?? record.publicURLString, shortLink: short?.shortUrl,
                                              temporaryLinks: temporary, date: record.writtenAt))

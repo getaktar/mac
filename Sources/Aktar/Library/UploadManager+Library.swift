@@ -278,14 +278,18 @@ extension UploadManager {
         return box.report
     }
 
-    /// Copy Temporary Links in the bucket browser: in list order.
-    func temporaryLinks(keys: [String], in destination: DestinationConfig, duration: TemporaryLinkDuration) async throws -> String {
+    /// Copy Temporary Links in the bucket browser: in list order, without
+    /// limited keys, whose signed link would go around the download limit
+    /// (docs/aktar-edge.md, E2). `count` is how many were copied.
+    func temporaryLinks(keys: [String], in destination: DestinationConfig, duration: TemporaryLinkDuration) async throws -> (text: String, count: Int) {
+        let keys = keys.filter { !EdgeLimits.isLimited($0) }
+        guard !keys.isEmpty else { throw EdgeLimits.noTemporaryLink }
         guard let s3 = StorageBackends.s3(config: destination, credentials: try KeychainService.load(for: destination.id), for: \.temporaryLinks) else {
             throw StorageError.unsupported
         }
         var lines: [String] = []
         for key in keys { lines.append(try await s3.temporaryURL(for: key, expiresIn: duration.rawValue).absoluteString) }
-        return lines.joined(separator: "\n")
+        return (lines.joined(separator: "\n"), lines.count)
     }
 
     // MARK: - Delete After

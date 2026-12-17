@@ -42,6 +42,10 @@ enum EdgeLimits {
         key.hasPrefix(prefix)
     }
 
+    /// A limited key never gets a temporary (presigned) link: it would go
+    /// straight to the bucket, around the download limit.
+    static var noTemporaryLink: StorageError { .unknown(String(localized: "Download limit")) }
+
     /// `edge.url + "/" + the percent-encoded key` (each part between
     /// slashes as `encodeURIComponent` writes it).
     static func link(base: String, key: String) -> String {
@@ -461,6 +465,13 @@ enum EdgeLocalAPI {
     static let badDownloads = "downloads must be a whole number from 1 to 100."
     static let encrypted = "Download limits don't work with encrypted uploads."
     static let combined = "The downloads query parameter can't be combined with expires, prefix or short=1."
+    static let limitedKey = "A key with a download limit never gets a temporary link."
+
+    /// `POST /v1/destinations/{id}/links`: refused for a limited key, both
+    /// presigned and long links (E2: either would go around the limit).
+    static func linkProblem(key: String) -> String? {
+        EdgeLimits.isLimited(key) ? limitedKey : nil
+    }
 
     enum Check: Equatable {
         /// No `downloads`: a normal upload.

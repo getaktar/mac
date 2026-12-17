@@ -456,7 +456,8 @@ private struct TemporaryLinkMenu: View {
     let key: String
 
     var body: some View {
-        if model.destination.capabilities.temporaryLinks {
+        // Never for a limited key (docs/aktar-edge.md, E2).
+        if model.destination.capabilities.temporaryLinks, !EdgeLimits.isLimited(key) {
             Menu("Copy Temporary Link") {
                 ForEach(TemporaryLinkDuration.allCases) { duration in
                     Button(duration.title) {

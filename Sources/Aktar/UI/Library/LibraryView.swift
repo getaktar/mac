@@ -2106,7 +2106,7 @@ private struct UploadDetailView: View {
                 }
                 // With Aktar Edge, never the link through the Worker.
                 if readsBucket { return await appState.uploadManager.ownReadURL(for: record) }
-                return (try? await appState.uploadManager.temporaryURL(for: record, validFor: .hour)) ?? record.loadableURL
+                return (try? await appState.uploadManager.signedURL(for: record, validFor: .hour)) ?? record.loadableURL
             }
             .id(record.id)
             .frame(maxWidth: .infinity)

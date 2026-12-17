@@ -11,8 +11,10 @@ struct RecordTemporaryLinkMenu: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        // An encrypted upload's file can't be opened on its own.
-        if !record.isEncrypted, canSign { menu }
+        // An encrypted upload's file can't be opened on its own, and a
+        // limited one's signed link would go around its download limit
+        // (docs/aktar-edge.md, E2); its long links answer 404 too.
+        if !record.isEncrypted, !record.isEdgeLimited, canSign { menu }
     }
 
     /// Only where the upload's destination signs links (one that's gone

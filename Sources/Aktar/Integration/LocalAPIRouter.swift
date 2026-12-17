@@ -845,6 +845,7 @@ final class LocalAPIRouter {
             case ("POST", ["links"]):
                 let body = try decode(LinkBody.self, from: request)
                 if let problem = Self.problem(withExistingKey: body.key) { return .error(400, "key: \(problem)") }
+                if let problem = EdgeLocalAPI.linkProblem(key: body.key) { return .error(400, problem) }
                 // SigV4 presigned URLs are capped at seven days; past that,
                 // a destination with Aktar Edge signs a long link (E3).
                 let maker = appState.uploadManager.edgeMaker(for: destination)

@@ -133,8 +133,17 @@ final class UploadManager {
     /// A new temporary link to an uploaded file, for sharing it from
     /// history, e.g. when the bucket is private.
     /// `page` signs its share page instead of the file (without an
-    /// encrypted one's key).
+    /// encrypted one's key). Never for a limited upload: a presigned link
+    /// goes straight to the bucket, around its download limit
+    /// (docs/aktar-edge.md, E2).
     func temporaryURL(for record: UploadRecord, validFor duration: TemporaryLinkDuration, page: Bool = false) async throws -> URL {
+        if record.isEdgeLimited { throw EdgeLimits.noTemporaryLink }
+        return try await signedURL(for: record, validFor: duration, page: page)
+    }
+
+    /// A presigned link without the download limit check, only for
+    /// Aktar's own reads (previews), which never leave the app.
+    func signedURL(for record: UploadRecord, validFor duration: TemporaryLinkDuration, page: Bool = false) async throws -> URL {
         guard let destination = destinationStore.destination(for: record) else {
             throw StorageError.unknown(String(localized: "This upload's destination was removed."))
         }
@@ -156,7 +165,7 @@ final class UploadManager {
         case .bucket:
             let cacheKey = record.destinationID.uuidString + "\n" + record.objectKey
             if let cached = Self.ownReadLinks[cacheKey], cached.expires > .now { return cached.url }
-            guard let url = try? await temporaryURL(for: record, validFor: .hour) else { return nil }
+            guard let url = try? await signedURL(for: record, validFor: .hour) else { return nil }
             Self.ownReadLinks[cacheKey] = (url, Date.now.addingTimeInterval(3000))
             return url
         }
