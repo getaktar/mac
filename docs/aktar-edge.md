@@ -487,6 +487,9 @@ unguessable, and the setup sheet recommends a custom domain.
   bulk Copy Temporary Links (skipped as "Download limit"): it would go
   around the limit. Share as Gallery skips limited records the same way
   ("Download limit"): a gallery page would show the file to every visitor.
+  A limited record never gets a share page either (local API
+  `POST /v1/uploads/{id}/share-page` answers 400 "A file with a download
+  limit never gets a share page.").
 - Local API: `POST /v1/uploads?downloads=<1-100>` (upload with a limit; the
   response's `url` is the limited link) and
   `POST /v1/uploads/{id}/limited-link {"downloads": n}` → `{url}`. 400 with
