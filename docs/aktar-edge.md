@@ -473,7 +473,10 @@ unguessable, and the setup sheet recommends a custom domain.
   a limited link sends it for the copy's key after `DELETE limits`. It's best
   effort: a failure isn't shown (the file is gone either way) and a 404 from
   a Worker made before `forget` existed is ignored. Moving a record to the
-  Trash keeps its counts (it can be restored); Delete for Good, Empty Trash
+  Trash keeps its counts (it can be restored) but closes its limited copies
+  (`DELETE limits`, the copy deleted, `forget` for the copy's key) so a
+  file the user threw away can't still be downloaded through one; a
+  restored record has no limited copies. Delete for Good, Empty Trash
   and the Trash's own clean-up forget it. A share page that another record
   still uses (a gallery) isn't forgotten.
 - A record whose own key is limited (`edgeLimit`, made by Upload with a
