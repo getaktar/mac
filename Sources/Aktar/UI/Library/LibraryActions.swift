@@ -316,11 +316,20 @@ final class LibraryActions {
         let trash = split.eligible.allSatisfy { item in
             appState.destinationStore.destinations.first { $0.id == item.destinationID }?.usesTrash ?? false
         }
+        let eligibleRecords = records(split.eligible.map(\.id))
         // A limited upload is deleted for good, never trashed (E2).
-        let limited = records(split.eligible.map(\.id)).filter(\.isEdgeLimited).count
-        confirm(split, total: ids.count, verb: .deleted, question: { String(localized: "Delete \($0) files?") },
-                extra: DeleteCopy.message(count: max(2, split.eligible.count), trash: trash, limited: limited == split.eligible.count ? max(2, limited) : limited),
-                confirmTitle: String(localized: "Delete Remote Files"), destructive: true, alwaysAsk: true) { [weak self] eligible in
+        let limited = eligibleRecords.filter(\.isEdgeLimited).count
+        // One file reads like the details' delete: its name, in the singular.
+        let single = eligibleRecords.count == 1 ? eligibleRecords.first : nil
+        confirm(split, total: ids.count, verb: .deleted, question: { count in
+                    if count == 1, let single {
+                        return String(localized: "Delete \u{201C}\(single.localFilename)\u{201D} from \(single.destinationName)?")
+                    }
+                    return String(localized: "Delete \(count) files?")
+                },
+                extra: DeleteCopy.message(count: split.eligible.count, trash: trash, limited: limited),
+                confirmTitle: single == nil ? String(localized: "Delete Remote Files") : String(localized: "Delete Remote File"),
+                destructive: true, alwaysAsk: true) { [weak self] eligible in
             guard let self else { return }
             let copies = MirrorCopiesPrompt.ask(for: self.records(eligible))
             guard copies != .cancel else { return }
