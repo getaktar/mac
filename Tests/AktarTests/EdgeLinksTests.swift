@@ -345,6 +345,22 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertFalse(state.isUsedUp(plain), "only a record uploaded with a Download Limit")
     }
 
+    /// Bulk Copy URLs / Markdown skip a used-up own link; with every one
+    /// used up there's nothing to copy (and the Library says so).
+    @MainActor
+    func testBulkCopySkipsUsedUp() {
+        let state = EdgeOwnLimitState()
+        let limited = UploadRecord(localFilename: "a.png", objectKey: "aktar-limited/k/a.png", publicURLString: "https://e.example.com/aktar-limited/k/a.png",
+                                   destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
+        limited.edgeLimit = 1
+        let plain = UploadRecord(localFilename: "b.png", objectKey: "b.png", publicURLString: "https://e.example.com/b.png",
+                                 destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
+        XCTAssertEqual(state.copyable([limited, plain]).map(\.id), [limited.id, plain.id], "not known yet: copied")
+        state.set(true, for: limited.id)
+        XCTAssertEqual(state.copyable([limited, plain]).map(\.id), [plain.id])
+        XCTAssertTrue(state.copyable([limited]).isEmpty)
+    }
+
     func testLimitStatus() async throws {
         RESTStub.shared.reset { _ in .json(["key": "aktar-limited/k/a", "max": 3, "used": 1, "remaining": 2, "deleteFile": true, "createdAt": 1, "doneAt": NSNull()]) }
         let limit = try await maker().client.limit(key: "aktar-limited/k/a b")

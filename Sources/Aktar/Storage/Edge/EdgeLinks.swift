@@ -431,6 +431,12 @@ final class EdgeOwnLimitState {
     func isUsedUp(_ record: UploadRecord) -> Bool {
         EdgeOwnLimitRow.showsUsedUp(edgeLimit: record.edgeLimit, usedUp: usedUp[record.id])
     }
+
+    /// What bulk Copy URLs / Copy Markdown copy: the records whose own link
+    /// isn't known to be used up.
+    func copyable(_ records: [UploadRecord]) -> [UploadRecord] {
+        records.filter { !isUsedUp($0) }
+    }
 }
 
 extension UploadRecord {

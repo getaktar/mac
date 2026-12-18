@@ -426,6 +426,30 @@ final class LibraryActions {
         }
     }
 
+    // MARK: - Copy URLs / Copy Markdown
+
+    /// Bulk Copy URLs / Copy Markdown. A record whose own limited link is
+    /// known to be used up is skipped (docs/aktar-edge.md, E2); when that's
+    /// every one, nothing is copied and an alert says so.
+    func copyLinks(_ list: [UploadRecord], markdown: Bool = false) {
+        let copyable = EdgeOwnLimitState.shared.copyable(list)
+        guard !copyable.isEmpty else {
+            guard !list.isEmpty else { return }
+            confirmation = Confirmation(
+                title: String(localized: "None of these can be used for this"),
+                message: String(localized: "Used up"),
+                confirmTitle: String(localized: "OK"), destructive: false, isInfo: true, perform: {}
+            )
+            return
+        }
+        let lines = copyable.map { record in
+            guard markdown else { return record.shareURLString }
+            return OutputFormatter.format(publicURL: record.publicURL ?? URL(string: record.publicURLString)!, mode: .markdown,
+                                          filename: record.localFilename)
+        }
+        ClipboardService.copy(lines.joined(separator: "\n"))
+    }
+
     // MARK: - Share as Gallery
 
     func requestGallery(_ ids: [UUID]) {

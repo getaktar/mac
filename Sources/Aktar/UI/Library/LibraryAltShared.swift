@@ -33,8 +33,10 @@ struct LibraryAltContext {
         selection.wrappedValue = current
     }
 
-    func copyLinks(_ list: [UploadRecord]) {
-        ClipboardService.copy(list.map(\.shareURLString).joined(separator: "\n"))
+    /// Copy Links: a used-up own link is skipped, and all of them used up
+    /// says so (docs/aktar-edge.md, E2).
+    @MainActor func copyLinks(_ list: [UploadRecord]) {
+        actions.copyLinks(list)
     }
 
     /// Selected ids, in list order, for a drag onto a collection.

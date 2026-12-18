@@ -2454,12 +2454,6 @@ private struct MultiSelectionDetailView: View {
 
     private let columns = [GridItem(.adaptive(minimum: 96, maximum: 96), spacing: 12)]
 
-    /// The records whose links Copy URLs and Copy Markdown copy: not one
-    /// whose own link is known to be used up.
-    private var copyable: [UploadRecord] {
-        records.filter { !EdgeOwnLimitState.shared.isUsedUp($0) }
-    }
-
     var body: some View {
         VStack(spacing: 12) {
             Text("\(records.count) items selected").font(.title3.bold())
@@ -2480,21 +2474,9 @@ private struct MultiSelectionDetailView: View {
             }
 
             HStack {
-                Button("Copy URLs") {
-                    ClipboardService.copy(copyable.map(\.shareURLString).joined(separator: "\n"))
-                }
-                .disabled(copyable.isEmpty)
-                Button("Copy Markdown") {
-                    let lines = copyable.map {
-                        OutputFormatter.format(
-                            publicURL: $0.publicURL ?? URL(string: $0.publicURLString)!,
-                            mode: .markdown,
-                            filename: $0.localFilename
-                        )
-                    }
-                    ClipboardService.copy(lines.joined(separator: "\n"))
-                }
-                .disabled(copyable.isEmpty)
+                // A used-up own link is skipped; all of them used up says so.
+                Button("Copy URLs") { actions.copyLinks(records) }
+                Button("Copy Markdown") { actions.copyLinks(records, markdown: true) }
                 Menu("More") {
                     LibraryBulkMenu(actions: actions, ids: records.map(\.id), collectionFilter: collectionFilter)
                 }
