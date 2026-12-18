@@ -496,7 +496,8 @@ unguessable, and the setup sheet recommends a custom domain.
   and the Trash's own clean-up forget it. A share page that another record
   still uses (a gallery) isn't forgotten. A key deleted for good outside
   the Library (the bucket browser, Bucket Cleanup, the local API's
-  `DELETE /v1/objects`, a watched folder's delete) on an Edge destination
+  `DELETE /v1/objects`, a watched folder's delete, Delete Copies Too on a
+  mirror without a Trash) on an Edge destination
   is forgotten the same way, through the pending clean-ups: `DELETE
   limits` first for a limited key, then `forget`; with history records
   it's the Library delete's path for each (their page stays: only that

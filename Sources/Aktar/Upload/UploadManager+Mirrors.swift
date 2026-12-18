@@ -225,13 +225,23 @@ extension UploadManager {
 
     /// Deletes the done copies of a record being deleted: to a mirror's
     /// trash when it keeps one (restoring brings back only the upload
-    /// itself). Failures are told, not thrown: the upload is gone already.
+    /// itself). A limited key never goes there (`trashObject` deletes it for
+    /// good). A copy deleted for good on an Edge mirror is forgotten by the
+    /// Worker through the pending clean-ups, its limit closed first when it
+    /// has one (docs/aktar-edge.md, E2). Failures are told, not thrown: the
+    /// upload is gone already.
     func deleteMirrorCopies(_ copies: [MirrorCopy], filename: String) async {
-        let failures = await mirrorCopier.deleteCopies(copies, destinations: destinationStore.destinations) { [weak self] key, mirror, provider in
-            guard mirror.usesTrash, let self else { return false }
-            try await self.trashObject(key: key, destination: mirror, provider: provider)
-            return true
-        }
+        let failures = await mirrorCopier.deleteCopies(
+            copies, destinations: destinationStore.destinations,
+            trash: { [weak self] key, mirror, provider in
+                guard mirror.usesTrash, let self else { return false }
+                try await self.trashObject(key: key, destination: mirror, provider: provider)
+                return true
+            },
+            deleted: { [weak self] key, mirror, provider in
+                await self?.forgetDeletedKeyOnEdge(key, records: [], destination: mirror, provider: provider)
+            }
+        )
         guard let first = failures.first else { return }
         NotificationService.notifyMirrorProblem(
             filename: filename,

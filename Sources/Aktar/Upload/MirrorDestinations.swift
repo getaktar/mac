@@ -289,11 +289,13 @@ struct MirrorCopier: Sendable {
 
     /// Deletes the done copies of a deleted upload. `trash` moves one to
     /// its destination's trash instead, when that destination keeps one.
-    /// Returns the copies that couldn't be deleted, with why.
+    /// `deleted` is told of each copy deleted for good (not one moved to a
+    /// trash). Returns the copies that couldn't be deleted, with why.
     func deleteCopies(
         _ copies: [MirrorCopy],
         destinations: [DestinationConfig],
-        trash: @Sendable (String, DestinationConfig, any StorageBackend) async throws -> Bool = { _, _, _ in false }
+        trash: @Sendable (String, DestinationConfig, any StorageBackend) async throws -> Bool = { _, _, _ in false },
+        deleted: @Sendable (String, DestinationConfig, any StorageBackend) async -> Void = { _, _, _ in }
     ) async -> [(copy: MirrorCopy, error: String)] {
         var failures: [(copy: MirrorCopy, error: String)] = []
         for copy in copies where copy.status == .done {
@@ -303,6 +305,7 @@ struct MirrorCopier: Sendable {
                 let provider = try backend(mirror)
                 if try await trash(key, mirror, provider) { continue }
                 try await provider.delete(objectKey: key)
+                await deleted(key, mirror, provider)
             } catch {
                 failures.append((copy, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
             }

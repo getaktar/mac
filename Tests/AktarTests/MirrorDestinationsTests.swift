@@ -228,17 +228,29 @@ final class MirrorDestinationsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: mirrorFile.path))
 
         // Delete Copies Too: one is deleted, the other goes to its trash.
+        // Only the one deleted for good is told as deleted (Aktar Edge
+        // forgets it; a key in a trash can come back).
         let trashed = Counter()
-        let failures = await copier.deleteCopies(copies, destinations: [mirror, trashing]) { key, destination, _ in
-            guard destination.name == "Trashing" else { return false }
-            XCTAssertEqual(key, "d.txt")
-            trashed.add()
-            return true
-        }
+        let deleted = Counter()
+        let failures = await copier.deleteCopies(
+            copies, destinations: [mirror, trashing],
+            trash: { key, destination, _ in
+                guard destination.name == "Trashing" else { return false }
+                XCTAssertEqual(key, "d.txt")
+                trashed.add()
+                return true
+            },
+            deleted: { key, destination, _ in
+                XCTAssertEqual(key, "d.txt")
+                XCTAssertEqual(destination.name, "Backup")
+                deleted.add()
+            }
+        )
         XCTAssertTrue(failures.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: mirrorFile.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: trashFile.path))
         XCTAssertEqual(trashed.value, 1)
+        XCTAssertEqual(deleted.value, 1)
     }
 
     // MARK: - Record and History Sync
