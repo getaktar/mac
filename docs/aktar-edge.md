@@ -479,13 +479,50 @@ unguessable, and the setup sheet recommends a custom domain.
   restored record has no limited copies. Delete for Good, Empty Trash
   and the Trash's own clean-up forget it. A share page that another record
   still uses (a gallery) isn't forgotten.
+- **Pending clean-ups.** What deleting or trashing a record asks of the
+  Worker (and of the bucket, for copies) is written down before the first
+  request, so a clean-up the app couldn't finish (it quit, crashed, or the
+  Worker wasn't reachable) runs again at the next launch. Each app keeps a
+  list next to its data (Mac and desktop: `edge-cleanups.json`; mobile:
+  the `edge.cleanups` storage key) of `{id, destinationId, recordId,
+  objectKey, sharePageKey, copies, forgetOwn, createdAt, tries}`:
+  `sharePageKey` is the page to forget (null when there's none or another
+  history record still uses it), `copies` the record's limited copies
+  (entries of `edge-links.json`, `kind: "limit"` only), `forgetOwn` true
+  for a deletion (the record's own key and page are forgotten) and false
+  for a move to the Trash (only the copies are), `createdAt` Unix seconds,
+  `tries` the runs that ended with a step left undone. A run does, in
+  order: `DELETE limits` for the record's own key when it's limited, for
+  each copy `DELETE limits` and the copy deleted from the bucket, then
+  `POST forget` (own key, page and copies with `forgetOwn`, else the
+  copies' keys; nothing to send, no request). Every step is safe to
+  repeat (`DELETE limits` and `forget` answer `{ok}` for unknown keys, a
+  missing object deletes fine), so a retry runs the whole clean-up again.
+  A step counts as **undone** when the Worker can't be reached (no answer,
+  not an Aktar Edge answer, or 5xx) or the bucket delete throws; then the
+  run still does the remaining steps, and the clean-up stays with `tries`
+  + 1. A 4xx answer (401 refused key, a 404 from a Worker made before
+  `forget`) is final: retrying can't change it, so that step counts as
+  done. A clean-up that ended with nothing undone is removed. At launch
+  each saved clean-up not running in this session is run once, one after
+  another, in the background; one whose destination is gone, has no Edge
+  any more or whose edge key can't be read is dropped (nothing left to
+  ask), and so is one with `tries` at 20 or a `createdAt` 7 days or more
+  ago, so the list never grows for good. Nothing about it is shown.
+  Lists saved by an older build without `createdAt` or `tries` read as
+  created now and 0 tries.
 - A record whose own key is limited (`edgeLimit`, made by Upload with a
   Download Limit) shows "Used up" on its link row once the limit is used up,
   and its details then offer no way to copy, share, show as a QR code or
   open that link (toolbar, more menu, preview's Open in Browser included).
   Once the app knows it's used up (a `GET limits` answer this session),
   the same goes for the record's list row menu, bulk Copy URLs / Markdown
-  (skipped) and the menu bar or tray panel's recent row.
+  (skipped) and the menu bar or tray panel's recent row. When every
+  selected record is skipped that way, bulk Copy URLs / Markdown copy
+  nothing (the clipboard stays as it was) and say "None of these can be
+  used for this" the way the app shows a bulk skip (Mac: an alert with
+  OK; desktop: its bulk notice; mobile: a toast). Some skipped and some
+  not: the rest is copied, as before.
 - A limited key never gets a temporary (presigned) link, single or in a
   bulk Copy Temporary Links (skipped as "Download limit"): it would go
   around the limit. Share as Gallery skips limited records the same way
@@ -766,6 +803,13 @@ without a short link part.
   target, and imported again (its entries replaced) when that record was
   deleted. The summary then adds "{n} were already imported." (only when
   n > 0).
+- **Progress.** The progress line counts only the files this run works
+  on: files already imported (done ids whose record is still in history
+  on the target) are left out of both numbers, so a re-run reads
+  "Imported 3 of 5 files" for the 5 new ones, not "8 of 10". When nothing
+  is left to import, no "0 of 0" line is shown: the run goes straight on
+  to the old links and counts (when the target has Edge) and the summary,
+  "Imported 0 files, 0 failed. 10 were already imported."
 - **Targets.** Any destination the app can upload to, except ones that
   encrypt uploads (their files can't be opened from a redirect) and S3
   destinations without a `publicBaseURL` (for example the source of a
