@@ -461,6 +461,31 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertEqual(EdgeOwnLimitState(fileURL: file).usedUpKeys, ["aktar-limited/k/a.png"])
     }
 
+    /// The "Edge links" row of a record's own limited link says Used up
+    /// without Copy once it's known used up (also after a relaunch, with
+    /// the Worker out of reach); other rows keep asking the Worker.
+    @MainActor
+    func testEdgeLinksRowOfUsedUpOwnLink() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("edge-used-up.json")
+        let limited = UploadRecord(localFilename: "a.png", objectKey: "aktar-limited/k/a.png", publicURLString: "https://e.example.com/aktar-limited/k/a.png",
+                                   destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
+        limited.edgeLimit = 1
+        let own = EdgeLinkEntry(recordId: limited.id, kind: .limit, key: limited.objectKey, url: limited.publicURLString, max: 1)
+        let copy = EdgeLinkEntry(recordId: limited.id, kind: .limit, key: "aktar-limited/j/a.png", url: "https://e.example.com/aktar-limited/j/a.png", max: 3)
+        let signed = EdgeLinkEntry(recordId: limited.id, kind: .signed, key: limited.objectKey, url: "https://e.example.com/s", expires: Int.max)
+
+        XCTAssertFalse(EdgeOwnLimitState(fileURL: file).isUsedUp(own, of: limited), "not known yet")
+        EdgeOwnLimitState(fileURL: file).set(true, for: limited)
+
+        let relaunched = EdgeOwnLimitState(fileURL: file)
+        XCTAssertTrue(relaunched.isUsedUp(own, of: limited))
+        XCTAssertFalse(own.offersCopy(limitOpen: relaunched.isUsedUp(own, of: limited) ? false : nil), "no Copy while the Worker can't be reached")
+        XCTAssertFalse(relaunched.isUsedUp(copy, of: limited), "another limited link asks the Worker")
+        XCTAssertFalse(relaunched.isUsedUp(signed, of: limited))
+    }
+
     /// Bulk Copy URLs / Markdown skip a used-up own link; with every one
     /// used up there's nothing to copy (and the Library says so).
     @MainActor

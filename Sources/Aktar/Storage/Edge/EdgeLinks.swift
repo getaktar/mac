@@ -615,6 +615,13 @@ final class EdgeOwnLimitState {
         return EdgeOwnLimitRow.showsUsedUp(edgeLimit: record.edgeLimit, usedUp: known)
     }
 
+    /// Whether a row of the record's "Edge links" is its own limited link
+    /// known to be used up: that row says Used up without Copy, whatever
+    /// the Worker answers now (it may not be reachable).
+    func isUsedUp(_ entry: EdgeLinkEntry, of record: UploadRecord) -> Bool {
+        entry.kind == .limit && entry.key == record.objectKey && isUsedUp(record)
+    }
+
     private func save() {
         guard let fileURL else { return }
         if usedUpKeys.isEmpty {

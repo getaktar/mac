@@ -250,12 +250,18 @@ struct EdgeLinksSection: View {
         }
     }
 
+    /// The record's own limited link known used up (kept across launches).
+    private func knownUsedUp(_ entry: EdgeLinkEntry) -> Bool {
+        EdgeOwnLimitState.shared.isUsedUp(entry, of: record)
+    }
+
     /// A limited link's state: nil while it isn't known.
     private func limitOpen(_ entry: EdgeLinkEntry) -> Bool? {
+        if knownUsedUp(entry) { return false }
         switch limits[entry.url] {
-        case .open(let limit)?: limit.remaining > 0
-        case .usedUp?: false
-        case .failed?, .loading?, nil: nil
+        case .open(let limit)?: return limit.remaining > 0
+        case .usedUp?: return false
+        case .failed?, .loading?, nil: return nil
         }
     }
 
@@ -269,6 +275,7 @@ struct EdgeLinksSection: View {
     private func status(_ entry: EdgeLinkEntry) -> String {
         switch entry.kind {
         case .limit:
+            if knownUsedUp(entry) { return String(localized: "Used up") }
             switch limits[entry.url] {
             case .open(let limit)?:
                 return limit.remaining > 0 ? String(localized: "\(limit.remaining) of \(limit.max) downloads left") : String(localized: "Used up")
