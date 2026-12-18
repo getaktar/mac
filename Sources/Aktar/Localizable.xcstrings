@@ -775,7 +775,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” bu parolayla şifrelenir. Parolayı ayrıca paylaşın; bağlantı tek başına dosyayı açmaz."
+            "value" : "“%@” bu parolayla şifrelenir. Parolayı ayrıca paylaş; bağlantı tek başına dosyayı açmaz."
           }
         },
         "uk" : {
@@ -1476,7 +1476,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Silinme” yalnızca bucket'ta yaşam döngüsü kuralı olan süreleri sunar. Bu anahtar kuralları ekleyemiyor: bucket'a yönetici erişimi olan bir anahtar kullanın ya da kuralları sağlayıcınızın panelinden ekleyip tekrar kontrol edin. Her kural tmp/{N}d/ altındaki her şeyi N gün sonra siler; N = %@."
+            "value" : "“Silinme” yalnızca bucket'ta yaşam döngüsü kuralı olan süreleri sunar. Bu anahtar kuralları ekleyemiyor: bucket'a yönetici erişimi olan bir anahtar kullan ya da kuralları sağlayıcının panelinden ekleyip tekrar kontrol et. Her kural tmp/{N}d/ altındaki her şeyi N gün sonra siler; N = %@."
           }
         },
         "uk" : {
@@ -3493,7 +3493,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ açılmadı. Ayarlar > Genel > Yakalama aracı’da anlatıldığı gibi kurulduğundan emin olun ya da oradan başka bir araç seçin."
+            "value" : "%@ açılmadı. Ayarlar > Genel > Yakalama aracı’da anlatıldığı gibi kurulduğundan emin ol ya da oradan başka bir araç seç."
           }
         },
         "uk" : {
@@ -4393,7 +4393,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ herkese açık bucket desteklemiyor: Bağlantı ayarını geçici bağlantıya çevirin ya da önüne bir CDN koyup onun adresini Genel Temel URL olarak kullanın."
+            "value" : "%@ herkese açık bucket desteklemiyor: Bağlantı ayarını geçici bağlantıya çevir ya da önüne bir CDN koyup onun adresini Genel Temel URL olarak kullan."
           }
         },
         "uk" : {
@@ -22166,7 +22166,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Şablondaki bir { kapatılmamış. Metin olarak süslü parantez için \\{ yazın."
+            "value" : "Şablondaki bir { kapatılmamış. Metin olarak süslü parantez için \\{ yaz."
           }
         },
         "uk" : {
@@ -24067,7 +24067,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir galeri en fazla %lld dosya içerir. Daha az seçin."
+            "value" : "Bir galeri en fazla %lld dosya içerir. Daha az seç."
           }
         },
         "uk" : {
@@ -24367,7 +24367,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Durdurduğunuzda kayıttan sessiz bir GIF yapılır. Video Son Yakalamalar’da kalır."
+            "value" : "Durdurduğunda kayıttan sessiz bir GIF yapılır. Video Son Yakalamalar’da kalır."
           }
         },
         "uk" : {
@@ -29774,7 +29774,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Orada kopya tutmak ya da bir yükleme başarısız olduğunda kullanmak için başka bir hedef ekleyin."
+            "value" : "Orada kopya tutmak ya da bir yükleme başarısız olduğunda kullanmak için başka bir hedef ekle."
           }
         },
         "uk" : {
@@ -32276,7 +32276,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İçe aktardıktan sonra her birini bir hedefe ekleyin. Önce bağlantılarınızı nereye gönderdiğini görürsünüz."
+            "value" : "İçe aktardıktan sonra her birini bir hedefe ekle. Önce bağlantılarını nereye gönderdiğini görürsün."
           }
         },
         "uk" : {
@@ -32779,7 +32779,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar her yüklemede bir parola sorar. Parolayı ayrıca paylaşın; bağlantı tek başına dosyayı açmaz. Parolayı yazacak kimsenin olmadığı yüklemelerde (izlenen klasörler, Kestirmeler, yerel API, dosya istekleri) anahtar bunun yerine bağlantıya eklenir."
+            "value" : "Aktar her yüklemede bir parola sorar. Parolayı ayrıca paylaş; bağlantı tek başına dosyayı açmaz. Parolayı yazacak kimsenin olmadığı yüklemelerde (izlenen klasörler, Kestirmeler, yerel API, dosya istekleri) anahtar bunun yerine bağlantıya eklenir."
           }
         },
         "uk" : {
@@ -33680,7 +33680,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar %@ hizmetine yükleme yapamıyor. Tencent COS, Aliyun OSS veya Qiniu için Diğer S3 Uyumlu olarak ekleyin."
+            "value" : "Aktar %@ hizmetine yükleme yapamıyor. Tencent COS, Aliyun OSS veya Qiniu için Diğer S3 Uyumlu olarak ekle."
           }
         },
         "uk" : {
@@ -35580,7 +35580,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar içinde %@ buldu. Paylaşılmaması gerekiyorsa yüklemeyi kontrol edin."
+            "value" : "Aktar içinde %@ buldu. Paylaşılmaması gerekiyorsa yüklemeyi kontrol et."
           }
         },
         "uk" : {
@@ -35980,7 +35980,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar'ın konuşma tanımayı kullanmasına izin verilmiyor. Sistem Ayarları > Gizlilik ve Güvenlik > Konuşma Tanıma'dan açın."
+            "value" : "Aktar'ın konuşma tanımayı kullanmasına izin verilmiyor. Sistem Ayarları > Gizlilik ve Güvenlik > Konuşma Tanıma'dan aç."
           }
         },
         "uk" : {
@@ -37184,7 +37184,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar’ın yakalaması için Ekran Kaydı izni gerekir. Aktar’ı Sistem Ayarları > Gizlilik ve Güvenlik > Ekran ve Sistem Ses Kaydı bölümünde açın. Şimdilik bu yakalama için macOS’in ekran görüntüsü aracı kullanılabilir."
+            "value" : "Aktar’ın yakalaması için Ekran Kaydı izni gerekir. Aktar’ı Sistem Ayarları > Gizlilik ve Güvenlik > Ekran ve Sistem Ses Kaydı bölümünde aç. Şimdilik bu yakalama için macOS’in ekran görüntüsü aracı kullanılabilir."
           }
         },
         "uk" : {
@@ -47502,7 +47502,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Backblaze bu anahtarı kabul etmedi, bu yüzden uç nokta bulunamadı. Anahtarı kontrol edin veya uç noktayı girin."
+            "value" : "Backblaze bu anahtarı kabul etmedi, bu yüzden uç nokta bulunamadı. Anahtarı kontrol et veya uç noktayı gir."
           }
         },
         "uk" : {
@@ -53615,7 +53615,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yakalama için %@ seçili. Yükleyin ya da Ayarlar > Genel > Yakalama aracı’dan başka bir araç seçin."
+            "value" : "Yakalama için %@ seçili. Yükle ya da Ayarlar > Genel > Yakalama aracı’dan başka bir araç seç."
           }
         },
         "uk" : {
@@ -58927,7 +58927,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir ShareX (.sxcu) veya ishare (.iscu) yükleyicisi, PicGo ya da PicList'in data.json dosyasını (~/Library/Application Support/PicGo veya PicList içinde) ya da uPic'ten dışa aktarılan uPic_hosts.json dosyasını seçin."
+            "value" : "Bir ShareX (.sxcu) veya ishare (.iscu) yükleyicisi, PicGo ya da PicList'in data.json dosyasını (~/Library/Application Support/PicGo veya PicList içinde) ya da uPic'ten dışa aktarılan uPic_hosts.json dosyasını seç."
           }
         },
         "uk" : {
@@ -59027,7 +59027,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir URL kısaltıcı için ShareX özel yükleyicisi seçin."
+            "value" : "Bir URL kısaltıcı için ShareX özel yükleyicisi seç."
           }
         },
         "uk" : {
@@ -59427,7 +59427,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX'in History.db veya History.json dosyasını ya da bir ShareX yedeğini (.sxb) seçin."
+            "value" : "ShareX'in History.db veya History.json dosyasını ya da bir ShareX yedeğini (.sxb) seç."
           }
         },
         "uk" : {
@@ -59527,7 +59527,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX’in UploadersConfig.json dosyasını (Windows bilgisayarda Belgeler\\ShareX içinde) veya bir ShareX yedeğini (.sxb) seçin."
+            "value" : "ShareX’in UploadersConfig.json dosyasını (Windows bilgisayarda Belgeler\\ShareX içinde) veya bir ShareX yedeğini (.sxb) seç."
           }
         },
         "uk" : {
@@ -59627,7 +59627,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ uygulamasının ekran görüntülerini kaydettiği klasörü seçin."
+            "value" : "%@ uygulamasının ekran görüntülerini kaydettiği klasörü seç."
           }
         },
         "uk" : {
@@ -61630,7 +61630,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aramaya eklemek için bir filtreye veya tarihe tıklayın."
+            "value" : "Aramaya eklemek için bir filtreye veya tarihe tıkla."
           }
         },
         "uk" : {
@@ -61730,7 +61730,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bağlantısını kopyalamak için birine tıklayın."
+            "value" : "Bağlantısını kopyalamak için birine tıkla."
           }
         },
         "uk" : {
@@ -61830,7 +61830,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flameshot yardımcısını bu klasöre kurmak için Kaydet’e tıklayın."
+            "value" : "Flameshot yardımcısını bu klasöre kurmak için Kaydet’e tıkla."
           }
         },
         "uk" : {
@@ -68651,7 +68651,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Önizlemesi ve indirme düğmesi olan bir sayfanın bağlantısını kopyalar; sayfa bucket’ınızda dosyanın yanına yazılır. Slack, Discord, iMessage ve X bunun için bir kart gösterir."
+            "value" : "Önizlemesi ve indirme düğmesi olan bir sayfanın bağlantısını kopyalar; sayfa bucket’ında dosyanın yanına yazılır. Slack, Discord, iMessage ve X bunun için bir kart gösterir."
           }
         },
         "uk" : {
@@ -68851,7 +68851,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kopyalar aynı dosyayı daha fazla yerde tutar. Aldığınız bağlantı her zaman ilk hedefinkidir. Bir yükleme başarısız olursa yedek hedef dosyayı alır ve onun bağlantısını alırsınız."
+            "value" : "Kopyalar aynı dosyayı daha fazla yerde tutar. Aldığın bağlantı her zaman ilk hedefinkidir. Bir yükleme başarısız olursa yedek hedef dosyayı alır ve onun bağlantısını alırsın."
           }
         },
         "uk" : {
@@ -72756,7 +72756,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anahtarı şimdi kopyalayın. Aktar onu bir daha göstermez."
+            "value" : "Anahtarı şimdi kopyala. Aktar onu bir daha göstermez."
           }
         },
         "uk" : {
@@ -93083,7 +93083,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir alan sürükleyin veya bir pencereye tıklayın. F tüm ekranı yakalar, R son alanı yeniden yakalar, C imlecin altındaki rengi kopyalar, M ölçer, ok tuşları alanı kaydırır, Esc iptal eder."
+            "value" : "Bir alan sürükle veya bir pencereye tıkla. F tüm ekranı yakalar, R son alanı yeniden yakalar, C imlecin altındaki rengi kopyalar, M ölçer, ok tuşları alanı kaydırır, Esc iptal eder."
           }
         },
         "uk" : {
@@ -93384,7 +93384,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Görüntüyü başka bir uygulamaya sürükleyin"
+            "value" : "Görüntüyü başka bir uygulamaya sürükle"
           }
         },
         "uk" : {
@@ -99397,7 +99397,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anahtar için bir ad girin."
+            "value" : "Anahtar için bir ad gir."
           }
         },
         "uk" : {
@@ -99497,7 +99497,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir ad girin."
+            "value" : "Bir ad gir."
           }
         },
         "uk" : {
@@ -99997,7 +99997,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yüklemelerin gönderildiği adresi https:// ile başlayarak girin."
+            "value" : "Yüklemelerin gönderildiği adresi https:// ile başlayarak gir."
           }
         },
         "uk" : {
@@ -100097,7 +100097,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "API anahtarını girin."
+            "value" : "API anahtarını gir."
           }
         },
         "uk" : {
@@ -100197,7 +100197,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uç noktayı girin."
+            "value" : "Uç noktayı gir."
           }
         },
         "uk" : {
@@ -100297,7 +100297,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosya alanının adını girin."
+            "value" : "Dosya alanının adını gir."
           }
         },
         "uk" : {
@@ -100797,7 +100797,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İsteğin yolunu veya URL’sini girin."
+            "value" : "İsteğin yolunu veya URL’sini gir."
           }
         },
         "uk" : {
@@ -100897,7 +100897,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gizli anahtarı girin."
+            "value" : "Gizli anahtarı gir."
           }
         },
         "uk" : {
@@ -101297,7 +101297,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kısa alan adını girin."
+            "value" : "Kısa alan adını gir."
           }
         },
         "uk" : {
@@ -101697,7 +101697,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosyaların sunulduğu web adresini girin."
+            "value" : "Dosyaların sunulduğu web adresini gir."
           }
         },
         "uk" : {
@@ -101797,7 +101797,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kısa bağlantının yanıtta nerede olduğunu girin, örneğin shortUrl veya data.link."
+            "value" : "Kısa bağlantının yanıtta nerede olduğunu gir, örneğin shortUrl veya data.link."
           }
         },
         "uk" : {
@@ -102798,7 +102798,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Her dosya geçmişinizde."
+            "value" : "Her dosya geçmişinde."
           }
         },
         "uk" : {
@@ -103501,7 +103501,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yazdığınız her şey birleştirilir: tüm terimler eşleşmelidir."
+            "value" : "Yazdığın her şey birleştirilir: tüm terimler eşleşmelidir."
           }
         },
         "uk" : {
@@ -106504,7 +106504,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosyalar yüklenmeden önce bu cihazda şifrelenir. Bağlantı, onları tarayıcıda çözen bir sayfa açar; depolama sağlayıcınız yalnızca anlamsız veri görür."
+            "value" : "Dosyalar yüklenmeden önce bu cihazda şifrelenir. Bağlantı, onları tarayıcıda çözen bir sayfa açar; depolama sağlayıcın yalnızca anlamsız veri görür."
           }
         },
         "uk" : {
@@ -106704,7 +106704,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Başka uygulamaların, Geçmiş Eşitleme kullanmayan başka cihazların ya da Aktar'ı kurmadan önce yüklenen dosyalar da burada görünür. Silmeden önce kontrol edin."
+            "value" : "Başka uygulamaların, Geçmiş Eşitleme kullanmayan başka cihazların ya da Aktar'ı kurmadan önce yüklenen dosyalar da burada görünür. Silmeden önce kontrol et."
           }
         },
         "uk" : {
@@ -108205,7 +108205,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Klasör (en üst düzey için boş bırakın)"
+            "value" : "Klasör (en üst düzey için boş bırak)"
           }
         },
         "uk" : {
@@ -112917,7 +112917,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu cihazdaki geçmişinizden. Diğer cihazlardan veya Aktar olmadan yüklenen dosyalar, küçük resimler, paylaşım sayfaları, çöp ve eski sürümler, bucket’ı saymadığınız sürece hesaba katılmaz."
+            "value" : "Bu cihazdaki geçmişinden. Diğer cihazlardan veya Aktar olmadan yüklenen dosyalar, küçük resimler, paylaşım sayfaları, çöp ve eski sürümler, bucket’ı saymadığın sürece hesaba katılmaz."
           }
         },
         "uk" : {
@@ -113519,7 +113519,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yüklemelerinizden paylaştığınız galeriler burada görünür."
+            "value" : "Yüklemelerinden paylaştığın galeriler burada görünür."
           }
         },
         "uk" : {
@@ -114019,7 +114019,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ edinin"
+            "value" : "%@ edin"
           }
         },
         "uk" : {
@@ -117728,7 +117728,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bırakırken, yapıştırırken ya da dosya seçerken Shift’e basılı tutarsanız hedefin Kopyalanacak bağlantı ayarı yerine bu bağlantı, kısa bağlantı olmadan kopyalanır."
+            "value" : "Bırakırken, yapıştırırken ya da dosya seçerken Shift’e basılı tutarsan hedefin Kopyalanacak bağlantı ayarı yerine bu bağlantı, kısa bağlantı olmadan kopyalanır."
           }
         },
         "uk" : {
@@ -118732,7 +118732,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hiçbir şey olmazsa macshot ayarlarından URL şemasını açın. macshot’ın kendi yüklemesini kapalı bırakın."
+            "value" : "Hiçbir şey olmazsa macshot ayarlarından URL şemasını aç. macshot’ın kendi yüklemesini kapalı bırak."
           }
         },
         "uk" : {
@@ -126888,7 +126888,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aşağıdan Aktar’ın Flameshot yardımcısını bir kez kurun: macOS, Aktar’ın Flameshot yakalamasını yalnızca onun üzerinden başlatmasına izin verir."
+            "value" : "Aşağıdan Aktar’ın Flameshot yardımcısını bir kez kur: macOS, Aktar’ın Flameshot yakalamasını yalnızca onun üzerinden başlatmasına izin verir."
           }
         },
         "uk" : {
@@ -127788,7 +127788,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yalnızca pencerenin açıldığı klasörde ve önerdiği adla çalışır. Yeniden deneyin ve ikisini de değiştirmeden Kaydet’e tıklayın."
+            "value" : "Yalnızca pencerenin açıldığı klasörde ve önerdiği adla çalışır. Yeniden dene ve ikisini de değiştirmeden Kaydet’e tıkla."
           }
         },
         "uk" : {
@@ -131795,7 +131795,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yedeğinizse saklayın."
+            "value" : "Yedeğinse sakla."
           }
         },
         "uk" : {
@@ -135103,7 +135103,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En üst düzey için boş bırakın."
+            "value" : "En üst düzey için boş bırak."
           }
         },
         "uk" : {
@@ -137610,7 +137610,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bağlantılar ve API anahtarınız http:// üzerinden şifrelenmeden gönderilir. Bunu yalnızca kendi bilgisayarınız gibi güvendiğiniz bir ağda kullanın."
+            "value" : "Bağlantılar ve API anahtarın http:// üzerinden şifrelenmeden gönderilir. Bunu yalnızca kendi bilgisayarın gibi güvendiğin bir ağda kullan."
           }
         },
         "uk" : {
@@ -140512,7 +140512,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS ekranın görüntüsünü vermedi. Sistem Ayarları’nda Aktar için Ekran Kaydı iznini kontrol edin ve tekrar deneyin."
+            "value" : "macOS ekranın görüntüsünü vermedi. Sistem Ayarları’nda Aktar için Ekran Kaydı iznini kontrol et ve tekrar dene."
           }
         },
         "uk" : {
@@ -140712,7 +140712,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS, Aktar’ın Flameshot yakalamasını yalnızca Aktar’ın Application Scripts klasöründeki küçük bir betik üzerinden başlatmasına izin verir. Bir kez kurun; sonraki pencere o klasörde açılır."
+            "value" : "macOS, Aktar’ın Flameshot yakalamasını yalnızca Aktar’ın Application Scripts klasöründeki küçük bir betik üzerinden başlatmasına izin verir. Bir kez kur; sonraki pencere o klasörde açılır."
           }
         },
         "uk" : {
@@ -141413,7 +141413,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Başkalarının doğrudan bucket’ınıza dosya gönderebileceği bir bağlantı oluşturun."
+            "value" : "Başkalarının doğrudan bucket’ına dosya gönderebileceği bir bağlantı oluştur."
           }
         },
         "uk" : {
@@ -148928,7 +148928,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Her kuralı aktar-expire-{N}d olarak adlandırın (aktar-expire-1d, aktar-expire-3d gibi); aksi halde Aktar onu tanımaz."
+            "value" : "Her kuralı aktar-expire-{N}d olarak adlandır (aktar-expire-1d, aktar-expire-3d gibi); aksi halde Aktar onu tanımaz."
           }
         },
         "uk" : {
@@ -154842,7 +154842,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buradaki yüklemeler için kısa bağlantı oluşturulmaz. Bir seferliğine başka bir bağlantı kopyalamak için yüklerken Shift’e basılı tutun (Ayarlar › Genel)."
+            "value" : "Buradaki yüklemeler için kısa bağlantı oluşturulmaz. Bir seferliğine başka bir bağlantı kopyalamak için yüklerken Shift’e basılı tut (Ayarlar › Genel)."
           }
         },
         "uk" : {
@@ -156245,7 +156245,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diğer hedeflerinizin hiçbiri kopya tutamaz."
+            "value" : "Diğer hedeflerinin hiçbiri kopya tutamaz."
           }
         },
         "uk" : {
@@ -159852,7 +159852,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Henüz yıldızlı bir şey yok. Seçili yüklemeleri yıldızlamak için S’ye basın."
+            "value" : "Henüz yıldızlı bir şey yok. Seçili yüklemeleri yıldızlamak için S’ye bas."
           }
         },
         "uk" : {
@@ -162457,7 +162457,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eski eklentiler ve Raycast uzantısı yalnızca Default anahtarıyla çalışabilir. Kendi anahtarlarını kullanmaları için onları güncelleyin."
+            "value" : "Eski eklentiler ve Raycast uzantısı yalnızca Default anahtarıyla çalışabilir. Kendi anahtarlarını kullanmaları için onları güncelle."
           }
         },
         "uk" : {
@@ -173990,7 +173990,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX'in History.db veya History.json dosyasını (Windows bilgisayarda Belgeler\\ShareX içinde) ya da bir yedeği (.sxb) seçin. Burada eklenen hedeflere yapılan yüklemeler Aktar’ın geçmişine eklenir."
+            "value" : "ShareX'in History.db veya History.json dosyasını (Windows bilgisayarda Belgeler\\ShareX içinde) ya da bir yedeği (.sxb) seç. Burada eklenen hedeflere yapılan yüklemeler Aktar’ın geçmişine eklenir."
           }
         },
         "uk" : {
@@ -176497,7 +176497,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fiyatlar %@ itibarıyla, vergisiz yaklaşık liste fiyatlarıdır. Sağlayıcınızın faturasını kontrol edin."
+            "value" : "Fiyatlar %@ itibarıyla, vergisiz yaklaşık liste fiyatlarıdır. Sağlayıcının faturasını kontrol et."
           }
         },
         "uk" : {
@@ -178601,7 +178601,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Her üst bilgiyi kendi satırına Ad: değer biçiminde yazın."
+            "value" : "Her üst bilgiyi kendi satırına Ad: değer biçiminde yaz."
           }
         },
         "uk" : {
@@ -178701,7 +178701,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Her sorgu parametresini kendi satırına ad=değer biçiminde yazın."
+            "value" : "Her sorgu parametresini kendi satırına ad=değer biçiminde yaz."
           }
         },
         "uk" : {
@@ -180706,7 +180706,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yüklediğiniz görsellerdeki metni bu cihazda okur, böylece arama onları bulur. Metin bu cihazdan asla ayrılmaz."
+            "value" : "Yüklediğin görsellerdeki metni bu cihazda okur, böylece arama onları bulur. Metin bu cihazdan asla ayrılmaz."
           }
         },
         "uk" : {
@@ -191516,7 +191516,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir galeriye sağ tıklayarak bağlantısına ve daha fazlasına ulaşın."
+            "value" : "Bir galeriye sağ tıklayarak bağlantısına ve daha fazlasına ulaş."
           }
         },
         "uk" : {
@@ -192018,7 +192018,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cetvel: ölçmek için sürükleyin. Çıkmak için M."
+            "value" : "Cetvel: ölçmek için sürükle. Çıkmak için M."
           }
         },
         "uk" : {
@@ -192418,7 +192418,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedefe yüklenen her dosyanın bir kopyası üzerinde, yüklemeden önce çalışır (izlenen klasör dosyaları ve değiştirmeler hariç); argümanları kopyanın yolu, dosya adı ve hedeftir. Kopyayı scriptin bıraktığı haliyle yüklemek için 0 ile çıkın; yeniden adlandırmak için ilk satıra yeni adı yazdırın. Başka her çıkış kodu yüklemeyi durdurur, neden olarak standart hatanın son satırı gösterilir. 30 saniyesi vardır."
+            "value" : "Bu hedefe yüklenen her dosyanın bir kopyası üzerinde, yüklemeden önce çalışır (izlenen klasör dosyaları ve değiştirmeler hariç); argümanları kopyanın yolu, dosya adı ve hedeftir. Kopyayı scriptin bıraktığı haliyle yüklemek için 0 ile çık; yeniden adlandırmak için ilk satıra yeni adı yazdır. Başka her çıkış kodu yüklemeyi durdurur, neden olarak standart hatanın son satırı gösterilir. 30 saniyesi vardır."
           }
         },
         "uk" : {
@@ -193825,7 +193825,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kaydetmek, yakalamayı bu Mac’te tutar; böylece daha sonra yeniden düzenleyebilirsiniz. Hiçbir şey yüklenmez."
+            "value" : "Kaydetmek, yakalamayı bu Mac’te tutar; böylece daha sonra yeniden düzenleyebilirsin. Hiçbir şey yüklenmez."
           }
         },
         "uk" : {
@@ -196428,7 +196428,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alanı yavaşça kaydırın. Bitince Enter, iptal için Esc."
+            "value" : "Alanı yavaşça kaydır. Bitince Enter, iptal için Esc."
           }
         },
         "uk" : {
@@ -198230,7 +198230,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bunun için %@ veya daha az dosya seçin."
+            "value" : "Bunun için %@ veya daha az dosya seç."
           }
         },
         "uk" : {
@@ -198731,7 +198731,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir alan seçip macshot’ta üzerine notlarınızı ekleyin, sonra kopyalayın (⌘C) ya da aşağıdaki klasöre kaydedin. Yüklenen o görsel olur."
+            "value" : "Bir alan seçip macshot’ta üzerine notlarını ekle, sonra kopyala (⌘C) ya da aşağıdaki klasöre kaydet. Yüklenen o görsel olur."
           }
         },
         "uk" : {
@@ -198831,7 +198831,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir alan seçip üzerine notlarınızı ekleyin, sonra Flameshot araç çubuğundaki onay işaretiyle kabul edin. Esc iptal eder."
+            "value" : "Bir alan seçip üzerine notlarını ekle, sonra Flameshot araç çubuğundaki onay işaretiyle kabul et. Esc iptal eder."
           }
         },
         "uk" : {
@@ -198931,7 +198931,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir alan seçin, metni bu Mac’te okunup kopyalanır. Hiçbir şey yüklenmez."
+            "value" : "Bir alan seç, metni bu Mac’te okunup kopyalanır. Hiçbir şey yüklenmez."
           }
         },
         "uk" : {
@@ -199131,7 +199131,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İçinde QR kod olan bir alan seçin. Aktar kodun içeriğini gösterir; web bağlantısı için Bağlantıyı Aç ve Kopyala sunar. Hiçbir şey yüklenmez."
+            "value" : "İçinde QR kod olan bir alan seç. Aktar kodun içeriğini gösterir; web bağlantısı için Bağlantıyı Aç ve Kopyala sunar. Hiçbir şey yüklenmez."
           }
         },
         "uk" : {
@@ -199231,7 +199231,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Metni içeren bir alan seçip tekrar deneyin."
+            "value" : "Metni içeren bir alan seçip tekrar dene."
           }
         },
         "uk" : {
@@ -199331,7 +199331,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodun tamamını içeren bir alan seçip tekrar deneyin."
+            "value" : "Kodun tamamını içeren bir alan seçip tekrar dene."
           }
         },
         "uk" : {
@@ -199531,7 +199531,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir alan seçin. CleanShot düzenleyicisinde açılır: üzerine notlarınızı ekleyin, sonra kopyalayın (⌘C) ya da aşağıdaki klasöre kaydedin. Yüklenen o görsel olur."
+            "value" : "Bir alan seç. CleanShot düzenleyicisinde açılır: üzerine notlarını ekle, sonra kopyala (⌘C) ya da aşağıdaki klasöre kaydet. Yüklenen o görsel olur."
           }
         },
         "uk" : {
@@ -199631,7 +199631,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir alan seçin. Shottr düzenleyicisinde açılır: üzerine notlarınızı ekleyin, sonra araç çubuğundaki Kopyala düğmesine tıklayın ya da aşağıdaki klasöre kaydedin (⌘S). Yüklenen o görsel olur."
+            "value" : "Bir alan seç. Shottr düzenleyicisinde açılır: üzerine notlarını ekle, sonra araç çubuğundaki Kopyala düğmesine tıkla ya da aşağıdaki klasöre kaydet (⌘S). Yüklenen o görsel olur."
           }
         },
         "uk" : {
@@ -204935,7 +204935,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX bu anahtarı Windows için şifreledi. Sağlayıcınızdan yapıştırın veya Windows bilgisayarda içe aktarıp Başka Cihaza Aktar’ı kullanın."
+            "value" : "ShareX bu anahtarı Windows için şifreledi. Sağlayıcından yapıştır veya Windows bilgisayarda içe aktarıp Başka Cihaza Aktar’ı kullan."
           }
         },
         "uk" : {
@@ -215453,7 +215453,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adım adım bir kılavuz başlatır: her yakalama açıklamalı, numaralı bir adım olur. Bitirip kılavuzu tek sayfa olarak yüklemek için yeniden basın."
+            "value" : "Adım adım bir kılavuz başlatır: her yakalama açıklamalı, numaralı bir adım olur. Bitirip kılavuzu tek sayfa olarak yüklemek için yeniden bas."
           }
         },
         "uk" : {
@@ -221861,7 +221861,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu %@ tutuyor, burada bir ZIP’in alabileceği %@ sınırından fazla. Daha az dosya seçin."
+            "value" : "Bu %@ tutuyor, burada bir ZIP’in alabileceği %@ sınırından fazla. Daha az dosya seç."
           }
         },
         "uk" : {
@@ -221961,7 +221961,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İçindeki %lld yükleme geçmişinizde ve depolamanızda kalır."
+            "value" : "İçindeki %lld yükleme geçmişinde ve depolamanda kalır."
           }
         },
         "uk" : {
@@ -222261,7 +222261,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yüklemelerin gideceği klasörün yolu dahil adresi. Nextcloud ve ownCloud için: https://sunucunuz/remote.php/dav/files/kullanici-adiniz/klasor"
+            "value" : "Yüklemelerin gideceği klasörün yolu dahil adresi. Nextcloud ve ownCloud için: https://sunucun/remote.php/dav/files/kullanici-adin/klasor"
           }
         },
         "uk" : {
@@ -224361,7 +224361,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Altyazı dosyası bucket'tan silinir ve sayfa artık onları göstermez. Dosyayı daha sonra yeniden yazıya dökebilirsiniz."
+            "value" : "Altyazı dosyası bucket'tan silinir ve sayfa artık onları göstermez. Dosyayı daha sonra yeniden yazıya dökebilirsin."
           }
         },
         "uk" : {
@@ -225362,7 +225362,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Özel alan adı ShareX sözdizimi kullanıyor, bu yüzden genel temel URL’yi kendiniz girin."
+            "value" : "Özel alan adı ShareX sözdizimi kullanıyor, bu yüzden genel temel URL’yi kendin gir."
           }
         },
         "uk" : {
@@ -229563,7 +229563,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "CleanShot X ilk seferde başka uygulamaların onu yönetip yönetemeyeceğini sorar: “Launch & Allow”a tıklayın."
+            "value" : "CleanShot X ilk seferde başka uygulamaların onu yönetip yönetemeyeceğini sorar: “Launch & Allow”a tıkla."
           }
         },
         "uk" : {
@@ -229663,7 +229663,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shottr ilk seferde derin bağlantıları açmayı sorar: “OK”e tıklayın, sonra yeniden yakalayın."
+            "value" : "Shottr ilk seferde derin bağlantıları açmayı sorar: “OK”e tıkla, sonra yeniden yakala."
           }
         },
         "uk" : {
@@ -232564,7 +232564,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bağlantı kısaltıcının adresi http:// kullanıyor. Yine de kullanmak için “Güvenli olmayan HTTP’ye izin ver”i açın."
+            "value" : "Bağlantı kısaltıcının adresi http:// kullanıyor. Yine de kullanmak için “Güvenli olmayan HTTP’ye izin ver”i aç."
           }
         },
         "uk" : {
@@ -236664,7 +236664,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Her hedefte aynı klasör. En üst düzey için boş bırakın."
+            "value" : "Her hedefte aynı klasör. En üst düzey için boş bırak."
           }
         },
         "uk" : {
@@ -238064,7 +238064,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunucu yüklemeyi %@ adresine yönlendirdi. İstek URL’si olarak o adresi kullanın."
+            "value" : "Sunucu yüklemeyi %@ adresine yönlendirdi. İstek URL’si olarak o adresi kullan."
           }
         },
         "uk" : {
@@ -238464,7 +238464,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunucu yüklemeyi reddetti (%lld). Token’ı kontrol edin."
+            "value" : "Sunucu yüklemeyi reddetti (%lld). Token’ı kontrol et."
           }
         },
         "uk" : {
@@ -241966,7 +241966,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Görsellerinizden okunan metin bu Mac’ten silinir. Dizini yeniden oluşturana kadar arama onu bulmaz."
+            "value" : "Görsellerinden okunan metin bu Mac’ten silinir. Dizini yeniden oluşturana kadar arama onu bulmaz."
           }
         },
         "uk" : {
@@ -242266,7 +242266,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Token, ayarlarında değil, bu hedefin anahtarlarıyla birlikte Anahtar Zinciri’nizde saklanır."
+            "value" : "Token, ayarlarında değil, bu hedefin anahtarlarıyla birlikte Anahtar Zinciri’nde saklanır."
           }
         },
         "uk" : {
@@ -242366,7 +242366,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Token, hedefin ayarlarında değil, Anahtar Zinciri’nizde saklanır."
+            "value" : "Token, hedefin ayarlarında değil, Anahtar Zinciri’nde saklanır."
           }
         },
         "uk" : {
@@ -242967,7 +242967,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ekran görüntüsünü alan araç. CleanShot X, Shottr, macshot ya da Flameshot gibi bir düzenleyiciyle görseli yüklemeden önce üzerine not ekleyebilirsiniz."
+            "value" : "Ekran görüntüsünü alan araç. CleanShot X, Shottr, macshot ya da Flameshot gibi bir düzenleyiciyle görseli yüklemeden önce üzerine not ekleyebilirsin."
           }
         },
         "uk" : {
@@ -246167,7 +246167,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu adres https değil. Yine de kullanmak için “Güvenli Olmayan HTTP’ye İzin Ver” seçeneğini açın."
+            "value" : "Bu adres https değil. Yine de kullanmak için “Güvenli Olmayan HTTP’ye İzin Ver” seçeneğini aç."
           }
         },
         "uk" : {
@@ -246267,7 +246267,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu bucket tarayıcıların yükleme yapmasına izin vermiyor. CORS ayarlarında %@ kaynağından PUT'a izin verip yeniden deneyin."
+            "value" : "Bu bucket tarayıcıların yükleme yapmasına izin vermiyor. CORS ayarlarında %@ kaynağından PUT'a izin verip yeniden dene."
           }
         },
         "uk" : {
@@ -246768,7 +246768,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu koleksiyon boş. Yüklemeleri buraya sürükleyin veya Koleksiyona Ekle’yi kullanın."
+            "value" : "Bu koleksiyon boş. Yüklemeleri buraya sürükle veya Koleksiyona Ekle’yi kullan."
           }
         },
         "uk" : {
@@ -246968,7 +246968,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu yapılandırma istekleri http:// üzerinden gönderiyor. Yine de içe aktarmak için “Güvenli olmayan HTTP’ye izin ver” seçeneğini açın."
+            "value" : "Bu yapılandırma istekleri http:// üzerinden gönderiyor. Yine de içe aktarmak için “Güvenli olmayan HTTP’ye izin ver” seçeneğini aç."
           }
         },
         "uk" : {
@@ -247068,7 +247068,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu yapılandırma API token’ınızı **%@** adresine gönderecek."
+            "value" : "Bu yapılandırma API token’ını **%@** adresine gönderecek."
           }
         },
         "uk" : {
@@ -247168,7 +247168,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu yapılandırma bağlantılarınızı **%@** adresine gönderecek."
+            "value" : "Bu yapılandırma bağlantılarını **%@** adresine gönderecek."
           }
         },
         "uk" : {
@@ -247969,7 +247969,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedefin bucket’ında bu süre için henüz kural yok. Aktar ayarlarında hedefi açın ve Otomatik Silme altında Tekrar Kontrol Et’e tıklayın."
+            "value" : "Bu hedefin bucket’ında bu süre için henüz kural yok. Aktar ayarlarında hedefi aç ve Otomatik Silme altında Tekrar Kontrol Et’e tıkla."
           }
         },
         "uk" : {
@@ -251070,7 +251070,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu anahtar bucket’ın ayarlarını değiştiremiyor, bu yüzden Aktar kuralı kendisi ekleyemedi. Aşağıdaki kuralı sağlayıcınızın panelinden ekleyin, sonra Kuralı Ekledim’i seçin."
+            "value" : "Bu anahtar bucket’ın ayarlarını değiştiremiyor, bu yüzden Aktar kuralı kendisi ekleyemedi. Aşağıdaki kuralı sağlayıcının panelinden ekle, sonra Kuralı Ekledim’i seç."
           }
         },
         "uk" : {
@@ -251170,7 +251170,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu anahtar bucket'ın ayarlarını değiştiremiyor, bu yüzden Aktar kuralı kendisi ekleyemedi. Cloudflare panelinde R2 > %@ > Settings > CORS Policy bölümünü açın, aşağıdaki kuralı ekleyin, sonra Kuralı Ekledim'i seçin."
+            "value" : "Bu anahtar bucket'ın ayarlarını değiştiremiyor, bu yüzden Aktar kuralı kendisi ekleyemedi. Cloudflare panelinde R2 > %@ > Settings > CORS Policy bölümünü aç, aşağıdaki kuralı ekle, sonra Kuralı Ekledim'i seç."
           }
         },
         "uk" : {
@@ -254772,7 +254772,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu yükleyici eski bir ShareX sürümü için hazırlanmış. ShareX 13 veya sonrasında açıp yeniden dışa aktarın."
+            "value" : "Bu yükleyici eski bir ShareX sürümü için hazırlanmış. ShareX 13 veya sonrasında açıp yeniden dışa aktar."
           }
         },
         "uk" : {
@@ -254872,7 +254872,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu yükleyici dosyalarınızı ve token’ınızı **%@** adresine gönderecek."
+            "value" : "Bu yükleyici dosyalarını ve token’ını **%@** adresine gönderecek."
           }
         },
         "uk" : {
@@ -254972,7 +254972,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu yükleyici dosyalarınızı **%@** adresine gönderecek."
+            "value" : "Bu yükleyici dosyalarını **%@** adresine gönderecek."
           }
         },
         "uk" : {
@@ -259579,7 +259579,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deneyin: görsel yüklenir ve bağlantısı kopyalanır."
+            "value" : "Dene: görsel yüklenir ve bağlantısı kopyalanır."
           }
         },
         "uk" : {
@@ -262884,7 +262884,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bilinmiyor, fiyat belirleyin"
+            "value" : "Bilinmiyor, fiyat belirle"
           }
         },
         "uk" : {
@@ -272004,7 +272004,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yol, üst bilgiler, sorgu veya gövdede bağlantı için {url}, token için {token} kullanın. Kısa bağlantı ve kimlik, JSON yanıtından data.link veya items.0.id gibi noktalı yollarla okunur; silmek için hem silme yolu hem kimlik gerekir."
+            "value" : "Yol, üst bilgiler, sorgu veya gövdede bağlantı için {url}, token için {token} kullan. Kısa bağlantı ve kimlik, JSON yanıtından data.link veya items.0.id gibi noktalı yollarla okunur; silmek için hem silme yolu hem kimlik gerekir."
           }
         },
         "uk" : {
@@ -272204,7 +272204,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En fazla 60 karakterlik bir ad kullanın."
+            "value" : "En fazla 60 karakterlik bir ad kullan."
           }
         },
         "uk" : {
@@ -272604,7 +272604,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En fazla %lld karakter kullanın."
+            "value" : "En fazla %lld karakter kullan."
           }
         },
         "uk" : {
@@ -283423,7 +283423,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Token’ın gideceği yere {token} yazın, örneğin bir Authorization header’ında Bearer {token}. {filename}, {basename}, {ext} ve {mime} gönderilen dosyayı belirtir."
+            "value" : "Token’ın gideceği yere {token} yaz, örneğin bir Authorization header’ında Bearer {token}. {filename}, {basename}, {ext} ve {mime} gönderilen dosyayı belirtir."
           }
         },
         "uk" : {
@@ -284827,7 +284827,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld koleksiyonunuz var, olabilecek en fazla sayı. Önce birini silin."
+            "value" : "%lld koleksiyonun var, olabilecek en fazla sayı. Önce birini sil."
           }
         },
         "uk" : {
@@ -284927,7 +284927,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld etiketiniz var, olabilecek en fazla sayı. Önce birini silin."
+            "value" : "%lld etiketin var, olabilecek en fazla sayı. Önce birini sil."
           }
         },
         "uk" : {
@@ -286029,7 +286029,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fiyatınız."
+            "value" : "Fiyatın."
           }
         },
         "uk" : {

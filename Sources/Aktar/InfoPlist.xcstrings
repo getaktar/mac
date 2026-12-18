@@ -93,7 +93,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar, diğer cihazından paylaşılan bir hedefin QR kodunu taramak için kamerayı kullanır. Ayrıca açtığınızda ekran kayıtlarındaki kamera baloncuğu için."
+            "value" : "Aktar, diğer cihazından paylaşılan bir hedefin QR kodunu taramak için kamerayı kullanır. Ayrıca açtığında ekran kayıtlarındaki kamera baloncuğu için."
           }
         },
         "uk" : {
@@ -214,7 +214,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kayıtlar için açtığınızda Aktar mikrofonunuzu ekran kaydına kaydeder."
+            "value" : "Kayıtlar için açtığında Aktar mikrofonunu ekran kaydına kaydeder."
           }
         },
         "uk" : {
@@ -322,7 +322,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar, yüklediğiniz videolar ve sesler için altyazı oluşturur. Konuşma yalnızca bu Mac'te tanınır: Aktar sesi Apple'a ya da başka birine göndermez."
+            "value" : "Aktar, yüklediğin videolar ve sesler için altyazı oluşturur. Konuşma yalnızca bu Mac'te tanınır: Aktar sesi Apple'a ya da başka birine göndermez."
           }
         },
         "uk" : {
