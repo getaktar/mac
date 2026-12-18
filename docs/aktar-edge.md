@@ -526,8 +526,12 @@ unguessable, and the setup sheet recommends a custom domain.
   Download Limit) shows "Used up" on its link row once the limit is used up,
   and its details then offer no way to copy, share, show as a QR code or
   open that link (toolbar, more menu, preview's Open in Browser included).
-  Once the app knows it's used up (a `GET limits` answer this session),
-  the same goes for the record's list row menu, bulk Copy URLs / Markdown
+  Once the app knows it's used up (seen used up in a `GET limits` answer,
+  kept across launches: a used-up link never comes back, so each app keeps
+  the keys it has seen used up in its own data (Mac: `edge-used-up.json`
+  next to `edge-links.json`, a JSON array of keys; desktop and mobile in
+  their own app data) and drops a key when its record is deleted for good;
+  the same on all three apps), the same goes for the record's list row menu, bulk Copy URLs / Markdown
   (skipped) and the menu bar or tray panel's recent row, and a table
   layout's Link column (Mac's Table) says "Used up" with no Copy button
   instead of "Public". When every

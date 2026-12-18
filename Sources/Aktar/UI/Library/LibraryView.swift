@@ -1935,7 +1935,7 @@ private struct UploadDetailView: View {
             guard record.edgeLimit != nil else { return }
             do {
                 let limit = try await appState.uploadManager.edgeOwnLimit(of: record)
-                EdgeOwnLimitState.shared.set(EdgeLimit.isUsedUp(limit), for: record.id)
+                EdgeOwnLimitState.shared.set(EdgeLimit.isUsedUp(limit), for: record)
             } catch {
                 // No answer keeps today's row.
             }

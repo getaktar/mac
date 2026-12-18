@@ -417,12 +417,48 @@ final class EdgeLinksTests: XCTestCase {
         let plain = UploadRecord(localFilename: "b.png", objectKey: "b.png", publicURLString: "https://e.example.com/b.png",
                                  destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
         XCTAssertFalse(state.isUsedUp(limited), "not known yet")
-        state.set(false, for: limited.id)
+        state.set(false, for: limited)
         XCTAssertFalse(state.isUsedUp(limited))
-        state.set(true, for: limited.id)
+        state.set(true, for: limited)
         XCTAssertTrue(state.isUsedUp(limited))
-        state.set(true, for: plain.id)
+        state.set(true, for: plain)
         XCTAssertFalse(state.isUsedUp(plain), "only a record uploaded with a Download Limit")
+    }
+
+    /// A used-up link never comes back: the keys seen used up are kept
+    /// across launches, and a key leaves the list when its record is
+    /// deleted for good. A list that isn't an array of strings reads empty.
+    @MainActor
+    func testUsedUpKeysAreKeptAcrossLaunches() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("edge-used-up.json")
+        let limited = UploadRecord(localFilename: "a.png", objectKey: "aktar-limited/k/a.png", publicURLString: "https://e.example.com/aktar-limited/k/a.png",
+                                   destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
+        limited.edgeLimit = 1
+        let other = UploadRecord(localFilename: "b.png", objectKey: "aktar-limited/j/b.png", publicURLString: "https://e.example.com/aktar-limited/j/b.png",
+                                 destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
+        other.edgeLimit = 2
+
+        let first = EdgeOwnLimitState(fileURL: file)
+        first.set(true, for: limited)
+        first.set(false, for: other)
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String], ["aktar-limited/k/a.png"])
+
+        let relaunched = EdgeOwnLimitState(fileURL: file)
+        XCTAssertTrue(relaunched.isUsedUp(limited), "known after a relaunch without asking again")
+        XCTAssertFalse(relaunched.isUsedUp(other))
+        XCTAssertEqual(relaunched.copyable([limited, other]).map(\.id), [other.id])
+
+        relaunched.forget(key: limited.objectKey)
+        XCTAssertFalse(relaunched.isUsedUp(limited))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "nothing left: no file")
+        XCTAssertFalse(EdgeOwnLimitState(fileURL: file).isUsedUp(limited))
+
+        try Data(#"{"a":1}"#.utf8).write(to: file)
+        XCTAssertTrue(EdgeOwnLimitState(fileURL: file).usedUpKeys.isEmpty)
+        try Data(#"["aktar-limited/k/a.png", 3, ""]"#.utf8).write(to: file)
+        XCTAssertEqual(EdgeOwnLimitState(fileURL: file).usedUpKeys, ["aktar-limited/k/a.png"])
     }
 
     /// Bulk Copy URLs / Markdown skip a used-up own link; with every one
@@ -436,7 +472,7 @@ final class EdgeLinksTests: XCTestCase {
         let plain = UploadRecord(localFilename: "b.png", objectKey: "b.png", publicURLString: "https://e.example.com/b.png",
                                  destinationID: UUID(), destinationName: "d", mimeType: "image/png", byteSize: 1)
         XCTAssertEqual(state.copyable([limited, plain]).map(\.id), [limited.id, plain.id], "not known yet: copied")
-        state.set(true, for: limited.id)
+        state.set(true, for: limited)
         XCTAssertEqual(state.copyable([limited, plain]).map(\.id), [plain.id])
         XCTAssertTrue(state.copyable([limited]).isEmpty)
     }

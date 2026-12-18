@@ -90,6 +90,7 @@ extension UploadManager {
     func forgetOnEdge(_ record: UploadRecord, pageGone: Bool, destination: DestinationConfig, provider: any StorageBackend) {
         let entries = EdgeLinkStore.shared.links(for: record.id)
         EdgeLinkStore.shared.removeAll(recordID: record.id)
+        EdgeOwnLimitState.shared.forget(key: record.objectKey)
         startEdgeCleanup(EdgeCleanup(destinationId: destination.id, recordId: record.id, objectKey: record.objectKey,
                                      sharePageKey: pageGone ? record.sharePageKey : nil, copies: entries, forgetOwn: true),
                          destination: destination, provider: provider)

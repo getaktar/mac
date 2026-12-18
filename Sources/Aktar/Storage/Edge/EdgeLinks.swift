@@ -567,21 +567,63 @@ enum EdgeOwnLimitRow {
 /// a Download Limit, so the details (link row, toolbar, more menu, preview),
 /// the zoomed preview, the context menu and Command-C agree: once the own
 /// link is used up, none of them copy, share, show or open it. Not known
-/// (never asked, or no answer) keeps today's actions.
+/// (never asked, or no answer) keeps today's actions. A used-up link never
+/// comes back, so the keys seen used up are kept across launches
+/// (`edge-used-up.json` next to `edge-links.json`, a JSON array of keys);
+/// a key leaves the list when its record is deleted for good.
 @MainActor
 @Observable
 final class EdgeOwnLimitState {
-    static let shared = EdgeOwnLimitState()
+    static let shared = EdgeOwnLimitState(fileURL: EdgeOwnLimitState.defaultURL)
 
     private(set) var usedUp: [UUID: Bool] = [:]
+    /// Limited keys seen used up, this launch or an earlier one.
+    private(set) var usedUpKeys: Set<String> = []
+    @ObservationIgnored private let fileURL: URL?
 
-    func set(_ value: Bool, for id: UUID) {
-        usedUp[id] = value
+    /// Without a file (tests): this launch only.
+    init(fileURL: URL? = nil) {
+        self.fileURL = fileURL
+        if let fileURL, let data = try? Data(contentsOf: fileURL) {
+            usedUpKeys = Self.decode(data)
+        }
+    }
+
+    static var defaultURL: URL {
+        EdgeLinkStore.defaultURL.deletingLastPathComponent().appendingPathComponent("edge-used-up.json")
+    }
+
+    /// Anything but an array of strings reads as empty; other items are skipped.
+    static func decode(_ data: Data) -> Set<String> {
+        guard let items = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [] }
+        return Set(items.compactMap { $0 as? String }.filter { !$0.isEmpty })
+    }
+
+    func set(_ value: Bool, for record: UploadRecord) {
+        usedUp[record.id] = value
+        if value, record.edgeLimit != nil, usedUpKeys.insert(record.objectKey).inserted { save() }
+    }
+
+    /// The record was deleted for good: its key won't be asked about again.
+    func forget(key: String) {
+        if usedUpKeys.remove(key) != nil { save() }
     }
 
     /// Whether the record's own link is known to be used up.
     func isUsedUp(_ record: UploadRecord) -> Bool {
-        EdgeOwnLimitRow.showsUsedUp(edgeLimit: record.edgeLimit, usedUp: usedUp[record.id])
+        let known = usedUp[record.id] == true || usedUpKeys.contains(record.objectKey) ? true : usedUp[record.id]
+        return EdgeOwnLimitRow.showsUsedUp(edgeLimit: record.edgeLimit, usedUp: known)
+    }
+
+    private func save() {
+        guard let fileURL else { return }
+        if usedUpKeys.isEmpty {
+            try? FileManager.default.removeItem(at: fileURL)
+            return
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: usedUpKeys.sorted(), options: [.prettyPrinted, .withoutEscapingSlashes]) else { return }
+        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: fileURL, options: .atomic)
     }
 
     /// What bulk Copy URLs / Copy Markdown copy: the records whose own link
