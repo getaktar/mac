@@ -67767,21 +67767,87 @@
     "Copied %lld temporary links." : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld temporäre Links kopiert."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld temporärer Link kopiert."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld temporäre Links kopiert."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied %lld temporary link."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied %lld temporary links."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se copiaron %lld enlaces temporales."
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se copiaron %lld enlaces temporales."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se copió %lld enlace temporal."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se copiaron %lld enlaces temporales."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld liens temporaires copiés."
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld liens temporaires copiés."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lien temporaire copié."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld liens temporaires copiés."
+                }
+              }
+            }
           }
         },
         "id" : {
@@ -67791,9 +67857,27 @@
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiati %lld link temporanei."
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copiati %lld link temporanei."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copiato %lld link temporaneo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copiati %lld link temporanei."
+                }
+              }
+            }
           }
         },
         "ja" : {
@@ -67809,9 +67893,21 @@
           }
         },
         "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld tijdelijke links gekopieerd."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tijdelijke link gekopieerd."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tijdelijke links gekopieerd."
+                }
+              }
+            }
           }
         },
         "pl" : {
@@ -67821,9 +67917,27 @@
           }
         },
         "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld links temporários copiados."
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld links temporários copiados."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld link temporário copiado."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld links temporários copiados."
+                }
+              }
+            }
           }
         },
         "ru" : {
@@ -121026,7 +121140,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX, PicGo veya uPic’ten içe aktar…"
+            "value" : "ShareX, PicGo veya uPic’ten İçe Aktar…"
           }
         },
         "uk" : {
@@ -163479,21 +163593,87 @@
     "One page with %lld files. The files stay where they are." : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine Seite mit %lld Dateien. Die Dateien bleiben, wo sie sind."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Eine Seite mit %lld Datei. Die Datei bleibt, wo sie ist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Eine Seite mit %lld Dateien. Die Dateien bleiben, wo sie sind."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "One page with %lld file. The file stays where it is."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "One page with %lld files. The files stay where they are."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una página con %lld archivos. Los archivos se quedan donde están."
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Una página con %lld archivos. Los archivos se quedan donde están."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Una página con %lld archivo. El archivo se queda donde está."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Una página con %lld archivos. Los archivos se quedan donde están."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une page avec %lld fichiers. Les fichiers restent où ils sont."
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Une page avec %lld fichiers. Les fichiers restent où ils sont."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Une page avec %lld fichier. Le fichier reste où il est."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Une page avec %lld fichiers. Les fichiers restent où ils sont."
+                }
+              }
+            }
           }
         },
         "id" : {
@@ -163503,9 +163683,27 @@
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una pagina con %lld file. I file restano dove sono."
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Una pagina con %lld file. I file restano dove sono."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Una pagina con %lld file. Il file resta dove si trova."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Una pagina con %lld file. I file restano dove sono."
+                }
+              }
+            }
           }
         },
         "ja" : {
@@ -163521,9 +163719,21 @@
           }
         },
         "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eén pagina met %lld bestanden. De bestanden blijven waar ze zijn."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Eén pagina met %lld bestand. Het bestand blijft waar het is."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Eén pagina met %lld bestanden. De bestanden blijven waar ze zijn."
+                }
+              }
+            }
           }
         },
         "pl" : {
@@ -163533,9 +163743,27 @@
           }
         },
         "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uma página com %lld arquivos. Os arquivos continuam onde estão."
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Uma página com %lld arquivos. Os arquivos continuam onde estão."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Uma página com %lld arquivo. O arquivo continua onde está."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Uma página com %lld arquivos. Os arquivos continuam onde estão."
+                }
+              }
+            }
           }
         },
         "ru" : {
