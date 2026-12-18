@@ -437,7 +437,7 @@ final class LibraryActions {
             guard !list.isEmpty else { return }
             confirmation = Confirmation(
                 title: String(localized: "None of these can be used for this"),
-                message: String(localized: "Used up"),
+                message: String(localized: "\(String(localized: "Used up")) (\(list.count))"),
                 confirmTitle: String(localized: "OK"), destructive: false, isInfo: true, perform: {}
             )
             return
