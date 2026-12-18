@@ -152,7 +152,11 @@ enum LibraryBytes {
 /// A thumbnail that fills its frame: the image cropped, or a tile with
 /// the file's kind (PDF, MD, ZIP) when there's no picture.
 struct LibraryFillThumbnail: View {
-    @Environment(AppState.self) private var appState
+    /// Optional: a Table cell can be laid out in a host that hasn't got the
+    /// window's environment (while rows go away after a delete), and a
+    /// required `AppState` there is a crash. Without it the thumbnail just
+    /// isn't loaded.
+    @Environment(AppState.self) private var appState: AppState?
     let record: UploadRecord
     var contentMode: ContentMode = .fill
 
@@ -169,6 +173,7 @@ struct LibraryFillThumbnail: View {
         }
         .clipped()
         .task(id: record.id) {
+            guard let appState else { return }
             guard let destination = appState.destinationStore.destination(for: record), destination.id == record.destinationID else {
                 if appState.sync.isEnabled { await RemoteThumbnailLoader.shared.loadSyncedThumbnail(for: record) }
                 return
@@ -268,6 +273,7 @@ struct LibrarySelectionBar: View {
                 Button { context.actions.sheet = .addTags(selected.map(\.id)) } label: { label("Tag", "tag", titled: tagTitled) }
                 Menu {
                     LibraryBulkMenu(actions: context.actions, ids: selected.map(\.id))
+                        .environment(context.actions.appState)
                 } label: {
                     label("More", "ellipsis.circle", titled: moreTitled)
                 }

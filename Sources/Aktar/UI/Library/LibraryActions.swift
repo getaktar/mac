@@ -687,31 +687,20 @@ struct LibraryActionsPresenter: ViewModifier {
             .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.2), value: actions.notice?.id)
             .sheet(item: Binding(get: { actions.progress.map(ProgressBox.init) }, set: { if $0 == nil { actions.progress = nil } })) { box in
                 BulkProgressSheet(progress: box.progress)
+                    .environment(actions.appState)
             }
             .sheet(item: $actions.report) { report in
                 BulkReportSheet(report: report, retry: actions.retry.map { retry in { retry(report.failed.map(\.id)) } }) {
                     actions.report = nil
                 }
+                .environment(actions.appState)
             }
             .sheet(item: $actions.sheet) { sheet in
-                switch sheet {
-                case .addTags(let ids):
-                    AddTagsSheet { names in actions.addTags(names, to: ids) }
-                case .move(let ids):
-                    MoveToFolderSheet(actions: actions, ids: ids)
-                case .gallery(let ids):
-                    GallerySheet(actions: actions, ids: ids)
-                case .newCollection(let ids):
-                    NameSheet(title: "New Collection", prompt: "Collection name", confirm: "Create") { name in
-                        actions.createCollection(named: name, adding: ids)
-                    }
-                case .bucketMove(let model, let keys):
-                    NameSheet(title: "Move to Folder", prompt: "Folder (empty for the top level)", confirm: "Move\u{2026}", allowsEmpty: true) { folder in
-                        actions.bucketMove(keys, model: model, folder: BulkKeys.normalizedFolder(folder))
-                    }
-                case .bucketGallery(let model, let objects):
-                    BucketGallerySheet(actions: actions, model: model, objects: objects)
-                }
+                sheetContent(sheet)
+                    // Every layout (Table, Grid, Calendar...) presents through
+                    // here; the sheets get AppState from the actions, not
+                    // from whichever view's environment they open over.
+                    .environment(actions.appState)
             }
             .alert(
                 actions.confirmation?.title ?? "",
@@ -725,6 +714,28 @@ struct LibraryActionsPresenter: ViewModifier {
             } message: { confirmation in
                 Text(confirmation.message)
             }
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: LibraryActions.Sheet) -> some View {
+        switch sheet {
+        case .addTags(let ids):
+            AddTagsSheet { names in actions.addTags(names, to: ids) }
+        case .move(let ids):
+            MoveToFolderSheet(actions: actions, ids: ids)
+        case .gallery(let ids):
+            GallerySheet(actions: actions, ids: ids)
+        case .newCollection(let ids):
+            NameSheet(title: "New Collection", prompt: "Collection name", confirm: "Create") { name in
+                actions.createCollection(named: name, adding: ids)
+            }
+        case .bucketMove(let model, let keys):
+            NameSheet(title: "Move to Folder", prompt: "Folder (empty for the top level)", confirm: "Move\u{2026}", allowsEmpty: true) { folder in
+                actions.bucketMove(keys, model: model, folder: BulkKeys.normalizedFolder(folder))
+            }
+        case .bucketGallery(let model, let objects):
+            BucketGallerySheet(actions: actions, model: model, objects: objects)
+        }
     }
 
     private struct ProgressBox: Identifiable {

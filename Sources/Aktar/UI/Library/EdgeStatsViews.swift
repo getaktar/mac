@@ -52,19 +52,21 @@ struct EdgeStatsSection: View {
 struct EdgeViewsCell: View {
     let record: UploadRecord
 
-    @Environment(AppState.self) private var appState
+    /// Optional, like `LibraryFillThumbnail`'s: a Table cell may be laid
+    /// out without the window's environment; then the cell stays empty.
+    @Environment(AppState.self) private var appState: AppState?
 
     var body: some View {
-        let destination = appState.destinationStore.destination(for: record)
+        let destination = appState?.destinationStore.destination(for: record)
         Group {
-            switch EdgeStatsCache.shared.entry(for: record, destination: destination) {
+            switch appState == nil ? nil : EdgeStatsCache.shared.entry(for: record, destination: destination) {
             case .counted(let stats)?:
                 Text(stats.views.formatted())
             case .failed?:
                 Text(verbatim: "-").foregroundStyle(.tertiary)
             case .loading?:
                 Text(verbatim: "")
-                    .task(id: record.id) { EdgeStatsCache.shared.request([record], store: appState.destinationStore) }
+                    .task(id: record.id) { if let appState { EdgeStatsCache.shared.request([record], store: appState.destinationStore) } }
             case nil:
                 Text(verbatim: "")
             }

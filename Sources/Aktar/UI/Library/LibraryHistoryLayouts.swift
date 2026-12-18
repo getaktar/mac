@@ -128,6 +128,10 @@ struct LibraryTableLayout: View {
                     }
                     .contextMenu { context.menu(record) }
                     .draggable(context.dragPayload(for: record))
+                    // A cell can be laid out in a host without the window's
+                    // environment while rows go away after a delete; its
+                    // views and menu read AppState, so it's handed on here.
+                    .environment(appState)
                 }
                 .width(min: 200, ideal: 340)
                 TableColumn("Destination", value: \.destinationName) { record in
@@ -156,6 +160,7 @@ struct LibraryTableLayout: View {
                 // for destinations without it.
                 TableColumn("Views") { record in
                     EdgeViewsCell(record: record)
+                        .environment(appState)
                 }
                 .width(min: 44, ideal: 60)
             }
