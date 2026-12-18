@@ -473,11 +473,23 @@ final class LibraryActions {
     // MARK: - Bucket browser (3.8)
 
     func bucketTemporaryLinks(_ keys: [String], model: BucketBrowserModel, duration: TemporaryLinkDuration) {
+        // Limited keys get no temporary link (docs/aktar-edge.md, E2): say
+        // how many were skipped, and don't copy nothing when that's all.
+        let limited = keys.filter(EdgeLimits.isLimited).count
+        let skipped = limited > 0 ? BulkReason.downloadLimit.phrase(count: limited) : nil
+        if limited == keys.count {
+            confirmation = Confirmation(
+                title: String(localized: "None of these can be used for this"),
+                message: skipped ?? "",
+                confirmTitle: String(localized: "OK"), destructive: false, isInfo: true, perform: {}
+            )
+            return
+        }
         Task {
             do {
                 let (text, count) = try await manager.temporaryLinks(keys: keys, in: model.destination, duration: duration)
                 ClipboardService.copy(text)
-                show(String(localized: "Copied \(count) temporary links."))
+                show([String(localized: "Copied \(count) temporary links."), skipped].compactMap { $0 }.joined(separator: " "))
             } catch {
                 show(BulkReport.shortReason(error))
             }
@@ -523,8 +535,13 @@ final class LibraryActions {
                 let result = try await manager.shareAsGallery(objects: objects, in: model.destination, deleteAfterDays: deleteAfterDays)
                 ClipboardService.copy(result.copiedText)
                 self.progress = nil
+                var message = String(localized: "Gallery link copied.")
+                let limited = objects.filter { EdgeLimits.isLimited($0.key) }.count
+                if limited > 0 {
+                    message += " " + String(localized: "\(limited) left out: \(BulkReason.downloadLimit.phrase(count: limited)).")
+                }
                 let gallery = result.gallery
-                show(String(localized: "Gallery link copied."), undo: { [weak self] in
+                show(message, undo: { [weak self] in
                     Task { try? await self?.manager.deleteGalleryPage(gallery) }
                 }, actionName: String(localized: "Share as Gallery"))
             } catch {
@@ -1032,11 +1049,18 @@ struct BucketGallerySheet: View {
 
     var body: some View {
         let durations = ExpiryRuleStore.shared.durations(model.destination.id)
+        // Limited keys are left out (docs/aktar-edge.md, E2).
+        let members = objects.filter { !EdgeLimits.isLimited($0.key) }
+        let limited = objects.count - members.count
         VStack(alignment: .leading, spacing: 12) {
             Text("Share as Gallery").font(.headline)
-            Text("One page with \(min(objects.count, BulkAction.maxGalleryItems)) files. The files stay where they are.")
+            Text("One page with \(min(members.count, BulkAction.maxGalleryItems)) files. The files stay where they are.")
                 .font(.callout).foregroundStyle(.secondary)
-            if objects.count > BulkAction.maxGalleryItems {
+            if limited > 0 {
+                Text("\(limited) of \(objects.count) are left out: \(BulkReason.downloadLimit.phrase(count: limited)).")
+                    .font(.callout).foregroundStyle(.orange)
+            }
+            if members.count > BulkAction.maxGalleryItems {
                 Text("A gallery holds at most \(BulkAction.maxGalleryItems) files. Select fewer.").font(.callout).foregroundStyle(.orange)
             }
             if !durations.isEmpty {
@@ -1052,7 +1076,7 @@ struct BucketGallerySheet: View {
                     actions.bucketGallery(objects, model: model, deleteAfterDays: days == 0 ? nil : days)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(objects.count > BulkAction.maxGalleryItems)
+                .disabled(members.isEmpty || members.count > BulkAction.maxGalleryItems)
             }
         }
         .padding(20)
