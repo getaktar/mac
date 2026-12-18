@@ -444,8 +444,8 @@ unguessable, and the setup sheet recommends a custom domain.
 - **Upload with a Download Limit…** (Mac: menu bar panel's more menu and
   the Dock/File menu; desktop: the panel's more menu and the tray; mobile:
   the upload options sheet / share sheet when the destination has Edge):
-  picks files, then asks **Downloads** (1 to 100, default 1; 1 is shown as
-  "One-time link"). Each file is uploaded straight to a new limited key
+  asks **Downloads** first (1 to 100, default 1; 1 is shown as
+  "One-time link"), then the files. Each file is uploaded straight to a new limited key
   (no path template, no share page, no image processing beyond what the
   destination already does to the bytes, no short link), then `PUT limits`
   `{key, max, deleteFile: true}`, then the link is copied. If registering
@@ -483,6 +483,9 @@ unguessable, and the setup sheet recommends a custom domain.
   Download Limit) shows "Used up" on its link row once the limit is used up,
   and its details then offer no way to copy, share, show as a QR code or
   open that link (toolbar, more menu, preview's Open in Browser included).
+  Once the app knows it's used up (a `GET limits` answer this session),
+  the same goes for the record's list row menu, bulk Copy URLs / Markdown
+  (skipped) and the menu bar or tray panel's recent row.
 - A limited key never gets a temporary (presigned) link, single or in a
   bulk Copy Temporary Links (skipped as "Download limit"): it would go
   around the limit. Share as Gallery skips limited records the same way
