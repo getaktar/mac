@@ -397,14 +397,14 @@ final class EdgeImportTests: XCTestCase {
 
         XCTAssertEqual(transferred, ["b", "c", "d"], "done ids are skipped")
         XCTAssertEqual(dates, [1_741_083_630, 1_741_083_630, 1_741_083_630], "the service's createdAt goes along")
-        XCTAssertEqual(result.progress, EdgeImport.Progress(imported: 3, failed: 1, total: 4, alreadyImported: 1))
+        XCTAssertEqual(result.progress, EdgeImport.Progress(imported: 2, failed: 1, total: 3, alreadyImported: 1), "only this run's files")
         XCTAssertEqual(result.failures, [EdgeImport.Failure(sourceId: "c", fileName: "c.png", message: "boom")])
         XCTAssertFalse(result.cancelled)
         XCTAssertEqual(result.state.done["d"], "https://files.example.com/d.png")
         XCTAssertEqual(result.state.keys["b"], "2026/b.png")
         XCTAssertNil(result.state.done["c"])
         XCTAssertEqual(saved.count, 2, "saved after each file done")
-        XCTAssertEqual(reports.first, EdgeImport.Progress(imported: 1, failed: 0, total: 4, alreadyImported: 1))
+        XCTAssertEqual(reports.first, EdgeImport.Progress(imported: 0, failed: 0, total: 3, alreadyImported: 1))
         XCTAssertEqual(reports.last, result.progress)
     }
 
@@ -434,7 +434,7 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertEqual(result.state.keys["b"], "new/b.png")
         XCTAssertEqual(result.state.done["a"], "https://files.example.com/old/a.png")
         XCTAssertEqual(result.state.counted, ["a", "b"], "counts stay once per id")
-        XCTAssertEqual(result.progress, EdgeImport.Progress(imported: 3, failed: 0, total: 3, alreadyImported: 2))
+        XCTAssertEqual(result.progress, EdgeImport.Progress(imported: 1, failed: 0, total: 1, alreadyImported: 2))
         let summary = EdgeImport.summaryText(result.progress, shortLinks: nil)
         XCTAssertTrue(summary.hasPrefix("Imported 1 file"), summary)
         XCTAssertTrue(summary.hasSuffix(", 0 failed. 2 were already imported."), summary)
@@ -443,9 +443,28 @@ final class EdgeImportTests: XCTestCase {
         let failed = await EdgeImport.run(items: items, state: state, inHistory: { $0 != "old/c.png" }, transfer: { _ in throw Boom() }, saveState: { _ in })
         XCTAssertNil(failed.state.done["c"])
         XCTAssertNil(failed.state.keys["c"])
-        XCTAssertEqual(failed.progress, EdgeImport.Progress(imported: 2, failed: 1, total: 3, alreadyImported: 2))
+        XCTAssertEqual(failed.progress, EdgeImport.Progress(imported: 0, failed: 1, total: 1, alreadyImported: 2))
         XCTAssertFalse(EdgeImport.redirectEntries(base: "https://safe.example.com", items: items, done: failed.state.done, shortLinks: [])
             .contains { $0.new.hasSuffix("/c.png") })
+    }
+
+    /// A re-run that finds everything already imported: no "0 of 0"
+    /// progress, nothing transferred, and the summary says so.
+    func testRunWithEverythingAlreadyImportedGoesStraightToTheSummary() async throws {
+        let items = ["a", "b"].map { Self.item($0) }
+        var state = ImportState(service: .chibisafe, base: "https://safe.example.com", targetId: "T")
+        for id in ["a", "b"] {
+            state.done[id] = "https://files.example.com/\(id).png"
+            state.keys[id] = "\(id).png"
+        }
+        var reports: [EdgeImport.Progress] = []
+        let result = await EdgeImport.run(items: items, state: state, transfer: { _ in
+            XCTFail("nothing to transfer")
+            throw Boom()
+        }, saveState: { _ in }, report: { reports.append($0) })
+        XCTAssertTrue(reports.isEmpty, "no progress line")
+        XCTAssertEqual(result.progress, EdgeImport.Progress(imported: 0, failed: 0, total: 0, alreadyImported: 2))
+        XCTAssertEqual(EdgeImport.summaryText(result.progress, shortLinks: nil), "Imported 0 files, 0 failed. 2 were already imported.")
     }
 
     func testCancelStopsBeforeTheNextFile() async throws {
@@ -669,7 +688,7 @@ final class EdgeImportTests: XCTestCase {
         XCTAssertEqual(EdgeImport.summaryText(imported: 120, failed: 3, shortLinks: nil), "Imported 120 files, 3 failed.")
         XCTAssertEqual(EdgeImport.summaryText(imported: 0, failed: 0, shortLinks: nil, alreadyImported: 5), "Imported 0 files, 0 failed. 5 were already imported.")
         XCTAssertEqual(EdgeImport.summaryText(imported: 2, failed: 0, shortLinks: 3, alreadyImported: 0), "Imported 2 files, 0 failed, 3 short links.")
-        XCTAssertEqual(EdgeImport.summaryText(.init(imported: 7, failed: 1, total: 8, alreadyImported: 4), shortLinks: nil), "Imported 3 files, 1 failed. 4 were already imported.")
+        XCTAssertEqual(EdgeImport.summaryText(.init(imported: 3, failed: 1, total: 4, alreadyImported: 4), shortLinks: nil), "Imported 3 files, 1 failed. 4 were already imported.")
         XCTAssertTrue(EdgeImport.hasShortLinks(.zipline))
         XCTAssertFalse(EdgeImport.hasShortLinks(.chibisafe))
         XCTAssertFalse(EdgeImport.hasShortLinks(.xbackbone))

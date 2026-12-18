@@ -499,13 +499,16 @@ enum EdgeImport {
 
     // MARK: - The import
 
+    /// This run's files only (docs/aktar-edge.md, N4 "Progress"): the ones
+    /// an earlier run imported are counted apart, not in `total`.
     struct Progress: Equatable, Sendable {
-        /// Files in the import's state (done before or now).
+        /// Imported by this run.
         var imported = 0
         var failed = 0
+        /// The files this run works on.
         var total = 0
-        /// Of `imported`, the files an earlier run imported that are still
-        /// in history on the target (skipped this run).
+        /// Files an earlier run imported that are still in history on the
+        /// target (skipped this run).
         var alreadyImported = 0
     }
 
@@ -542,7 +545,9 @@ enum EdgeImport {
     /// history still has a record with its key; when that record was
     /// deleted, its entries are dropped and the file is imported again. A
     /// failure is counted and the import goes on; Cancel (the task's, or
-    /// `isCancelled`) stops before the next file.
+    /// `isCancelled`) stops before the next file. Progress counts only the
+    /// files this run works on, and with none there's no report at all (no
+    /// "0 of 0" line: the caller goes on to the summary).
     @MainActor
     static func run(
         items: [ImportItem],
@@ -567,12 +572,15 @@ enum EdgeImport {
                 already += 1
             }
         }
+        var queued = Set<String>()
+        let toDo = items.filter { state.done[$0.sourceId] == nil && queued.insert($0.sourceId).inserted }
+        var imported = 0
         func progress() -> Progress {
-            Progress(imported: items.filter { state.done[$0.sourceId] != nil }.count, failed: failed, total: items.count, alreadyImported: already)
+            Progress(imported: imported, failed: failed, total: toDo.count, alreadyImported: already)
         }
-        report(progress())
+        if !toDo.isEmpty { report(progress()) }
         var cancelled = false
-        for item in items where state.done[item.sourceId] == nil {
+        for item in toDo {
             if isCancelled() || Task.isCancelled {
                 cancelled = true
                 break
@@ -581,6 +589,7 @@ enum EdgeImport {
                 let uploaded = try await transfer(item)
                 state.done[item.sourceId] = uploaded.link
                 state.keys[item.sourceId] = uploaded.key
+                imported += 1
                 saveState(state)
             } catch {
                 // A file cut short by Cancel isn't a failure of the file.
@@ -823,7 +832,7 @@ enum EdgeImport {
     /// The summary of a run: the files it imported itself, and the ones an
     /// earlier run had.
     static func summaryText(_ progress: Progress, shortLinks: Int?) -> String {
-        summaryText(imported: progress.imported - progress.alreadyImported, failed: progress.failed, shortLinks: shortLinks,
+        summaryText(imported: progress.imported, failed: progress.failed, shortLinks: shortLinks,
                     alreadyImported: progress.alreadyImported)
     }
 
