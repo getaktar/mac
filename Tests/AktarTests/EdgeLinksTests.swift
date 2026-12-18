@@ -191,6 +191,10 @@ final class EdgeLinksTests: XCTestCase {
 
     // MARK: - Forgetting a deleted record
 
+    private func cleanup(_ key: String, page: String? = nil, copies: [EdgeLinkEntry], forgetOwn: Bool) -> EdgeCleanup {
+        EdgeCleanup(destinationId: UUID(), recordId: UUID(), objectKey: key, sharePageKey: page, copies: copies, forgetOwn: forgetOwn)
+    }
+
     /// Deleting a record: its Limited Link copies are closed and deleted,
     /// then one `POST forget` with its key, its page's and the copies'.
     func testDeletingARecordForgetsItsKeys() async throws {
@@ -200,7 +204,8 @@ final class EdgeLinksTests: XCTestCase {
         let recordKey = "2026/12/a b.png"
         let copy = EdgeLinkEntry(recordId: recordID, kind: .limit, key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a b.png", url: "https://files.example.com/aktar-limited/c", max: 2)
         let signed = EdgeLinkEntry(recordId: recordID, kind: .signed, key: recordKey, token: "eyJ.sig", url: "https://files.example.com/_aktar/s/eyJ.sig/a.png", expires: 1_900_000_000)
-        await maker().forgetDeleted(recordKey: recordKey, pageKey: "2026/12/a b.html", entries: [copy, signed]) { storage.note("delete \($0)") }
+        let done = await maker().run(cleanup(recordKey, page: "2026/12/a b.html", copies: [copy, signed], forgetOwn: true)) { storage.note("delete \($0)") }
+        XCTAssertTrue(done)
 
         let requests = RESTStub.shared.requests
         XCTAssertEqual(requests.map(\.method), ["DELETE", "POST"])
@@ -211,19 +216,20 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertEqual(requests[1].json?["keys"] as? [String], [recordKey, "2026/12/a b.html", copy.key])
         XCTAssertEqual(storage.log, ["delete \(copy.key)"])
 
-        // A limited upload: its own key once, no page, nothing else deleted.
+        // A limited upload: its own limit closed, its key forgotten once, nothing else deleted.
         RESTStub.shared.reset { _ in .json(["ok": true]) }
         let ownKey = "aktar-limited/Abcdefghijklmnopqrstuv/x.pdf"
         let own = EdgeLinkEntry(recordId: recordID, kind: .limit, key: ownKey, url: "https://files.example.com/x", max: 1)
-        await maker().forgetDeleted(recordKey: ownKey, pageKey: nil, entries: [own]) { storage.note("delete \($0)") }
-        XCTAssertEqual(RESTStub.shared.requests.map(\.path), ["/_aktar/v1/admin/forget"])
-        XCTAssertEqual(RESTStub.shared.requests.first?.json?["keys"] as? [String], [ownKey])
+        _ = await maker().run(cleanup(ownKey, copies: [own], forgetOwn: true)) { storage.note("delete \($0)") }
+        XCTAssertEqual(RESTStub.shared.requests.map(\.path), ["/_aktar/v1/admin/limits", "/_aktar/v1/admin/forget"])
+        XCTAssertEqual(RESTStub.shared.requests.first?.query["key"], ownKey)
+        XCTAssertEqual(RESTStub.shared.requests.last?.json?["keys"] as? [String], [ownKey])
         XCTAssertEqual(storage.log.count, 1)
     }
 
     /// Moving a record to the Trash: only its Limited Link copies are
     /// closed (`DELETE limits`, deleted, `forget` for the copy's key); its
-    /// own key, page and long links stay.
+    /// own key, own limit, page and long links stay.
     func testTrashingARecordClosesItsLimitedCopies() async throws {
         RESTStub.shared.reset { _ in .json(["ok": true]) }
         let storage = Storage()
@@ -234,7 +240,8 @@ final class EdgeLinksTests: XCTestCase {
             EdgeLinkEntry(recordId: recordID, kind: .limit, key: "aktar-limited/Abcdefghijklmnopqrstuv/a.png", url: "https://files.example.com/c2", max: 1),
         ]
         let signed = EdgeLinkEntry(recordId: recordID, kind: .signed, key: recordKey, token: "eyJ.sig", url: "https://files.example.com/_aktar/s/eyJ.sig/a.png", expires: 1_900_000_000)
-        await maker().closeCopies(recordKey: recordKey, entries: copies + [signed]) { storage.note("delete \($0)") }
+        let done = await maker().run(cleanup(recordKey, page: "2026/12/a.html", copies: copies + [signed], forgetOwn: false)) { storage.note("delete \($0)") }
+        XCTAssertTrue(done)
 
         let requests = RESTStub.shared.requests
         XCTAssertEqual(requests.map(\.method), ["DELETE", "DELETE", "POST"])
@@ -245,42 +252,115 @@ final class EdgeLinksTests: XCTestCase {
         XCTAssertEqual(requests[2].json?["keys"] as? [String], copies.map(\.key))
         XCTAssertEqual(storage.log, copies.map { "delete \($0.key)" })
 
-        // No copies (only a long link, or a limited upload's own key): nothing is sent.
+        // No copies (only a long link, or a limited upload's own key, which keeps its limit): nothing is sent.
         RESTStub.shared.reset { _ in .json(["ok": true]) }
         let ownKey = "aktar-limited/Abcdefghijklmnopqrstuv/x.pdf"
-        await maker().closeCopies(recordKey: recordKey, entries: [signed]) { storage.note("delete \($0)") }
-        await maker().closeCopies(recordKey: ownKey, entries: [EdgeLinkEntry(recordId: recordID, kind: .limit, key: ownKey, url: "u", max: 1)]) { storage.note("delete \($0)") }
+        let none = [cleanup(recordKey, copies: [signed], forgetOwn: false),
+                    cleanup(ownKey, copies: [EdgeLinkEntry(recordId: recordID, kind: .limit, key: ownKey, url: "u", max: 1)], forgetOwn: false)]
+        for item in none {
+            XCTAssertTrue(item.isEmpty)
+            _ = await maker().run(item) { storage.note("delete \($0)") }
+        }
         XCTAssertTrue(RESTStub.shared.requests.isEmpty)
         XCTAssertEqual(storage.log.count, 2)
 
-        // Best effort: a failing Worker or bucket throws nothing and every copy is still tried.
+        // A failing Worker or bucket throws nothing, every copy is still tried, and the clean-up is kept.
         RESTStub.shared.reset { _ in .json(["error": "boom"], status: 500) }
         let failing = Storage()
-        await maker().closeCopies(recordKey: recordKey, entries: copies) { key in
+        let kept = await maker().run(cleanup(recordKey, copies: copies, forgetOwn: false)) { key in
             failing.note("delete \(key)")
             throw StorageError.unknown("gone")
         }
+        XCTAssertFalse(kept)
         XCTAssertEqual(failing.log, copies.map { "delete \($0.key)" })
         XCTAssertEqual(RESTStub.shared.requests.last?.path, "/_aktar/v1/admin/forget")
     }
 
-    /// A Worker made before forget existed (404), one that fails or one
-    /// that can't be reached: nothing is thrown and the copies still go.
-    func testForgetFailuresAreIgnored() async throws {
+    /// A 4xx from the Worker (a 404 from one made before forget, a refused
+    /// key) is final: the clean-up is done. No Aktar answer or a 5xx keeps
+    /// it for the next launch, and the copies still go either way.
+    func testCleanupRetriesOnlyWhatARetryCanChange() async throws {
         let copy = EdgeLinkEntry(recordId: UUID(), kind: .limit, key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a.png", url: "u", max: 1)
-        for answer in [RESTStub.Answer.json(["error": "Not found"], status: 404), .status(404), .json(["error": "boom"], status: 500), .status(401)] {
+        let answers: [(RESTStub.Answer, Bool)] = [
+            (.json(["error": "No such admin endpoint."], status: 404), true),
+            (.status(401), true),
+            (.status(404), false),
+            (.json(["error": "boom"], status: 500), false),
+        ]
+        for (answer, final) in answers {
             RESTStub.shared.reset { _ in answer }
             let storage = Storage()
-            await maker().forgetDeleted(recordKey: "a.png", pageKey: nil, entries: [copy]) { storage.note("delete \($0)") }
+            let done = await maker().run(cleanup("a.png", copies: [copy], forgetOwn: true)) { storage.note("delete \($0)") }
+            XCTAssertEqual(done, final)
             XCTAssertEqual(storage.log, ["delete \(copy.key)"])
             XCTAssertEqual(RESTStub.shared.requests.last?.path, "/_aktar/v1/admin/forget")
         }
-        // The client itself reports the 404; only the callers ignore it.
+        // The client itself reports the 404.
         RESTStub.shared.reset { _ in .json(["error": "Not found"], status: 404) }
         do {
             try await maker().client.forget(keys: ["a.png"])
             XCTFail("a 404 should throw")
         } catch {}
+        XCTAssertTrue(EdgeCleanup.isRetryable(workerError: EdgeError.unreachable("offline")))
+        XCTAssertTrue(EdgeCleanup.isRetryable(workerError: EdgeError.failed(status: 503, message: "x")))
+        XCTAssertFalse(EdgeCleanup.isRetryable(workerError: EdgeError.refusedKey))
+        XCTAssertFalse(EdgeCleanup.isRetryable(workerError: EdgeError.answered("x")))
+    }
+
+    /// The saved list: written before the run, removed when done, kept
+    /// with one more try when not, dropped at 20 tries or 7 days, resumed
+    /// once (not while this session runs it), read leniently.
+    @MainActor
+    func testCleanupStore() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("edge-cleanups.json")
+        let copy = EdgeLinkEntry(recordId: UUID(), kind: .limit, key: "aktar-limited/Q2xd8LmP0aZk3VbN7rT1yW/a.png", url: "u", max: 1)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = EdgeCleanup(destinationId: UUID(), recordId: UUID(), objectKey: "a.png", sharePageKey: "", copies: [copy], forgetOwn: true, now: now, id: "a")
+        let b = EdgeCleanup(destinationId: UUID(), recordId: UUID(), objectKey: "b.png", sharePageKey: "b.html", copies: [], forgetOwn: true, now: now, id: "b")
+        XCTAssertNil(a.sharePageKey)
+
+        let store = EdgeCleanupStore(fileURL: file)
+        store.add(a)
+        store.add(b)
+        XCTAssertTrue(store.takeWaiting().isEmpty, "this session's runs aren't resumed")
+        let saved = EdgeCleanupStore(fileURL: file).cleanups
+        XCTAssertEqual(saved.map(\.id), ["a", "b"], "saved before the run")
+        XCTAssertEqual(saved.map(\.forgetKeys), [a.forgetKeys, b.forgetKeys])
+        XCTAssertEqual(saved.map(\.createdAt), [a.createdAt, b.createdAt])
+        XCTAssertEqual(saved.first?.copies.map(\.key), [copy.key])
+
+        store.finish("a", done: false, now: now)
+        store.finish("b", done: true, now: now)
+        XCTAssertEqual(store.cleanups.map(\.id), ["a"])
+        XCTAssertEqual(store.cleanups.first?.tries, 1)
+
+        // The next launch: each saved one once.
+        let next = EdgeCleanupStore(fileURL: file)
+        XCTAssertEqual(next.takeWaiting().map(\.id), ["a"])
+        XCTAssertTrue(next.takeWaiting().isEmpty)
+        for _ in 1..<(EdgeCleanup.maxTries - 1) { next.finish("a", done: false, now: now); _ = next.takeWaiting() }
+        XCTAssertEqual(next.cleanups.first?.tries, EdgeCleanup.maxTries - 1)
+        next.finish("a", done: false, now: now)
+        XCTAssertTrue(next.cleanups.isEmpty, "dropped at 20 tries")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "an empty list leaves no file")
+
+        var old = a
+        XCTAssertFalse(old.isOverCap(now: now.addingTimeInterval(6 * 86_400)))
+        old.tries = 0
+        XCTAssertTrue(old.isOverCap(now: now.addingTimeInterval(7 * 86_400)), "dropped after 7 days")
+
+        // An older list without createdAt or tries; an unreadable entry is left out.
+        let json = """
+        [{"id":"x","destinationId":"\(UUID().uuidString)","recordId":"\(UUID().uuidString)","objectKey":"x.png","sharePageKey":null,"copies":[],"forgetOwn":true},
+         {"id":"broken"}]
+        """
+        let read = EdgeCleanupStore.decode(Data(json.utf8))
+        XCTAssertEqual(read.map(\.id), ["x"])
+        XCTAssertEqual(read.first?.tries, 0)
+        XCTAssertFalse(read.first?.isOverCap() ?? true)
+        XCTAssertEqual(read.first?.forgetKeys, ["x.png"])
     }
 
     /// At most 100 keys a request, empty and repeated keys left out.

@@ -81,44 +81,64 @@ extension UploadManager {
         return try await maker.client.limit(key: record.objectKey)
     }
 
-    /// Before a limited upload's file is deleted: its limit is closed,
-    /// best effort.
-    func closeEdgeLimit(of record: UploadRecord, destination: DestinationConfig) async {
-        guard record.isEdgeLimited, let maker = edgeMaker(for: destination) else { return }
-        try? await maker.client.deleteLimit(key: record.objectKey)
-    }
-
     /// After a record's file was deleted: its entries leave the Edge links
-    /// list, and in the background its Limited Link copies are closed and
-    /// deleted and the Worker forgets the record's key, its page's (when
-    /// `pageGone`) and the copies' (docs/aktar-edge.md, E2). Nothing is
-    /// waited on or shown.
+    /// list, and in the background its own limit (a limited upload) and its
+    /// Limited Link copies are closed, the copies deleted and the Worker
+    /// forgets the record's key, its page's (when `pageGone`) and the
+    /// copies' (docs/aktar-edge.md, E2). Saved first, so what can't be done
+    /// now is tried again at the next launch. Nothing is waited on or shown.
     func forgetOnEdge(_ record: UploadRecord, pageGone: Bool, destination: DestinationConfig, provider: any StorageBackend) {
         let entries = EdgeLinkStore.shared.links(for: record.id)
         EdgeLinkStore.shared.removeAll(recordID: record.id)
-        guard let maker = edgeMaker(for: destination) else { return }
-        let recordKey = record.objectKey
-        let pageKey = pageGone ? record.sharePageKey : nil
-        Task.detached {
-            await maker.forgetDeleted(recordKey: recordKey, pageKey: pageKey, entries: entries) { key in
-                try await provider.delete(objectKey: key)
-            }
-        }
+        startEdgeCleanup(EdgeCleanup(destinationId: destination.id, recordId: record.id, objectKey: record.objectKey,
+                                     sharePageKey: pageGone ? record.sharePageKey : nil, copies: entries, forgetOwn: true),
+                         destination: destination, provider: provider)
     }
 
     /// After a record moved to the Trash: its Limited Link copies leave the
     /// Edge links list and are closed and deleted in the background
     /// (docs/aktar-edge.md, E2). Its long links stay listed and its own key
-    /// isn't forgotten: it can be restored.
+    /// and limit stay: it can be restored.
     func closeLimitedCopies(of record: UploadRecord, destination: DestinationConfig, provider: any StorageBackend) {
         let copies = EdgeForget.limitedCopies(EdgeLinkStore.shared.links(for: record.id), recordKey: record.objectKey)
         guard !copies.isEmpty else { return }
         for copy in copies { EdgeLinkStore.shared.remove(copy) }
-        guard let maker = edgeMaker(for: destination) else { return }
-        let recordKey = record.objectKey
-        Task.detached {
-            await maker.closeCopies(recordKey: recordKey, entries: copies) { key in
-                try await provider.delete(objectKey: key)
+        startEdgeCleanup(EdgeCleanup(destinationId: destination.id, recordId: record.id, objectKey: record.objectKey,
+                                     sharePageKey: nil, copies: copies, forgetOwn: false),
+                         destination: destination, provider: provider)
+    }
+
+    private func startEdgeCleanup(_ cleanup: EdgeCleanup, destination: DestinationConfig, provider: any StorageBackend) {
+        guard !cleanup.isEmpty, let maker = edgeMaker(for: destination) else { return }
+        let store = EdgeCleanupStore.shared
+        store.add(cleanup)
+        Task {
+            let done = await maker.run(cleanup) { key in try await provider.delete(objectKey: key) }
+            store.finish(cleanup.id, done: done)
+        }
+    }
+
+    /// At launch: the clean-ups an earlier run didn't finish, one after
+    /// another in the background. One whose destination, Edge or edge key
+    /// is gone, or that's over the cap, is dropped.
+    func resumeEdgeCleanups() {
+        let store = EdgeCleanupStore.shared
+        let waiting = store.takeWaiting()
+        guard !waiting.isEmpty else { return }
+        Task {
+            for cleanup in waiting {
+                guard !cleanup.isOverCap(), let destination = destinationStore.destinations.first(where: { $0.id == cleanup.destinationId }),
+                      let maker = edgeMaker(for: destination) else {
+                    store.finish(cleanup.id, done: true)
+                    continue
+                }
+                let credentials = try? KeychainService.load(for: destination.id)
+                let provider = credentials.map { StorageBackends.make(config: destination, credentials: $0) }
+                let done = await maker.run(cleanup) { key in
+                    guard let provider else { throw StorageError.unknown("No credentials") }
+                    try await provider.delete(objectKey: key)
+                }
+                store.finish(cleanup.id, done: done)
             }
         }
     }

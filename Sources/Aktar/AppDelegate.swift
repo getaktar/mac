@@ -67,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let edgePoller = EdgeEventsPoller(appState: appState)
         self.edgePoller = edgePoller
         edgePoller.start()
+        // Edge clean-ups an earlier run couldn't finish (docs/aktar-edge.md, E2).
+        appState.uploadManager.resumeEdgeCleanups()
 
         // "Upload with Aktar" in Finder's right-click menu; see FinderService.
         let finderService = FinderService(appState: appState)

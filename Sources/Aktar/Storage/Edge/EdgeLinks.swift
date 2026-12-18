@@ -363,33 +363,185 @@ enum EdgeForget {
     }
 }
 
-extension EdgeLinkMaker {
-    /// After a record's file was deleted: its Limited Link copies are
-    /// closed (`DELETE limits`, the copy deleted from the bucket) and the
-    /// Worker forgets the record's key, its page's and the copies'. Best
-    /// effort: nothing here throws, and a 404 from an older Worker is
-    /// ignored like any other failure.
-    func forgetDeleted(recordKey: String, pageKey: String?, entries: [EdgeLinkEntry], delete: @Sendable (String) async throws -> Void) async {
-        for copy in EdgeForget.limitedCopies(entries, recordKey: recordKey) {
-            try? await client.deleteLimit(key: copy.key)
-            try? await delete(copy.key)
-        }
-        try? await client.forget(keys: EdgeForget.keys(recordKey: recordKey, pageKey: pageKey, copies: entries))
+/// What deleting a record (or moving it to the Trash) asks of the Worker
+/// and the bucket, written down before the first request so a clean-up the
+/// app couldn't finish (it quit, or the Worker wasn't reachable) runs again
+/// at the next launch (docs/aktar-edge.md, E2 "Pending clean-ups").
+struct EdgeCleanup: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var destinationId: UUID
+    var recordId: UUID
+    var objectKey: String
+    /// The page to forget; nil when there's none or another record uses it.
+    var sharePageKey: String?
+    /// The record's Limited Link copies.
+    var copies: [EdgeLinkEntry]
+    /// A deletion (own key, own limit and page go too); false for a move to
+    /// the Trash (only the copies close).
+    var forgetOwn: Bool
+    /// Unix seconds.
+    var createdAt: Int
+    /// Runs that ended with a step left undone.
+    var tries: Int
+
+    static let maxTries = 20
+    static let maxAge = 7 * 86_400
+
+    init(destinationId: UUID, recordId: UUID, objectKey: String, sharePageKey: String?, copies: [EdgeLinkEntry], forgetOwn: Bool,
+         now: Date = .now, id: String = UUID().uuidString.lowercased()) {
+        self.id = id
+        self.destinationId = destinationId
+        self.recordId = recordId
+        self.objectKey = objectKey
+        self.sharePageKey = sharePageKey?.isEmpty == false ? sharePageKey : nil
+        self.copies = EdgeForget.limitedCopies(copies, recordKey: objectKey)
+        self.forgetOwn = forgetOwn
+        self.createdAt = Int(now.timeIntervalSince1970)
+        self.tries = 0
     }
 
-    /// A record moved to the Trash: its Limited Link copies are closed the
-    /// way Close does it (`DELETE limits`, the copy deleted from the bucket,
-    /// `forget` for the copy's key), so a file thrown away can't still be
-    /// downloaded through one. The record's own key and counts stay (it can
-    /// be restored). Best effort: nothing here throws.
-    func closeCopies(recordKey: String, entries: [EdgeLinkEntry], delete: @Sendable (String) async throws -> Void) async {
-        let copies = EdgeForget.limitedCopies(entries, recordKey: recordKey)
-        guard !copies.isEmpty else { return }
-        for copy in copies {
-            try? await client.deleteLimit(key: copy.key)
-            try? await delete(copy.key)
+    /// Lenient: a list saved without `createdAt` or `tries` reads as made now, 0 tries.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        destinationId = try c.decode(UUID.self, forKey: .destinationId)
+        recordId = try c.decode(UUID.self, forKey: .recordId)
+        objectKey = try c.decode(String.self, forKey: .objectKey)
+        sharePageKey = (try? c.decodeIfPresent(String.self, forKey: .sharePageKey)).flatMap { $0?.isEmpty == false ? $0 : nil }
+        copies = EdgeForget.limitedCopies((try? c.decodeIfPresent([EdgeLinkEntry].self, forKey: .copies)) ?? [], recordKey: objectKey)
+        forgetOwn = (try? c.decodeIfPresent(Bool.self, forKey: .forgetOwn)) ?? false
+        createdAt = (try? c.decodeIfPresent(Int.self, forKey: .createdAt)) ?? Int(Date.now.timeIntervalSince1970)
+        tries = (try? c.decodeIfPresent(Int.self, forKey: .tries)) ?? 0
+    }
+
+    /// Whether there's anything to ask the Worker at all.
+    var isEmpty: Bool { !forgetOwn && copies.isEmpty }
+
+    /// 20 tries used, or made 7 days or more ago: dropped, so the list
+    /// never grows for good.
+    func isOverCap(now: Date = .now) -> Bool {
+        tries >= Self.maxTries || Int(now.timeIntervalSince1970) - createdAt >= Self.maxAge
+    }
+
+    /// The keys `POST forget` gets: own key, page and copies for a
+    /// deletion, else the copies'.
+    var forgetKeys: [String] {
+        forgetOwn ? EdgeForget.keys(recordKey: objectKey, pageKey: sharePageKey, copies: copies) : copies.map(\.key)
+    }
+
+    /// Whether a failed Worker step is worth another try: no answer, not
+    /// an Aktar Edge answer, or 5xx. A 4xx (a refused key, a 404 from a
+    /// Worker made before `forget`) won't change on a retry.
+    static func isRetryable(workerError error: Error) -> Bool {
+        switch error as? EdgeError {
+        case .refusedKey?, .answered?: false
+        default: true
         }
-        try? await client.forget(keys: copies.map(\.key))
+    }
+}
+
+extension EdgeLinkMaker {
+    /// One run of a clean-up, in order: the record's own limit (a deletion
+    /// of a limited upload), each copy's limit and the copy itself, then
+    /// `POST forget`. Every step is tried; true when nothing was left
+    /// undone (a 4xx counts as done), false to keep it for the next launch.
+    func run(_ cleanup: EdgeCleanup, delete: @Sendable (String) async throws -> Void) async -> Bool {
+        var done = true
+        func worker(_ step: () async throws -> Void) async {
+            do { try await step() } catch { if EdgeCleanup.isRetryable(workerError: error) { done = false } }
+        }
+        if cleanup.forgetOwn, EdgeLimits.isLimited(cleanup.objectKey) {
+            await worker { try await client.deleteLimit(key: cleanup.objectKey) }
+        }
+        for copy in cleanup.copies {
+            await worker { try await client.deleteLimit(key: copy.key) }
+            do { try await delete(copy.key) } catch { done = false }
+        }
+        let keys = cleanup.forgetKeys
+        if !keys.isEmpty {
+            await worker { try await client.forget(keys: keys) }
+        }
+        return done
+    }
+}
+
+/// The saved clean-ups (`edge-cleanups.json` next to the app's data).
+@MainActor
+final class EdgeCleanupStore {
+    static let shared = EdgeCleanupStore()
+
+    private(set) var cleanups: [EdgeCleanup] = []
+    /// This session's runs, which a resume leaves alone.
+    private var running = Set<String>()
+    private let fileURL: URL?
+
+    init(fileURL: URL? = EdgeCleanupStore.defaultURL) {
+        self.fileURL = fileURL
+        if let fileURL, let data = try? Data(contentsOf: fileURL) {
+            cleanups = Self.decode(data)
+        }
+    }
+
+    static var defaultURL: URL {
+        EdgeLinkStore.defaultURL.deletingLastPathComponent().appendingPathComponent("edge-cleanups.json")
+    }
+
+    static func decode(_ data: Data) -> [EdgeCleanup] {
+        guard let items = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return items.compactMap { item in
+            guard let itemData = try? JSONSerialization.data(withJSONObject: item) else { return nil }
+            return try? decoder.decode(EdgeCleanup.self, from: itemData)
+        }
+    }
+
+    static func encode(_ cleanups: [EdgeCleanup]) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try? encoder.encode(cleanups)
+    }
+
+    /// Written down, and marked as running in this session.
+    func add(_ cleanup: EdgeCleanup) {
+        cleanups.removeAll { $0.id == cleanup.id }
+        cleanups.append(cleanup)
+        running.insert(cleanup.id)
+        save()
+    }
+
+    /// The saved ones no run of this session holds, for a resume; each
+    /// returned one is marked running.
+    func takeWaiting() -> [EdgeCleanup] {
+        let waiting = cleanups.filter { !running.contains($0.id) }
+        running.formUnion(waiting.map(\.id))
+        return waiting
+    }
+
+    /// After a run: removed when it's done (or dropped); otherwise kept
+    /// with one more try, unless that reaches the cap.
+    func finish(_ id: String, done: Bool, now: Date = .now) {
+        running.remove(id)
+        guard let index = cleanups.firstIndex(where: { $0.id == id }) else { return }
+        if done {
+            cleanups.remove(at: index)
+        } else {
+            cleanups[index].tries += 1
+            if cleanups[index].isOverCap(now: now) { cleanups.remove(at: index) }
+        }
+        save()
+    }
+
+    private func save() {
+        guard let fileURL else { return }
+        if cleanups.isEmpty {
+            try? FileManager.default.removeItem(at: fileURL)
+            return
+        }
+        guard let data = Self.encode(cleanups) else { return }
+        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: fileURL, options: .atomic)
     }
 }
 

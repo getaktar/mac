@@ -590,13 +590,12 @@ final class UploadManager {
             return
         }
         // A limited upload (docs/aktar-edge.md, E2) doesn't go to the trash:
-        // its limit is closed and the file deleted. Limited Link copies of
-        // any upload go with it.
+        // the file is deleted and its limit closed (forgetOnEdge). Limited
+        // Link copies of any upload go with it.
         if toTrash, destination.usesTrash, !Trash.isTrashKey(record.objectKey), !record.isEdgeLimited {
             try await moveToTrash(record, destination: destination, provider: provider)
             return
         }
-        await closeEdgeLimit(of: record, destination: destination)
         try await BucketThumbnails.delete(for: record.objectKey, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.deleteUpload(objectKey: record.objectKey, remote: record.remote)
         await deletePageIfUnused(of: record, provider: provider)
