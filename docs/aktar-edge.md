@@ -494,7 +494,15 @@ unguessable, and the setup sheet recommends a custom domain.
   file the user threw away can't still be downloaded through one; a
   restored record has no limited copies. Delete for Good, Empty Trash
   and the Trash's own clean-up forget it. A share page that another record
-  still uses (a gallery) isn't forgotten.
+  still uses (a gallery) isn't forgotten. A key deleted for good outside
+  the Library (the bucket browser, Bucket Cleanup, the local API's
+  `DELETE /v1/objects`, a watched folder's delete) on an Edge destination
+  is forgotten the same way, through the pending clean-ups: `DELETE
+  limits` first for a limited key, then `forget`; with history records
+  it's the Library delete's path for each (their page stays: only that
+  object was deleted), without any the key alone (a Limited Link copy's
+  entry leaves the Edge links list too). A key moved to the Trash isn't
+  forgotten. The same on all three apps.
 - **Pending clean-ups.** What deleting or trashing a record asks of the
   Worker (and of the bucket, for copies) is written down before the first
   request, so a clean-up the app couldn't finish (it quit, crashed, or the

@@ -2049,6 +2049,8 @@ extension UploadManager {
         try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.delete(objectKey: key)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
+        // What Aktar Edge kept about it (docs/aktar-edge.md, E2).
+        forgetDeletedKeyOnEdge(key, records: [], destination: destination, provider: provider)
     }
 
     /// Whether history has the object at `key` from anything but this

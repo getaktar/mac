@@ -458,14 +458,15 @@ final class BucketBrowserModel {
             try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(), provider: storage)
             try await storage.delete(objectKey: key)
             RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
-            for record in repository.records(key: key, destinationID: destination.id) {
+            let records = repository.records(key: key, destinationID: destination.id)
+            for record in records {
                 shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
                 // Its captions (docs/local-transcripts.md).
                 if let vtt = record.transcriptKey { try? await storage.delete(objectKey: vtt) }
-                // What Edge kept about it (its page stays: the browser
-                // deletes only this object).
-                AppState.current?.uploadManager.forgetOnEdge(record, pageGone: false, destination: destination, provider: storage)
             }
+            // What Edge kept about it, records or not (their page stays:
+            // the browser deletes only this object).
+            AppState.current?.uploadManager.forgetDeletedKeyOnEdge(key, records: records, destination: destination, provider: storage)
             repository.objectDeleted(key: key, destinationID: destination.id)
         }
         objects.removeAll { $0.key == key }

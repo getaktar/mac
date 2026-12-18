@@ -96,6 +96,25 @@ extension UploadManager {
                          destination: destination, provider: provider)
     }
 
+    /// A key deleted for good outside the Library (the bucket browser,
+    /// Bucket Cleanup, the local API, a watched folder): what Aktar Edge
+    /// kept about it is forgotten through the pending clean-ups, `DELETE
+    /// limits` first for a limited key (docs/aktar-edge.md, E2). With
+    /// history records it's `forgetOnEdge` for each, like a Library delete;
+    /// without, the key alone (a Limited Link copy leaves the Edge links
+    /// list). A key moved to the Trash isn't forgotten: it can come back.
+    func forgetDeletedKeyOnEdge(_ key: String, records: [UploadRecord], destination: DestinationConfig, provider: any StorageBackend) {
+        guard records.isEmpty else {
+            for record in records { forgetOnEdge(record, pageGone: false, destination: destination, provider: provider) }
+            return
+        }
+        let copy = EdgeLinkStore.shared.entries.first { $0.kind == .limit && $0.key == key }
+        if let copy { EdgeLinkStore.shared.remove(copy) }
+        startEdgeCleanup(EdgeCleanup(destinationId: destination.id, recordId: copy?.recordId ?? UUID(), objectKey: key,
+                                     sharePageKey: nil, copies: [], forgetOwn: true),
+                         destination: destination, provider: provider)
+    }
+
     /// After a record moved to the Trash: its Limited Link copies leave the
     /// Edge links list and are closed and deleted in the background
     /// (docs/aktar-edge.md, E2). Its long links stay listed and its own key

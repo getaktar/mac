@@ -73,16 +73,8 @@ extension UploadManager {
         for record in records {
             shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
             if let vtt = record.transcriptKey { try? await provider.delete(objectKey: vtt) }
-            forgetOnEdge(record, pageGone: false, destination: destination, provider: provider)
         }
-        if records.isEmpty {
-            // A Limited Link copy, or a key history doesn't know.
-            let copy = EdgeLinkStore.shared.entries.first { $0.kind == .limit && $0.key == key }
-            if let copy { EdgeLinkStore.shared.remove(copy) }
-            startEdgeCleanup(EdgeCleanup(destinationId: destination.id, recordId: copy?.recordId ?? UUID(), objectKey: key,
-                                         sharePageKey: nil, copies: [], forgetOwn: true),
-                             destination: destination, provider: provider)
-        }
+        forgetDeletedKeyOnEdge(key, records: records, destination: destination, provider: provider)
         repository.objectDeleted(key: key, destinationID: destination.id)
     }
 

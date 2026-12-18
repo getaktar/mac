@@ -768,9 +768,12 @@ final class LocalAPIRouter {
                 try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes, provider: storage)
                 try await storage.delete(objectKey: key)
                 RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
-                for record in appState.repository.records(key: key, destinationID: destination.id) {
+                let records = appState.repository.records(key: key, destinationID: destination.id)
+                for record in records {
                     appState.uploadManager.shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
                 }
+                // What Aktar Edge kept about it (docs/aktar-edge.md, E2).
+                appState.uploadManager.forgetDeletedKeyOnEdge(key, records: records, destination: destination, provider: storage)
                 appState.repository.objectDeleted(key: key, destinationID: destination.id)
                 return .json(200, ["deleted": key])
 
