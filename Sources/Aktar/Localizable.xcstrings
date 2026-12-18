@@ -1576,7 +1576,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedef için “Silinme” artık sunulmaz. Bucket Aktar'ın kurallarını tuttuğu sürece tmp/ altındaki mevcut dosyalar zamanı gelince yine silinir; kuralları kaldırırsan bu dosyalar kalıcı olarak kalır."
+            "value" : "Bu hedef için “Silinme” artık sunulmaz. Bucket Aktar’ın kurallarını tuttuğu sürece tmp/ altındaki mevcut dosyalar zamanı gelince yine silinir; kuralları kaldırırsan bu dosyalar kalıcı olarak kalır."
           }
         },
         "uk" : {
@@ -1976,7 +1976,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{short} bağlantıları kısaltır, gizli yapmaz. Gizli paylaşım için bucket'ı gizli tut ve süreli bağlantıları kopyala."
+            "value" : "{short} bağlantıları kısaltır, gizli yapmaz. Gizli paylaşım için bucket’ı gizli tut ve süreli bağlantıları kopyala."
           }
         },
         "uk" : {
@@ -23567,7 +23567,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu ada sahip bir dosya bucket'ta zaten var."
+            "value" : "Bu ada sahip bir dosya bucket’ta zaten var."
           }
         },
         "uk" : {
@@ -24667,7 +24667,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir bağlantı, Aktar'dan sen devam ettirene kadar izlenen klasörlerden yüklemeyi durdurmasını istedi."
+            "value" : "Bir bağlantı, Aktar’dan sen devam ettirene kadar izlenen klasörlerden yüklemeyi durdurmasını istedi."
           }
         },
         "uk" : {
@@ -25569,7 +25569,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'ta aynı ada sahip daha yeni bir yükleme var, bu yüzden yalnızca bu geçmiş kaydı silinir. Dosya yerinde kalır."
+            "value" : "Bucket’ta aynı ada sahip daha yeni bir yükleme var, bu yüzden yalnızca bu geçmiş kaydı silinir. Dosya yerinde kalır."
           }
         },
         "uk" : {
@@ -28373,7 +28373,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu bucket'ta etkin"
+            "value" : "Bu bucket’ta etkin"
           }
         },
         "uk" : {
@@ -28973,7 +28973,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Önce Aktar'ın Ayarlar'ından bir hedef ekle."
+            "value" : "Önce Aktar’ın Ayarlar’ından bir hedef ekle."
           }
         },
         "uk" : {
@@ -32176,7 +32176,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Her yüklemeden sonra bağlantı kendi bağlantı kısaltıcınızla kısaltılır ve kısa bağlantı kopyalanır. Kısaltılamazsa orijinal bağlantı kopyalanır ve size bildirilir. Bağlantılarınız ve tıklama verileriniz kendi altyapınızda kalır."
+            "value" : "Her yüklemeden sonra bağlantı kendi bağlantı kısaltıcınla kısaltılır ve kısa bağlantı kopyalanır. Kısaltılamazsa orijinal bağlantı kopyalanır ve sana bildirilir. Bağlantıların ve tıklama verilerin kendi altyapında kalır."
           }
         },
         "uk" : {
@@ -32679,7 +32679,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar, bucket'tan bir şey silmeden önce sorar."
+            "value" : "Aktar, bucket’tan bir şey silmeden önce sorar."
           }
         },
         "uk" : {
@@ -34180,7 +34180,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar bucket'ı oluşturur, genel bağlantıları açar ve hedefi senin için kaydeder. Tek ihtiyacı Cloudflare hesabından bir API token'ı."
+            "value" : "Aktar bucket’ı oluşturur, genel bağlantıları açar ve hedefi senin için kaydeder. Tek ihtiyacı Cloudflare hesabından bir API token’ı."
           }
         },
         "uk" : {
@@ -37284,7 +37284,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar'ın kendi klasörleri izlenemez."
+            "value" : "Aktar’ın kendi klasörleri izlenemez."
           }
         },
         "uk" : {
@@ -39789,7 +39789,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zaten Aktar'da"
+            "value" : "Zaten Aktar’da"
           }
         },
         "uk" : {
@@ -41191,7 +41191,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OpenSSH ya da PEM biçiminde bir ed25519, RSA ya da ECDSA anahtarı. Yalnızca anahtar Anahtar Zinciri'nde saklanır; dosya saklanmaz."
+            "value" : "OpenSSH ya da PEM biçiminde bir ed25519, RSA ya da ECDSA anahtarı. Yalnızca anahtar Anahtar Zinciri’nde saklanır; dosya saklanmaz."
           }
         },
         "uk" : {
@@ -44598,7 +44598,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedef seçiliyken uygulanır. Builds, Logs ya da Screenshots gibi her dosya türü için ayrı bir hedef ekleyebilirsin; her biri kendi yolunu ve varsayılanlarını kullanır. Süreli bağlantı seçtiğin süre dolunca çalışmayı bırakır ve gizli bucket'larda da çalışır. Görsel meta verileri fotoğraflar ve videolar için geçerlidir: Konumu kaldır GPS konumunu siler, Tümünü kaldır kamera, tarih ve diğer bilgileri de siler. Bir klasör tek bir ZIP dosyası olarak ya da alt klasörleriyle birlikte dosya dosya yüklenir."
+            "value" : "Bu hedef seçiliyken uygulanır. Derlemeler, loglar ya da ekran görüntüleri gibi her dosya türü için ayrı bir hedef ekleyebilirsin; her biri kendi yolunu ve varsayılanlarını kullanır. Süreli bağlantı seçtiğin süre dolunca çalışmayı bırakır ve gizli bucket’larda da çalışır. Görsel meta verileri fotoğraflar ve videolar için geçerlidir: Konumu kaldır GPS konumunu siler, Tümünü kaldır kamera, tarih ve diğer bilgileri de siler. Bir klasör tek bir ZIP dosyası olarak ya da alt klasörleriyle birlikte dosya dosya yüklenir."
           }
         },
         "uk" : {
@@ -44698,7 +44698,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "JPEG, PNG, HEIC, WebP, TIFF ve BMP fotoğraflara ve ekran görüntülerine uygulanır. GIF'ler, SVG'ler ve ZIP içindeki dosyalar olduğu gibi kalır."
+            "value" : "JPEG, PNG, HEIC, WebP, TIFF ve BMP fotoğraflara ve ekran görüntülerine uygulanır. GIF’ler, SVG’ler ve ZIP içindeki dosyalar olduğu gibi kalır."
           }
         },
         "uk" : {
@@ -50610,7 +50610,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'lar"
+            "value" : "Bucket’lar"
           }
         },
         "uk" : {
@@ -59527,7 +59527,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX'in UploadersConfig.json dosyasını (Windows bilgisayarda Belgeler\\ShareX içinde) veya bir ShareX yedeğini (.sxb) seçin."
+            "value" : "ShareX’in UploadersConfig.json dosyasını (Windows bilgisayarda Belgeler\\ShareX içinde) veya bir ShareX yedeğini (.sxb) seçin."
           }
         },
         "uk" : {
@@ -61430,7 +61430,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu Mac'teki küçük resimler temizlensin mi?"
+            "value" : "Bu Mac’teki küçük resimler temizlensin mi?"
           }
         },
         "uk" : {
@@ -63431,7 +63431,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloudflare bu token'ı kabul ediyor"
+            "value" : "Cloudflare bu token’ı kabul ediyor"
           }
         },
         "uk" : {
@@ -63631,7 +63631,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloudflare API Token'ı"
+            "value" : "Cloudflare API Token’ı"
           }
         },
         "uk" : {
@@ -63831,7 +63831,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloudflare bucket'ın r2.dev adresini döndürmedi."
+            "value" : "Cloudflare bucket’ın r2.dev adresini döndürmedi."
           }
         },
         "uk" : {
@@ -66234,7 +66234,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar'ın izleyebilmesi için macOS'in ekran görüntülerini kaydettiği klasörü onayla."
+            "value" : "Aktar’ın izleyebilmesi için macOS’in ekran görüntülerini kaydettiği klasörü onayla."
           }
         },
         "uk" : {
@@ -66634,7 +66634,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Obsidian, Aktar'a bağlansın mı?"
+            "value" : "Obsidian, Aktar’a bağlansın mı?"
           }
         },
         "uk" : {
@@ -66734,7 +66734,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Raycast, Aktar'a bağlansın mı?"
+            "value" : "Raycast, Aktar’a bağlansın mı?"
           }
         },
         "uk" : {
@@ -68651,7 +68651,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Önizlemesi ve indirme düğmesi olan bir sayfanın bağlantısını kopyalar; sayfa bucket'ınızda dosyanın yanına yazılır. Slack, Discord, iMessage ve X bunun için bir kart gösterir."
+            "value" : "Önizlemesi ve indirme düğmesi olan bir sayfanın bağlantısını kopyalar; sayfa bucket’ınızda dosyanın yanına yazılır. Slack, Discord, iMessage ve X bunun için bir kart gösterir."
           }
         },
         "uk" : {
@@ -72656,7 +72656,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yüklemeden sonra genel URL'yi ya da bu süre dolunca çalışmayı bırakan süreli bir bağlantıyı kopyala. Süreli bağlantılar gizli bucket'larda da çalışır."
+            "value" : "Yüklemeden sonra genel URL’yi ya da bu süre dolunca çalışmayı bırakan süreli bir bağlantıyı kopyala. Süreli bağlantılar gizli bucket’larda da çalışır."
           }
         },
         "uk" : {
@@ -72956,7 +72956,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL'yi Kopyala"
+            "value" : "URL’yi Kopyala"
           }
         },
         "uk" : {
@@ -73056,7 +73056,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL'leri Kopyala"
+            "value" : "URL’leri Kopyala"
           }
         },
         "uk" : {
@@ -78160,7 +78160,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'ı oluştur"
+            "value" : "Bucket’ı oluştur"
           }
         },
         "uk" : {
@@ -84075,7 +84075,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'tan Sil"
+            "value" : "Bucket’tan Sil"
           }
         },
         "uk" : {
@@ -84275,7 +84275,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'tan da sil"
+            "value" : "Bucket’tan da sil"
           }
         },
         "uk" : {
@@ -86075,7 +86075,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'taki mevcut küçük resimler silinsin mi?"
+            "value" : "Bucket’taki mevcut küçük resimler silinsin mi?"
           }
         },
         "uk" : {
@@ -98495,7 +98495,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Şifreli bağlantıların burada güvenli olması için kendi alan adları (veya sanal barındırılan URL'ler) gerekir."
+            "value" : "Şifreli bağlantıların burada güvenli olması için kendi alan adları (veya sanal barındırılan URL’ler) gerekir."
           }
         },
         "uk" : {
@@ -99097,7 +99097,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Endpoint, Hesap ID'sinden türetilir."
+            "value" : "Endpoint, Hesap ID’sinden türetilir."
           }
         },
         "uk" : {
@@ -99897,7 +99897,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bağlantı kısaltıcınızın adresini girin."
+            "value" : "Bağlantı kısaltıcının adresini gir."
           }
         },
         "uk" : {
@@ -102698,7 +102698,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Klasördeki her dosya yeniden yeni sayılır ve bir kez daha yüklenir (aynı anda 50'den fazlası için önce sorulur)."
+            "value" : "Klasördeki her dosya yeniden yeni sayılır ve bir kez daha yüklenir (aynı anda 50’den fazlası için önce sorulur)."
           }
         },
         "uk" : {
@@ -106604,7 +106604,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar çalışmıyorken gönderilen dosyalar, yeniden çalışana kadar bucket'ta bekler."
+            "value" : "Aktar çalışmıyorken gönderilen dosyalar, yeniden çalışana kadar bucket’ta bekler."
           }
         },
         "uk" : {
@@ -106904,7 +106904,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosyalar, Mac'in prize takılana kadar klasörlerinde bekler."
+            "value" : "Dosyalar, Mac’in prize takılana kadar klasörlerinde bekler."
           }
         },
         "uk" : {
@@ -108805,7 +108805,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Klasör bulunamadı. Sunucu URL'sini kontrol et."
+            "value" : "Klasör bulunamadı. Sunucu URL’sini kontrol et."
           }
         },
         "uk" : {
@@ -109307,7 +109307,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Burada bir dil seçmezsen Mac'inin dilini kullanır."
+            "value" : "Burada bir dil seçmezsen Mac’inin dilini kullanır."
           }
         },
         "uk" : {
@@ -112314,7 +112314,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "10 GB'a kadar ücretsiz, bir dakikada kurulur"
+            "value" : "10 GB’a kadar ücretsiz, bir dakikada kurulur"
           }
         },
         "uk" : {
@@ -116728,7 +116728,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Token'ı gizle"
+            "value" : "Token’ı gizle"
           }
         },
         "uk" : {
@@ -117728,7 +117728,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bırakırken, yapıştırırken ya da dosya seçerken Shift'e basılı tutarsanız hedefin Kopyalanacak bağlantı ayarı yerine bu bağlantı, kısa bağlantı olmadan kopyalanır."
+            "value" : "Bırakırken, yapıştırırken ya da dosya seçerken Shift’e basılı tutarsanız hedefin Kopyalanacak bağlantı ayarı yerine bu bağlantı, kısa bağlantı olmadan kopyalanır."
           }
         },
         "uk" : {
@@ -118832,7 +118832,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Genel bağlantı denetimi başarısız olduysa alan adı muhtemelen hâlâ kuruluyor. Birkaç dakika sonra Düzenle bölümünden Bağlantıyı Test Et'i tekrar dene."
+            "value" : "Genel bağlantı denetimi başarısız olduysa alan adı muhtemelen hâlâ kuruluyor. Birkaç dakika sonra Düzenle bölümünden Bağlantıyı Test Et’i tekrar dene."
           }
         },
         "uk" : {
@@ -121339,7 +121339,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX'ten İçe Aktar"
+            "value" : "ShareX’ten İçe Aktar"
           }
         },
         "uk" : {
@@ -121540,7 +121540,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX'ten İçe Aktar…"
+            "value" : "ShareX’ten İçe Aktar…"
           }
         },
         "uk" : {
@@ -125686,7 +125686,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'ta"
+            "value" : "Bucket’ta"
           }
         },
         "uk" : {
@@ -135503,7 +135503,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boş bırakılırsa Aktar aşağıdaki anahtarla bunu Backblaze'e sorar."
+            "value" : "Boş bırakılırsa Aktar aşağıdaki anahtarla bunu Backblaze’e sorar."
           }
         },
         "uk" : {
@@ -138411,7 +138411,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Raycast eklentisi Aktar'a ulaşabilsin diye 127.0.0.1'i dinler. İstekler aşağıdaki token'ı gerektirir."
+            "value" : "Raycast eklentisi Aktar’a ulaşabilsin diye 127.0.0.1’i dinler. İstekler aşağıdaki token’ı gerektirir."
           }
         },
         "uk" : {
@@ -139611,7 +139611,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Günde bir kez GitHub'da yeni sürüm ara"
+            "value" : "Günde bir kez GitHub’da yeni sürüm ara"
           }
         },
         "uk" : {
@@ -140812,7 +140812,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS ekran görüntüsünü, yüzen küçük resim kaybolduktan sonra, yaklaşık 5 saniye sonra kaydeder. Anında yükleme için Ekran Görüntüsü uygulamasının Seçenekler menüsünde Yüzen Küçük Resmi Göster'i kapat."
+            "value" : "macOS ekran görüntüsünü, yüzen küçük resim kaybolduktan sonra, yaklaşık 5 saniye sonra kaydeder. Anında yükleme için Ekran Görüntüsü uygulamasının Seçenekler menüsünde Yüzen Küçük Resmi Göster’i kapat."
           }
         },
         "uk" : {
@@ -141413,7 +141413,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Başkalarının doğrudan bucket'ınıza dosya gönderebileceği bir bağlantı oluşturun."
+            "value" : "Başkalarının doğrudan bucket’ınıza dosya gönderebileceği bir bağlantı oluşturun."
           }
         },
         "uk" : {
@@ -143019,7 +143019,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosya içeriğinin MD5'i"
+            "value" : "Dosya içeriğinin MD5’i"
           }
         },
         "uk" : {
@@ -147026,7 +147026,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Çöp Sepeti'ne taşı"
+            "value" : "Çöp Sepeti’ne taşı"
           }
         },
         "uk" : {
@@ -153040,7 +153040,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedef için Anahtar Zinciri'nde kimlik bilgisi bulunamadı."
+            "value" : "Bu hedef için Anahtar Zinciri’nde kimlik bilgisi bulunamadı."
           }
         },
         "uk" : {
@@ -153240,7 +153240,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yüklenecek bir hedef yok. Aktar'ın Ayarlar'ından bir hedef ekle."
+            "value" : "Yüklenecek bir hedef yok. Aktar’ın Ayarlar’ından bir hedef ekle."
           }
         },
         "uk" : {
@@ -153440,7 +153440,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu Cloudflare hesabında alan adı yok. Önce Cloudflare'e bir tane ekle ya da r2.dev adresini kullan."
+            "value" : "Bu Cloudflare hesabında alan adı yok. Önce Cloudflare’e bir tane ekle ya da r2.dev adresini kullan."
           }
         },
         "uk" : {
@@ -154842,7 +154842,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buradaki yüklemeler için kısa bağlantı oluşturulmaz. Bir seferliğine başka bir bağlantı kopyalamak için yüklerken Shift'e basılı tutun (Ayarlar › Genel)."
+            "value" : "Buradaki yüklemeler için kısa bağlantı oluşturulmaz. Bir seferliğine başka bir bağlantı kopyalamak için yüklerken Shift’e basılı tutun (Ayarlar › Genel)."
           }
         },
         "uk" : {
@@ -163059,7 +163059,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu Mac'te"
+            "value" : "Bu Mac’te"
           }
         },
         "uk" : {
@@ -165575,7 +165575,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yüklemek ya da atlamak için Aktar'ı menü çubuğundan aç."
+            "value" : "Yüklemek ya da atlamak için Aktar’ı menü çubuğundan aç."
           }
         },
         "uk" : {
@@ -165776,7 +165776,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloudflare'i Aç"
+            "value" : "Cloudflare’i Aç"
           }
         },
         "uk" : {
@@ -170284,7 +170284,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Token'ı buraya yapıştır"
+            "value" : "Token’ı buraya yapıştır"
           }
         },
         "uk" : {
@@ -187614,7 +187614,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosyayı Değiştir, yeni dosyayı aynı anahtara yazar, böylece bağlantısı çalışmaya devam eder. Kısa önbellek süresi açıkken buraya yapılan her yükleme bir dakikalık önbellek süresiyle gönderilir, böylece değiştirilen bir dosya yaklaşık bir dakika içinde her yerde görünür. Bir Cloudflare Zone ID'si ve önbelleği temizleyebilen bir API token'ı (Zone > Cache Purge) girersen Aktar eski sürümü Cloudflare'den hemen siler."
+            "value" : "Dosyayı Değiştir, yeni dosyayı aynı anahtara yazar, böylece bağlantısı çalışmaya devam eder. Kısa önbellek süresi açıkken buraya yapılan her yükleme bir dakikalık önbellek süresiyle gönderilir, böylece değiştirilen bir dosya yaklaşık bir dakika içinde her yerde görünür. Bir Cloudflare Zone ID’si ve önbelleği temizleyebilen bir API token’ı (Zone > Cache Purge) girersen Aktar eski sürümü Cloudflare’den hemen siler."
           }
         },
         "uk" : {
@@ -189514,7 +189514,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yeni dilin uygulanması için Aktar'ı yeniden başlat."
+            "value" : "Yeni dilin uygulanması için Aktar’ı yeniden başlat."
           }
         },
         "uk" : {
@@ -192218,7 +192218,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu klasörden yapılan her yüklemeden sonra çalışır. Webhook, yüklemeyi JSON olarak alır. Betik aynı JSON'u standart girdiden alır; bağlantı, anahtar, dosya ve klasör de argümanları olarak verilir. Betikleri burada seçebilmek için Aktar'ın betikler klasörüne (~/Library/Application Scripts/com.getaktar.mac) koy."
+            "value" : "Bu klasörden yapılan her yüklemeden sonra çalışır. Webhook, yüklemeyi JSON olarak alır. Betik aynı JSON’u standart girdiden alır; bağlantı, anahtar, dosya ve klasör de argümanları olarak verilir. Betikleri burada seçebilmek için Aktar’ın betikler klasörüne (~/Library/Application Scripts/com.getaktar.mac) koy."
           }
         },
         "uk" : {
@@ -192318,7 +192318,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedefe yapılan her yüklemeden ve her değiştirmeden sonra çalışır. İzlenen klasörlerden gelen dosyalar ise kendi klasörlerinin Otomasyon'unu çalıştırır. Webhook yüklemeyi JSON olarak alır. Betik aynı JSON'u standart girdiden, bağlantı, anahtar, dosya ve hedef de argüman olarak alır; burada seçebilmek için betikleri Aktar'ın betik klasörüne (~/Library/Application Scripts/com.getaktar.mac) koy."
+            "value" : "Bu hedefe yapılan her yüklemeden ve her değiştirmeden sonra çalışır. İzlenen klasörlerden gelen dosyalar ise kendi klasörlerinin Otomasyon’unu çalıştırır. Webhook yüklemeyi JSON olarak alır. Betik aynı JSON’u standart girdiden, bağlantı, anahtar, dosya ve hedef de argüman olarak alır; burada seçebilmek için betikleri Aktar’ın betik klasörüne (~/Library/Application Scripts/com.getaktar.mac) koy."
           }
         },
         "uk" : {
@@ -192723,7 +192723,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ayarlar'daki gibi"
+            "value" : "Ayarlar’daki gibi"
           }
         },
         "uk" : {
@@ -196929,7 +196929,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'ta ara"
+            "value" : "Bucket’ta ara"
           }
         },
         "uk" : {
@@ -198931,7 +198931,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir alan seçin, metni bu Mac'te okunup kopyalanır. Hiçbir şey yüklenmez."
+            "value" : "Bir alan seçin, metni bu Mac’te okunup kopyalanır. Hiçbir şey yüklenmez."
           }
         },
         "uk" : {
@@ -200432,7 +200432,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunucu URL'si"
+            "value" : "Sunucu URL’si"
           }
         },
         "uk" : {
@@ -201933,7 +201933,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloudflare R2'yi Kur"
+            "value" : "Cloudflare R2’yi Kur"
           }
         },
         "uk" : {
@@ -202033,7 +202033,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloudflare R2'yi Kur…"
+            "value" : "Cloudflare R2’yi Kur…"
           }
         },
         "uk" : {
@@ -202733,7 +202733,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosya içeriğinin SHA-256'sı"
+            "value" : "Dosya içeriğinin SHA-256’sı"
           }
         },
         "uk" : {
@@ -204935,7 +204935,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX bu anahtarı Windows için şifreledi. Sağlayıcınızdan yapıştırın veya Windows bilgisayarda içe aktarıp Başka Cihaza Aktar'ı kullanın."
+            "value" : "ShareX bu anahtarı Windows için şifreledi. Sağlayıcınızdan yapıştırın veya Windows bilgisayarda içe aktarıp Başka Cihaza Aktar’ı kullanın."
           }
         },
         "uk" : {
@@ -205035,7 +205035,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX bu parolayı Windows için şifrelemiş. Buraya yaz ya da Windows bilgisayarda içe aktarıp Başka Bir Cihazla Paylaş'ı kullan."
+            "value" : "ShareX bu parolayı Windows için şifrelemiş. Buraya yaz ya da Windows bilgisayarda içe aktarıp Başka Bir Cihazla Paylaş’ı kullan."
           }
         },
         "uk" : {
@@ -205136,7 +205136,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ShareX'te ayarlanmış bir S3, Backblaze B2, SFTP ya da ownCloud yükleyicisi yok."
+            "value" : "ShareX’te ayarlanmış bir S3, Backblaze B2, SFTP ya da ownCloud yükleyicisi yok."
           }
         },
         "uk" : {
@@ -208839,7 +208839,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finder'da Göster"
+            "value" : "Finder’da Göster"
           }
         },
         "uk" : {
@@ -210140,7 +210140,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Token'ı göster"
+            "value" : "Token’ı göster"
           }
         },
         "uk" : {
@@ -221361,7 +221361,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedef Aktar'dan kaldırıldı."
+            "value" : "Bu hedef Aktar’dan kaldırıldı."
           }
         },
         "uk" : {
@@ -221461,7 +221461,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu klasör bu bucket'ın küçük resimlerini tutuyor. Başka bir klasör seç."
+            "value" : "Bu klasör bu bucket’ın küçük resimlerini tutuyor. Başka bir klasör seç."
           }
         },
         "uk" : {
@@ -221761,7 +221761,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu yükleme artık Aktar'ın geçmişinde değil."
+            "value" : "Bu yükleme artık Aktar’ın geçmişinde değil."
           }
         },
         "uk" : {
@@ -224061,7 +224061,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'ın CORS kuralları okunamadı, bu yüzden hiçbir şey değiştirilmedi."
+            "value" : "Bucket’ın CORS kuralları okunamadı, bu yüzden hiçbir şey değiştirilmedi."
           }
         },
         "uk" : {
@@ -224161,7 +224161,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bucket'ın yaşam döngüsü kuralları okunamadı, bu yüzden hiçbir şey değiştirilmedi."
+            "value" : "Bucket’ın yaşam döngüsü kuralları okunamadı, bu yüzden hiçbir şey değiştirilmedi."
           }
         },
         "uk" : {
@@ -224661,7 +224661,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloudflare Zone ID'si geçerli değil."
+            "value" : "Cloudflare Zone ID’si geçerli değil."
           }
         },
         "uk" : {
@@ -225362,7 +225362,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Özel alan adı ShareX sözdizimi kullanıyor, bu yüzden genel temel URL'yi kendiniz girin."
+            "value" : "Özel alan adı ShareX sözdizimi kullanıyor, bu yüzden genel temel URL’yi kendiniz girin."
           }
         },
         "uk" : {
@@ -226162,7 +226162,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosyaların sunulduğu alan adı; örneğin bucket'ın önündeki özel bir alan adı veya CDN."
+            "value" : "Dosyaların sunulduğu alan adı; örneğin bucket’ın önündeki özel bir alan adı veya CDN."
           }
         },
         "uk" : {
@@ -230663,7 +230663,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HTTP ana yolu ShareX sözdizimi kullanıyor, bu yüzden genel temel URL'yi kendin gir."
+            "value" : "HTTP ana yolu ShareX sözdizimi kullanıyor, bu yüzden genel temel URL’yi kendin gir."
           }
         },
         "uk" : {
@@ -234564,7 +234564,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İzinler zaten dolduruldu (R2 Storage: Edit, Zone: Read). Aşağı kaydır, “Continue to summary” seçeneğini, ardından “Create Token” seçeneğini seç ve token'ı kopyala."
+            "value" : "İzinler zaten dolduruldu (R2 Storage: Edit, Zone: Read). Aşağı kaydır, “Continue to summary” seçeneğini, ardından “Create Token” seçeneğini seç ve token’ı kopyala."
           }
         },
         "uk" : {
@@ -235664,7 +235664,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Genel Temel URL test dosyasını sunmadı. Alan adını ve bu bucket'ı gösterdiğini kontrol et."
+            "value" : "Genel Temel URL test dosyasını sunmadı. Alan adını ve bu bucket’ı gösterdiğini kontrol et."
           }
         },
         "uk" : {
@@ -236964,7 +236964,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kayıtlı sunucu anahtarı okunamıyor. Bağlantıyı Test Et'i yeniden çalıştır ve kaydet."
+            "value" : "Kayıtlı sunucu anahtarı okunamıyor. Bağlantıyı Test Et’i yeniden çalıştır ve kaydet."
           }
         },
         "uk" : {
@@ -238564,7 +238564,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunucu URL'si https:// ile başlamalı. http:// yalnızca localhost için kullanılabilir."
+            "value" : "Sunucu URL’si https:// ile başlamalı. http:// yalnızca localhost için kullanılabilir."
           }
         },
         "uk" : {
@@ -239965,7 +239965,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paylaşım sayfası şablonu Aktar'da eksik."
+            "value" : "Paylaşım sayfası şablonu Aktar’da eksik."
           }
         },
         "uk" : {
@@ -240165,7 +240165,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boyut sınırını bucket değil sayfa denetler: kararlı bir gönderen yine de dosya başına 5 GB'a kadar gönderebilir. Dosya sayısı ve kısa süre bunu sınırlar."
+            "value" : "Boyut sınırını bucket değil sayfa denetler: kararlı bir gönderen yine de dosya başına 5 GB’a kadar gönderebilir. Dosya sayısı ve kısa süre bunu sınırlar."
           }
         },
         "uk" : {
@@ -241265,7 +241265,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Test dosyası yüklendi ama Genel Temel URL'de bulunamadı. URL'nin bu bucket'ı gösterdiğini kontrol et."
+            "value" : "Test dosyası yüklendi ama Genel Temel URL’de bulunamadı. URL’nin bu bucket’ı gösterdiğini kontrol et."
           }
         },
         "uk" : {
@@ -241365,7 +241365,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Test dosyası yüklendi ama Genel Temel URL'de bulunamadı. URL'nin bu klasörü gösterdiğini kontrol et."
+            "value" : "Test dosyası yüklendi ama Genel Temel URL’de bulunamadı. URL’nin bu klasörü gösterdiğini kontrol et."
           }
         },
         "uk" : {
@@ -242666,7 +242666,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Token saklanmaz. Aktar yalnızca bu token'dan üretilen depolama anahtarlarını Anahtar Zinciri'nde tutar."
+            "value" : "Token saklanmaz. Aktar yalnızca bu token’dan üretilen depolama anahtarlarını Anahtar Zinciri’nde tutar."
           }
         },
         "uk" : {
@@ -243667,7 +243667,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yükleme Aktar'da iptal edildi."
+            "value" : "Yükleme Aktar’da iptal edildi."
           }
         },
         "uk" : {
@@ -244167,7 +244167,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir web sunucusunun bu klasörü sunduğu web adresi: SFTP'nin kendi bağlantıları yoktur. Bir dosyanın bağlantısı, klasördeki yolu bu adrese eklenerek oluşur."
+            "value" : "Bir web sunucusunun bu klasörü sunduğu web adresi: SFTP’nin kendi bağlantıları yoktur. Bir dosyanın bağlantısı, klasördeki yolu bu adrese eklenerek oluşur."
           }
         },
         "uk" : {
@@ -244467,7 +244467,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Webhook adresi geçerli bir http veya https URL'si değil."
+            "value" : "Webhook adresi geçerli bir http veya https URL’si değil."
           }
         },
         "uk" : {
@@ -247969,7 +247969,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedefin bucket'ında bu süre için henüz kural yok. Aktar ayarlarında hedefi açın ve Otomatik Silme altında Tekrar Kontrol Et'e tıklayın."
+            "value" : "Bu hedefin bucket’ında bu süre için henüz kural yok. Aktar ayarlarında hedefi açın ve Otomatik Silme altında Tekrar Kontrol Et’e tıklayın."
           }
         },
         "uk" : {
@@ -248269,7 +248269,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedefin Genel Temel URL'si geçerli bir web adresi değil. Ayarlar > Hedefler'den düzelt."
+            "value" : "Bu hedefin Genel Temel URL’si geçerli bir web adresi değil. Ayarlar > Hedefler’den düzelt."
           }
         },
         "uk" : {
@@ -250870,7 +250870,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu, ShareX'in UploadersConfig.json dosyası veya bir ShareX yedeği (.sxb) değil."
+            "value" : "Bu, ShareX’in UploadersConfig.json dosyası veya bir ShareX yedeği (.sxb) değil."
           }
         },
         "uk" : {
@@ -250970,7 +250970,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu anahtar bucket'ın yaşam döngüsü kurallarını değiştiremiyor."
+            "value" : "Bu anahtar bucket’ın yaşam döngüsü kurallarını değiştiremiyor."
           }
         },
         "uk" : {
@@ -251070,7 +251070,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu anahtar bucket'ın ayarlarını değiştiremiyor, bu yüzden Aktar kuralı kendisi ekleyemedi. Aşağıdaki kuralı sağlayıcınızın panelinden ekleyin, sonra Kuralı Ekledim'i seçin."
+            "value" : "Bu anahtar bucket’ın ayarlarını değiştiremiyor, bu yüzden Aktar kuralı kendisi ekleyemedi. Aşağıdaki kuralı sağlayıcınızın panelinden ekleyin, sonra Kuralı Ekledim’i seçin."
           }
         },
         "uk" : {
@@ -252772,7 +252772,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hizmet kısalttığınız her bağlantıyı ve her tıklamayı görür."
+            "value" : "Bu hizmet kısalttığın her bağlantıyı ve her tıklamayı görür."
           }
         },
         "uk" : {
@@ -255573,7 +255573,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Küçük resimler, diğer cihazların da gösterebilsin diye bucket'ında bu klasöre de kaydedilir. Her biri kendi dosyasıyla birlikte silinir, taşınır veya süresi dolar. Yalnızca küçük resimler için bir klasör kullan: bucket görünümünde gizlenir."
+            "value" : "Küçük resimler, diğer cihazların da gösterebilsin diye bucket’ında bu klasöre de kaydedilir. Her biri kendi dosyasıyla birlikte silinir, taşınır veya süresi dolar. Yalnızca küçük resimler için bir klasör kullan: bucket görünümünde gizlenir."
           }
         },
         "uk" : {
@@ -255673,7 +255673,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Küçük resimler gösterildiklerinde yeniden oluşturulur, bunun için 25 MB'a kadar dosyalar indirilebilir. Bucket'larda kayıtlı küçük resimler etkilenmez. Oluşturulmalarını durdurmak için bir hedefte Küçük Resimler'i kapat."
+            "value" : "Küçük resimler gösterildiklerinde yeniden oluşturulur, bunun için 25 MB’a kadar dosyalar indirilebilir. Bucket’larda kayıtlı küçük resimler etkilenmez. Oluşturulmalarını durdurmak için bir hedefte Küçük Resimler’i kapat."
           }
         },
         "uk" : {
@@ -255773,7 +255773,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fotoğraf, video, PDF ve belgelerin küçük resimleri bu Mac'te oluşturulur ve yalnızca burada tutulur. Bucket'ta zaten bulunan dosyalar, 25 MB'tan küçüklerse gösterildiklerinde bir küçük resim alır."
+            "value" : "Fotoğraf, video, PDF ve belgelerin küçük resimleri bu Mac’te oluşturulur ve yalnızca burada tutulur. Bucket’ta zaten bulunan dosyalar, 25 MB’tan küçüklerse gösterildiklerinde bir küçük resim alır."
           }
         },
         "uk" : {
@@ -255873,7 +255873,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu Mac'teki küçük resimler"
+            "value" : "Bu Mac’teki küçük resimler"
           }
         },
         "uk" : {
@@ -257278,7 +257278,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Önizleme için çok büyük (25 MB'tan fazla)."
+            "value" : "Önizleme için çok büyük (25 MB’tan fazla)."
           }
         },
         "uk" : {
@@ -266490,7 +266490,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar'ı açmadan dosya ve pano yükle, geçmişinde ara, bucket'larına göz at. Tek tıkla eşleştirmek için Raycast'te “Connect to Aktar” komutunu çalıştır."
+            "value" : "Aktar’ı açmadan dosya ve pano yükle, geçmişinde ara, bucket’larına göz at. Tek tıkla eşleştirmek için Raycast’te “Connect to Aktar” komutunu çalıştır."
           }
         },
         "uk" : {
@@ -268896,7 +268896,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yükleme: başarısız. Bu anahtar bucket'ı okuyabiliyor ama yazamıyor."
+            "value" : "Yükleme: başarısız. Bu anahtar bucket’ı okuyabiliyor ama yazamıyor."
           }
         },
         "uk" : {
@@ -270903,7 +270903,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Panodakini, “Kullanım” ne derse desin bu hedefe yükler. Yalnızca bu Mac'te tutulur."
+            "value" : "Panodakini, “Kullanım” ne derse desin bu hedefe yükler. Yalnızca bu Mac’te tutulur."
           }
         },
         "uk" : {
@@ -271604,7 +271604,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yükleme çalışıyor ama bağlantıyı açan herkes hata alacak. Bucket'ta herkese açık okumaya izin ver (R2'de r2.dev URL'sini aç ya da özel bir alan adı bağla) veya bucket'ı gizli tut ve dosyaları Arşiv'deki \"Süreli Bağlantıyı Kopyala\" ile paylaş."
+            "value" : "Yükleme çalışıyor ama bağlantıyı açan herkes hata alacak. Bucket’ta herkese açık okumaya izin ver (R2’de r2.dev URL’sini aç ya da özel bir alan adı bağla) veya bucket’ı gizli tut ve dosyaları Arşiv’deki \"Süreli Bağlantıyı Kopyala\" ile paylaş."
           }
         },
         "uk" : {
@@ -272304,7 +272304,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktar'ı bu Mac'teki diğer uygulamalardan kullan."
+            "value" : "Aktar’ı bu Mac’teki diğer uygulamalardan kullan."
           }
         },
         "uk" : {
@@ -275408,7 +275408,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sürüm bilgisi, bağlantılar ve Aktar'ı geliştiren kişi."
+            "value" : "Sürüm bilgisi, bağlantılar ve Aktar’ı geliştiren kişi."
           }
         },
         "uk" : {
@@ -280317,7 +280317,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Webhook URL'si"
+            "value" : "Webhook URL’si"
           }
         },
         "uk" : {
