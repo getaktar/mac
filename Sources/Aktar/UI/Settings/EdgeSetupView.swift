@@ -386,7 +386,10 @@ struct EdgeSetupView: View {
         progress = [:]
         removeState = .waiting
         let installer = installer
-        let destination = appState.destinationStore.destinations.first { $0.id == destination.id } ?? destination
+        // A separate name first: Xcode 26.3's compiler crashes on a constant
+        // that reads the property it shadows in its own initializer.
+        let shown = self.destination
+        let destination = appState.destinationStore.destinations.first { $0.id == shown.id } ?? shown
         guard let script = EdgeBundle.script() else {
             setupError = EdgeInstaller.InstallError.noScript.errorDescription
             return
