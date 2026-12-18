@@ -39,8 +39,12 @@ struct LibraryGridLayout: View {
         let selected = context.selection.wrappedValue.contains(record.id)
         let tags = appState.repository.library.snapshot.tags(of: record.id)
         return VStack(alignment: .leading, spacing: 4) {
-            LibraryFillThumbnail(record: record)
+            // The tile takes the column's width and the thumbnail fills it:
+            // a wide picture filling on its own would widen the tile past
+            // its column and cut the first one off at the left edge.
+            Color.clear
                 .aspectRatio(4 / 3, contentMode: .fit)
+                .overlay { LibraryFillThumbnail(record: record) }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .topTrailing) {
                     if record.isStarred {
