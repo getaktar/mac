@@ -151,6 +151,13 @@ enum EdgeLinkActions {
         guard !record.isEncrypted, let destination = appState.destinationStore.destination(for: record) else { return false }
         return destination.edge != nil
     }
+
+    /// Whether "Limited Link…" is offered for `record`: not for a limited
+    /// upload itself (an `aktar-limited/` key), since a limited copy of a
+    /// limited file makes no sense.
+    static func canMakeLimitedLink(for record: UploadRecord, appState: AppState) -> Bool {
+        !record.isEdgeLimited && canMakeLinks(for: record, appState: appState)
+    }
 }
 
 /// "Limited Link…" in an upload's menus, on a destination with Edge.
@@ -159,7 +166,7 @@ struct RecordLimitedLinkMenuItem: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        if EdgeLinkActions.canMakeLinks(for: record, appState: appState) {
+        if EdgeLinkActions.canMakeLimitedLink(for: record, appState: appState) {
             Button("Limited Link\u{2026}") { EdgeLinkActions.limitedLink(for: record, appState: appState) }
         }
     }
@@ -187,8 +194,8 @@ struct EdgeLinksSection: View {
     private var entries: [EdgeLinkEntry] { EdgeLinkStore.shared.links(for: record.id) }
 
     var body: some View {
-        // A used-up own upload's file is gone, so there's nothing to copy.
-        let canMake = EdgeLinkActions.canMakeLinks(for: record, appState: appState) && !EdgeOwnLimitState.shared.isUsedUp(record)
+        // A limited upload (used up or not) gets no limited copy.
+        let canMake = EdgeLinkActions.canMakeLimitedLink(for: record, appState: appState)
         if canMake || !entries.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Edge links").font(.subheadline.bold()).foregroundStyle(.secondary)
