@@ -371,7 +371,7 @@ struct BucketCleanupView: View {
                 Task { await model.deleteSelected() }
             }
         } message: {
-            Text(DeleteCopy.message(count: model.selectedKeys.count, trash: model.destination.usesTrash))
+            Text(DeleteCopy.message(keys: Array(model.selectedKeys), trash: model.destination.usesTrash))
         }
         .confirmationDialog(Text("Remove \(model.selectedMissing.count) records from history?"), isPresented: $isConfirmingRemove) {
             Button("Remove from History", role: .destructive) { model.removeSelectedFromHistory() }

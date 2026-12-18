@@ -467,21 +467,28 @@ unguessable, and the setup sheet recommends a custom domain.
   "limit"|"signed", key, token?, url, max?, expires?, createdAt}]`), not
   synced in v1. Remaining downloads come from `GET limits` when the details
   open.
-- Deleting a limited upload (its own key is limited) in the Library never
-  moves it to the Trash, even on a destination that keeps one: the file is
-  deleted for good and its limit closed, so the link can't be restored to
-  a file whose limit the Worker already forgot, and a file meant for one
-  recipient doesn't sit in the bucket for 30 more days. The delete
-  confirmation says so: one limited file or all of them "deleted for
-  good", a mix "Files with a download limit are deleted for good... The
-  others go to the trash". The bucket browser's own delete isn't part of
-  this rule (it moves keys, records or not, the usual way).
+- **A limited key never goes to the Trash**, anywhere and on any
+  destination that keeps one: the Library's delete (one record or bulk),
+  the bucket browser's delete, Bucket Cleanup, the local API's
+  `DELETE /v1/objects` and a watched folder's delete. A trashed copy would
+  live at `.aktar-trash/<day>/aktar-limited/<id>/<name>`, which isn't a
+  limited key, so anyone with the one-time link who guessed the day could
+  download it without a limit. A key under `aktar-limited/` (a limited
+  upload's own key, or a Limited Link copy) is deleted for good instead,
+  its limit closed and forgotten (`DELETE limits` + `forget` through the
+  pending clean-ups below, also for a key history doesn't know), and the
+  delete confirmation says it can't be undone: one limited file or all of
+  them "...deleted for good... This can't be undone.", a mix "Files with
+  a download limit are deleted for good... The others go to the trash".
+  As defense in depth the Worker also refuses to serve any key under
+  `.aktar-trash/`.
 - Deleting a record also sends `POST forget` with its key, its share page's
   key and the keys of its limited copies (the copies are deleted from the
   bucket too), so the Worker keeps nothing about a file that's gone. Close on
   a limited link sends it for the copy's key after `DELETE limits`. It's best
   effort: a failure isn't shown (the file is gone either way) and a 404 from
-  a Worker made before `forget` existed is ignored. Moving a record to the
+  a Worker made before `forget` existed is ignored. Moving a record (one
+  without a limit, see above) to the
   Trash keeps its counts (it can be restored) but closes its limited copies
   (`DELETE limits`, the copy deleted, `forget` for the copy's key) so a
   file the user threw away can't still be downloaded through one; a
@@ -502,8 +509,8 @@ unguessable, and the setup sheet recommends a custom domain.
   for a move to the Trash (only the copies are), `createdAt` Unix seconds,
   `tries` the runs that ended with a step left undone. A run does, in
   order: `DELETE limits` for the record's own key when it's limited and
-  the record was deleted (`forgetOwn`; a record moved to the Trash can be
-  restored and keeps its own limit, so the Trash closes only the copies), for
+  the record was deleted (`forgetOwn`; a record moved to the Trash never
+  has a limited key of its own, so the Trash closes only the copies), for
   each copy `DELETE limits` and the copy deleted from the bucket, then
   `POST forget` (own key, page and copies with `forgetOwn`, else the
   copies' keys; nothing to send, no request). Every step is safe to

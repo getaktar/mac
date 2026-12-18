@@ -38,11 +38,16 @@ extension UploadManager {
 
     /// A delete from the bucket browser, the local API or a watched folder
     /// on a destination with Trash on. With history entries it's
-    /// `moveToTrash`; without, the object alone moves.
+    /// `moveToTrash`; without, the object alone moves. A limited key is
+    /// deleted for good instead (`deleteLimitedObject`).
     func trashObject(key: String, destination: DestinationConfig, provider: any StorageBackend) async throws {
         guard !Trash.isTrashKey(key) else {
             // Already in the trash: for good.
             try await provider.delete(objectKey: key)
+            return
+        }
+        if EdgeLimits.isLimited(key) {
+            try await deleteLimitedObject(key: key, destination: destination, provider: provider)
             return
         }
         if let newest = repository.records(key: key, destinationID: destination.id).max(by: { $0.createdAt < $1.createdAt }) {
@@ -52,6 +57,33 @@ extension UploadManager {
         try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.move(from: key, to: Trash.key(for: key, deletedAt: .now))
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
+    }
+
+    /// A key under `aktar-limited/` never goes to the trash: under
+    /// `.aktar-trash/` the Worker wouldn't count its downloads, so anyone
+    /// with its one-time link who guessed the day could fetch it without a
+    /// limit (docs/aktar-edge.md, E2). It's deleted for good, with what
+    /// history knows of it, and its limit closed and forgotten through the
+    /// pending clean-ups, a Limited Link copy's too.
+    func deleteLimitedObject(key: String, destination: DestinationConfig, provider: any StorageBackend) async throws {
+        try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
+        try await provider.delete(objectKey: key)
+        RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
+        let records = repository.records(key: key, destinationID: destination.id)
+        for record in records {
+            shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
+            if let vtt = record.transcriptKey { try? await provider.delete(objectKey: vtt) }
+            forgetOnEdge(record, pageGone: false, destination: destination, provider: provider)
+        }
+        if records.isEmpty {
+            // A Limited Link copy, or a key history doesn't know.
+            let copy = EdgeLinkStore.shared.entries.first { $0.kind == .limit && $0.key == key }
+            if let copy { EdgeLinkStore.shared.remove(copy) }
+            startEdgeCleanup(EdgeCleanup(destinationId: destination.id, recordId: copy?.recordId ?? UUID(), objectKey: key,
+                                         sharePageKey: nil, copies: [], forgetOwn: true),
+                             destination: destination, provider: provider)
+        }
+        repository.objectDeleted(key: key, destinationID: destination.id)
     }
 
     // MARK: - The Trash view

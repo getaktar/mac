@@ -26,6 +26,10 @@ delete (UTC). Example: `2026/12/x7Kp2.png` deleted on 2026-12-04 goes to
 trash key. The move is the backend's `move` (a rename where the storage has
 one, otherwise copy + delete), so WebDAV and SFTP work the same way.
 
+A key under `aktar-limited/` (Aktar Edge's download limits) never goes to
+the trash: it's deleted for good from every delete path, see
+docs/aktar-edge.md, E2.
+
 What goes to the trash: the file itself and, when it has one and no other
 history record still uses it, its share page (`.html`, same rule as today's
 page delete), and its captions (`<file>.vtt`, docs/local-transcripts.md),

@@ -267,8 +267,14 @@ struct TrashDetailView: View {
 /// The delete confirmation's message: the trash keeps the file (docs/trash.md),
 /// but not one with a download limit.
 enum DeleteCopy {
-    /// `limited`: how many of the `count` files have a download limit. In
-    /// the Library those don't go to the trash, they're deleted for good
+    /// For bucket keys: a key under `aktar-limited/` is deleted for good,
+    /// never trashed (docs/aktar-edge.md, E2).
+    static func message(keys: [String], trash: Bool) -> String {
+        message(count: keys.count, trash: trash, limited: keys.filter(EdgeLimits.isLimited).count)
+    }
+
+    /// `limited`: how many of the `count` files have a download limit.
+    /// Those never go to the trash, they're deleted for good
     /// (docs/aktar-edge.md, E2), and the message says so.
     static func message(count: Int, trash: Bool, limited: Int = 0) -> String {
         if trash, limited > 0 {

@@ -109,7 +109,7 @@ extension UploadManager {
                          destination: destination, provider: provider)
     }
 
-    private func startEdgeCleanup(_ cleanup: EdgeCleanup, destination: DestinationConfig, provider: any StorageBackend) {
+    func startEdgeCleanup(_ cleanup: EdgeCleanup, destination: DestinationConfig, provider: any StorageBackend) {
         guard !cleanup.isEmpty, let maker = edgeMaker(for: destination) else { return }
         let store = EdgeCleanupStore.shared
         store.add(cleanup)
