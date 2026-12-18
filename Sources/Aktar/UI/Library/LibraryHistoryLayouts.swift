@@ -180,8 +180,14 @@ struct LibraryTableLayout: View {
 
     private func linkCell(_ record: UploadRecord) -> some View {
         let health = appState.linkHealth.entry(for: record.id)
+        // A limited upload whose own link is known to be used up says so,
+        // like the details, and offers nothing to copy (docs/aktar-edge.md, E2).
+        let usedUp = EdgeOwnLimitState.shared.isUsedUp(record)
         return HStack(spacing: 6) {
-            if let health, health.isBroken {
+            if usedUp {
+                Circle().fill(Color.secondary).frame(width: 6, height: 6)
+                Text("Used up").foregroundStyle(.secondary)
+            } else if let health, health.isBroken {
                 Label(LinkHealth.label(health.state, reason: health.reason), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                     .lineLimit(1)
@@ -190,13 +196,15 @@ struct LibraryTableLayout: View {
                 Text("Public")
             }
             Spacer(minLength: 4)
-            Button {
-                context.copy(record)
-            } label: {
-                Image(systemName: "doc.on.doc")
+            if !usedUp {
+                Button {
+                    context.copy(record)
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+                .help("Copy Link")
             }
-            .buttonStyle(.borderless)
-            .help("Copy Link")
         }
     }
 

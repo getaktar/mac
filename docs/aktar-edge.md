@@ -528,7 +528,9 @@ unguessable, and the setup sheet recommends a custom domain.
   open that link (toolbar, more menu, preview's Open in Browser included).
   Once the app knows it's used up (a `GET limits` answer this session),
   the same goes for the record's list row menu, bulk Copy URLs / Markdown
-  (skipped) and the menu bar or tray panel's recent row. When every
+  (skipped) and the menu bar or tray panel's recent row, and a table
+  layout's Link column (Mac's Table) says "Used up" with no Copy button
+  instead of "Public". When every
   selected record is skipped that way, bulk Copy URLs / Markdown copy
   nothing (the clipboard stays as it was) and say "None of these can be
   used for this" the way the app shows a bulk skip (Mac and desktop: an
