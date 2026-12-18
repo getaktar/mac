@@ -492,7 +492,9 @@ unguessable, and the setup sheet recommends a custom domain.
   for a deletion (the record's own key and page are forgotten) and false
   for a move to the Trash (only the copies are), `createdAt` Unix seconds,
   `tries` the runs that ended with a step left undone. A run does, in
-  order: `DELETE limits` for the record's own key when it's limited, for
+  order: `DELETE limits` for the record's own key when it's limited and
+  the record was deleted (`forgetOwn`; a record moved to the Trash can be
+  restored and keeps its own limit, so the Trash closes only the copies), for
   each copy `DELETE limits` and the copy deleted from the bucket, then
   `POST forget` (own key, page and copies with `forgetOwn`, else the
   copies' keys; nothing to send, no request). Every step is safe to
@@ -520,8 +522,8 @@ unguessable, and the setup sheet recommends a custom domain.
   (skipped) and the menu bar or tray panel's recent row. When every
   selected record is skipped that way, bulk Copy URLs / Markdown copy
   nothing (the clipboard stays as it was) and say "None of these can be
-  used for this" the way the app shows a bulk skip (Mac: an alert with
-  OK; desktop: its bulk notice; mobile: a toast). Some skipped and some
+  used for this" the way the app shows a bulk skip (Mac and desktop: an
+  alert with OK, message "Used up (N)"; mobile: a toast). Some skipped and some
   not: the rest is copied, as before.
 - A limited key never gets a temporary (presigned) link, single or in a
   bulk Copy Temporary Links (skipped as "Download limit"): it would go
