@@ -361,8 +361,13 @@ struct LibraryWallLayout: View {
 
     private func tile(_ record: UploadRecord) -> some View {
         let selected = context.selection.wrappedValue.contains(record.id)
-        return LibraryFillThumbnail(record: record)
+        // The cell keeps the clamped shape at the column's width and the
+        // thumbnail fills it: a picture wider than the clamp filling on its
+        // own would push the cell past its column.
+        return Color.clear
             .aspectRatio(aspect(record), contentMode: .fit)
+            .overlay { LibraryFillThumbnail(record: record) }
+            .clipped()
             .overlay(alignment: .bottom) {
                 Text(record.localFilename)
                     .font(.callout)
@@ -390,6 +395,7 @@ struct LibraryWallLayout: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: selected ? 3 : 1)
