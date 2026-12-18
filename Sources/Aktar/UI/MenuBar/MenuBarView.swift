@@ -921,10 +921,14 @@ private struct RecentRowView: View {
 
     var body: some View {
         let undoDeadline = appState.uploadManager.undoDeadline(recordID: record.id)
+        // Once the Library's details found this upload's own link used up,
+        // the row copies, shows and opens nothing (docs/aktar-edge.md, E2).
+        let usedUp = EdgeOwnLimitState.shared.isUsedUp(record)
         HStack(spacing: 10) {
             PanelThumbnail(image: ThumbnailStore.shared.image(for: record.id), filename: record.localFilename)
 
             Button {
+                guard !usedUp else { return }
                 ClipboardService.copy(appState.uploadManager.copyText(for: record))
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
@@ -957,9 +961,20 @@ private struct RecentRowView: View {
             .help(record.shareURLString)
 
             HStack(spacing: 2) {
-                Button("Copy") { ClipboardService.copy(appState.uploadManager.copyText(for: record)) }
-                    .buttonStyle(PanelPillButtonStyle())
-                moreMenu
+                if usedUp {
+                    // In Copy's place, the pill's text without its fill.
+                    Text("Used up")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
+                        .fixedSize()
+                } else {
+                    Button("Copy") { ClipboardService.copy(appState.uploadManager.copyText(for: record)) }
+                        .buttonStyle(PanelPillButtonStyle())
+                }
+                moreMenu(usedUp: usedUp)
             }
         }
         .padding(.leading, 4)
@@ -967,19 +982,21 @@ private struct RecentRowView: View {
         .frame(height: 50)
     }
 
-    private var moreMenu: some View {
+    private func moreMenu(usedUp: Bool) -> some View {
         Menu {
-            RecordShortLinkMenuItems(record: record)
-            Button("Copy Markdown") { copy(mode: .markdown) }
-            Button("Copy HTML") { copy(mode: .html) }
-            RecordTemporaryLinkMenu(record: record)
-            RecordLimitedLinkMenuItem(record: record)
-            Button("Show QR Code") {
-                QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
-            }
-            Divider()
-            Button("Open in Browser") {
-                if let url = record.shareURL { NSWorkspace.shared.open(url) }
+            if !usedUp {
+                RecordShortLinkMenuItems(record: record)
+                Button("Copy Markdown") { copy(mode: .markdown) }
+                Button("Copy HTML") { copy(mode: .html) }
+                RecordTemporaryLinkMenu(record: record)
+                RecordLimitedLinkMenuItem(record: record)
+                Button("Show QR Code") {
+                    QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
+                }
+                Divider()
+                Button("Open in Browser") {
+                    if let url = record.shareURL { NSWorkspace.shared.open(url) }
+                }
             }
             Button("Show in Library") { openLibrary() }
             Divider()
