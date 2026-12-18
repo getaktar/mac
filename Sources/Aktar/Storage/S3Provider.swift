@@ -1,6 +1,7 @@
 import AsyncHTTPClient
 import Foundation
 import CryptoKit
+import Network
 import NIOHTTP1
 import SotoS3
 
@@ -601,6 +602,9 @@ final class S3Provider: StorageBackend, Sendable {
     }
 
     static func mapError(_ error: Error, bucket: String) -> StorageError {
+        if let network = networkFailure(error) {
+            return .unknown(network.localizedDescription)
+        }
         let description = String(describing: error).lowercased()
         if (error as? AWSErrorType)?.context?.responseCode == .preconditionFailed
             || description.contains("preconditionfailed") || description.contains("conditionalrequestconflict") {
@@ -626,6 +630,31 @@ final class S3Provider: StorageBackend, Sendable {
             }
         }
         return .unknown((error as? LocalizedError)?.errorDescription ?? "\(error)")
+    }
+
+    /// Network.framework's failures, which Soto passes on as they are
+    /// ("-9824: handshake failed", "-65554: NoSuchRecord"), as the URLError
+    /// with the same meaning, whose message the system words and
+    /// translates. Nil for anything else.
+    static func networkFailure(_ error: Error) -> URLError? {
+        if error is HTTPClient.NWTLSError { return URLError(.secureConnectionFailed) }
+        if let posix = error as? HTTPClient.NWPOSIXError { return urlError(posix.errorCode) }
+        switch error as? NWError {
+        case .dns?: return URLError(.cannotFindHost)
+        case .tls?: return URLError(.secureConnectionFailed)
+        case .posix(let code)?: return urlError(code)
+        default: return nil
+        }
+    }
+
+    private static func urlError(_ code: POSIXErrorCode) -> URLError? {
+        switch code {
+        case .ECONNREFUSED, .EHOSTUNREACH, .EHOSTDOWN: return URLError(.cannotConnectToHost)
+        case .ENETDOWN, .ENETUNREACH: return URLError(.notConnectedToInternet)
+        case .ETIMEDOUT: return URLError(.timedOut)
+        case .ECONNRESET, .EPIPE: return URLError(.networkConnectionLost)
+        default: return nil
+        }
     }
 
     /// The HTTP status of a failure that came without an S3 error code:

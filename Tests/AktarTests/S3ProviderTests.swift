@@ -1,3 +1,5 @@
+import AsyncHTTPClient
+import Network
 import XCTest
 
 /// The S3 layer's pieces that don't need a bucket: part sizes, key
@@ -143,6 +145,24 @@ final class S3ProviderTests: XCTestCase {
             return XCTFail("an unknown failure keeps its own description")
         }
         XCTAssertTrue(message.contains("SlowDown"))
+    }
+
+    /// Network.framework's raw codes (a TLS handshake failure, a host that
+    /// isn't found) read as the system's own network messages.
+    func testNetworkFrameworkFailuresReadAsNetworkMessages() {
+        func message(_ error: Error) -> String? {
+            guard case .unknown(let text) = S3Provider.mapError(error, bucket: "photos") else { return nil }
+            return text
+        }
+        let tls = message(HTTPClient.NWTLSError(-9824, reason: "-9824: handshake failed"))
+        XCTAssertEqual(tls, URLError(.secureConnectionFailed).localizedDescription)
+        XCTAssertFalse(tls?.contains("9824") ?? true)
+        let dns = message(NWError.dns(-65554))
+        XCTAssertEqual(dns, URLError(.cannotFindHost).localizedDescription)
+        XCTAssertFalse(dns?.contains("65554") ?? true)
+        XCTAssertEqual(message(NWError.tls(-9824)), URLError(.secureConnectionFailed).localizedDescription)
+        XCTAssertEqual(message(HTTPClient.NWPOSIXError(.ECONNREFUSED, reason: "refused")), URLError(.cannotConnectToHost).localizedDescription)
+        XCTAssertNil(S3Provider.networkFailure(HTTPClient.NWPOSIXError(.EINVAL, reason: "x")))
     }
 
     /// Test Connection against a server that answers every request with
