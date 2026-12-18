@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-18
+
+### Added
+
+- Aktar Edge: an optional, open-source Cloudflare Worker
+  ([getaktar/edge](https://github.com/getaktar/edge), MIT) that Aktar sets
+  up in your own Cloudflare account, in front of your bucket. Set Up Aktar
+  Edge… is in a destination's Advanced tab, and Set Up Cloudflare R2 has
+  Also set up Aktar Edge. You paste one API token from a link that fills in
+  its permissions; Aktar creates a D1 database, uploads the Worker, puts it
+  on your bucket's own domain (every link is counted) or on a workers.dev
+  address, and adds Turnstile for comments. The token isn't stored. Update
+  Edge…, Remove Edge… and Forget Edge are in the same section. Aktar still
+  runs no server: the Worker, its database and your files are all yours.
+- Views and downloads: an upload's details show Views, Downloads and First
+  viewed, and the Table has a Views column. Link previews and crawlers are
+  counted apart as bots.
+- Notifications for a first view, a reached download limit and a new
+  comment, from events Aktar reads at launch and every 15 minutes. Also send
+  to forwards them to ntfy or a webhook of yours, even while Aktar is
+  closed.
+- Download limits: Upload with a Download Limit… (in the menu bar panel and
+  the File menu) allows 1 to 100 downloads; 1 makes a one-time link. After
+  the last one the link answers 404 and the file is deleted. Limited Link…
+  in the Library makes a limited copy of something already uploaded, while
+  the file's own link keeps working. An upload's Edge links list every
+  limited and long link with the downloads left or the end date, with Copy
+  and Close.
+- Private links longer than 7 days: Valid for 30 Days, Valid for 1 Year and
+  Until a Date… in Copy Temporary Link, and 30 days and 1 year in the
+  destination's and the panel's link choice. They're signed on your Mac
+  with Edge's key, and Close ends any of them early.
+- Comments and reactions on share pages: off until you turn them on for one
+  page in the Library or for every new page in the Edge section. The
+  details show the reaction counts and the comments, each with Delete.
+  Rate limited, and checked with Turnstile when your token allowed it.
+- Move and Keep Links…: moves a destination with Edge on your own domain to
+  another S3-compatible service, such as from R2 to Backblaze B2. The
+  Worker reads the new bucket first and the old one after it, so links
+  work during and after the copy; Stop Reading the Old Bucket ends the
+  fallback.
+- Import from Another Service…: brings your files over from Zipline,
+  chibisafe (v6 and v7) or XBackBone with their names and dates, and
+  Zipline's view counts. With Edge on the target, the old addresses
+  redirect to the new links once the old domain points at Cloudflare;
+  without it, Export Redirect Map… saves them as CSV, a _redirects file or
+  an nginx map. Importing the same address again skips what's already
+  there.
+- The local API and the aktar CLI reach Edge: views, `--downloads`,
+  `--expires 1y` and comments (GET, PUT and DELETE
+  /v1/uploads/{id}/comments).
+
+### Changed
+
+- A limited upload never goes to the Trash: deleting it deletes it for
+  good, closes its limit and says so first. It also never gets a temporary
+  link, a share page, a gallery or a Limited Link of its own.
+- Deleting an upload for good, from the Library, the bucket browser, Bucket
+  Cleanup, the local API, a watched folder or a mirror, has the Worker
+  forget its counts and comments. These clean-ups are saved and retried at
+  launch when the Worker or the bucket can't be reached.
+- A link known to be used up shows Used up instead of Copy in the details,
+  the Table, the Edge links and the menu bar's recent row, also after a
+  restart, and bulk Copy URLs and Copy Markdown leave it out.
+- Opening an upload in the Library no longer counts as a view: previews,
+  the viewer and the transcript player read the bucket directly.
+- Turkish: "bağlantı" instead of "link", the informal "sen" throughout, and
+  typographic apostrophes.
+
+### Fixed
+
+- Deleting from the Table layout could crash the app.
+- The Grid's and the Wall's thumbnails could spill past their column.
+- The Trash showed the day before the deletion for some uploads.
+- An R2 refusal without an error code (a malformed Access Key ID) now says
+  to check the keys, and TLS or host-not-found errors show the system's
+  message instead of a raw code.
+- "Delete 1 files?" and other singular texts read in the singular.
+
 ## [0.31.0] - 2026-12-13
 
 ### Added
