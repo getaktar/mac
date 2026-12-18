@@ -467,6 +467,15 @@ unguessable, and the setup sheet recommends a custom domain.
   "limit"|"signed", key, token?, url, max?, expires?, createdAt}]`), not
   synced in v1. Remaining downloads come from `GET limits` when the details
   open.
+- Deleting a limited upload (its own key is limited) in the Library never
+  moves it to the Trash, even on a destination that keeps one: the file is
+  deleted for good and its limit closed, so the link can't be restored to
+  a file whose limit the Worker already forgot, and a file meant for one
+  recipient doesn't sit in the bucket for 30 more days. The delete
+  confirmation says so: one limited file or all of them "deleted for
+  good", a mix "Files with a download limit are deleted for good... The
+  others go to the trash". The bucket browser's own delete isn't part of
+  this rule (it moves keys, records or not, the usual way).
 - Deleting a record also sends `POST forget` with its key, its share page's
   key and the keys of its limited copies (the copies are deleted from the
   bucket too), so the Worker keeps nothing about a file that's gone. Close on

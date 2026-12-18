@@ -316,8 +316,10 @@ final class LibraryActions {
         let trash = split.eligible.allSatisfy { item in
             appState.destinationStore.destinations.first { $0.id == item.destinationID }?.usesTrash ?? false
         }
+        // A limited upload is deleted for good, never trashed (E2).
+        let limited = records(split.eligible.map(\.id)).filter(\.isEdgeLimited).count
         confirm(split, total: ids.count, verb: .deleted, question: { String(localized: "Delete \($0) files?") },
-                extra: DeleteCopy.message(count: max(2, split.eligible.count), trash: trash),
+                extra: DeleteCopy.message(count: max(2, split.eligible.count), trash: trash, limited: limited == split.eligible.count ? max(2, limited) : limited),
                 confirmTitle: String(localized: "Delete Remote Files"), destructive: true, alwaysAsk: true) { [weak self] eligible in
             guard let self else { return }
             let copies = MirrorCopiesPrompt.ask(for: self.records(eligible))

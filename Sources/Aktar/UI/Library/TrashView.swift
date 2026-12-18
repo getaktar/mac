@@ -264,9 +264,21 @@ struct TrashDetailView: View {
     }
 }
 
-/// The delete confirmation's message: the trash keeps the file (docs/trash.md).
+/// The delete confirmation's message: the trash keeps the file (docs/trash.md),
+/// but not one with a download limit.
 enum DeleteCopy {
-    static func message(count: Int, trash: Bool) -> String {
+    /// `limited`: how many of the `count` files have a download limit. In
+    /// the Library those don't go to the trash, they're deleted for good
+    /// (docs/aktar-edge.md, E2), and the message says so.
+    static func message(count: Int, trash: Bool, limited: Int = 0) -> String {
+        if trash, limited > 0 {
+            if limited < count {
+                return String(localized: "Files with a download limit are deleted for good and their links stop working. The others go to the trash in your bucket; for 30 days you can restore them from the Library\u{2019}s Trash.")
+            }
+            return count > 1
+                ? String(localized: "These files have a download limit, so they don\u{2019}t go to the trash: they\u{2019}re deleted for good and their links stop working. This can\u{2019}t be undone.")
+                : String(localized: "This file has a download limit, so it doesn\u{2019}t go to the trash: it\u{2019}s deleted for good and its link stops working. This can\u{2019}t be undone.")
+        }
         if trash {
             return count > 1
                 ? String(localized: "The files go to the trash in your bucket. For 30 days you can restore them from the Library's Trash, with the same links.")

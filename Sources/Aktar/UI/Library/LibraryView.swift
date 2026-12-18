@@ -1222,13 +1222,15 @@ struct LibraryView: View {
         let trash = recordsPendingDeletion.allSatisfy { record in
             appState.destinationStore.destination(for: record)?.usesTrash ?? false
         }
+        // A limited upload is deleted for good, never trashed (E2).
+        let limited = recordsPendingDeletion.filter(\.isEdgeLimited).count
         if recordsPendingDeletion.count > 1 {
-            return DeleteCopy.message(count: recordsPendingDeletion.count, trash: trash)
+            return DeleteCopy.message(count: recordsPendingDeletion.count, trash: trash, limited: limited)
         }
         if let record = recordsPendingDeletion.first, appState.uploadManager.isSuperseded(record) {
             return String(localized: "A newer upload has the same name in the bucket, so only this history entry is removed. The file stays.")
         }
-        return DeleteCopy.message(count: 1, trash: trash)
+        return DeleteCopy.message(count: 1, trash: trash, limited: limited)
     }
 
     private func deleteRemote(_ recordsToDelete: [UploadRecord], deleteCopies: Bool = false) async {

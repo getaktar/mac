@@ -4,6 +4,306 @@
     "" : {
       "shouldTranslate" : false
     },
+    "Files with a download limit are deleted for good and their links stop working. The others go to the trash in your bucket; for 30 days you can restore them from the Library’s Trash." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien mit Download-Limit werden endgültig gelöscht und ihre Links funktionieren nicht mehr. Die anderen landen im Papierkorb deines Buckets; 30 Tage lang kannst du sie im Papierkorb der Mediathek wiederherstellen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos con límite de descargas se eliminan definitivamente y sus enlaces dejan de funcionar. Los demás van a la papelera de tu bucket; durante 30 días puedes restaurarlos desde la Papelera de la Biblioteca."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers avec une limite de téléchargements sont supprimés définitivement et leurs liens cessent de fonctionner. Les autres vont dans la corbeille de votre bucket ; pendant 30 jours, vous pouvez les restaurer depuis la Corbeille de la Bibliothèque."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File dengan batas unduhan dihapus permanen dan tautannya berhenti berfungsi. Yang lain masuk ke sampah di bucket Anda; selama 30 hari Anda bisa memulihkannya dari Sampah di Perpustakaan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I file con un limite di download vengono eliminati definitivamente e i loro link smettono di funzionare. Gli altri finiscono nel cestino del tuo bucket; per 30 giorni puoi ripristinarli dal Cestino della Libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロード回数の上限があるファイルは完全に削除され、リンクは使えなくなります。それ以外のファイルはバケット内のゴミ箱に移動し、30日間はライブラリのゴミ箱から復元できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다운로드 제한이 있는 파일은 영구 삭제되며 링크가 더 이상 작동하지 않습니다. 나머지 파일은 버킷의 휴지통으로 이동하며, 30일 동안 라이브러리의 휴지통에서 복원할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestanden met een downloadlimiet worden definitief verwijderd en hun links werken niet meer. De andere gaan naar de prullenbak in je bucket; 30 dagen lang kun je ze vanuit de Prullenbak in de Bibliotheek terugzetten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pliki z limitem pobrań zostaną usunięte na zawsze, a ich linki przestaną działać. Pozostałe trafią do kosza w Twoim buckecie; przez 30 dni możesz je przywrócić z Kosza w Bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os arquivos com limite de downloads são apagados de vez e os links param de funcionar. Os outros vão para a lixeira do seu bucket; por 30 dias você pode restaurá-los pela Lixeira da Biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы с лимитом загрузок удаляются навсегда, и их ссылки перестают работать. Остальные попадут в корзину вашего бакета; в течение 30 дней их можно восстановить из корзины в Библиотеке."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirme sınırı olan dosyalar kalıcı olarak silinir ve bağlantıları çalışmayı bırakır. Diğerleri bucket'ındaki çöpe gider; 30 gün boyunca onları Arşiv'deki Çöp'ten geri yükleyebilirsin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли з лімітом завантажень видаляються назавжди, і їхні посилання перестають працювати. Решта потрапить до кошика у вашому бакеті; протягом 30 днів їх можна відновити з кошика в Бібліотеці."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các tệp có giới hạn lượt tải sẽ bị xóa vĩnh viễn và liên kết của chúng ngừng hoạt động. Các tệp còn lại sẽ vào thùng rác trong bucket của bạn; trong 30 ngày, bạn có thể khôi phục chúng từ Thùng rác trong Thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有下载次数限制的文件会被永久删除，其链接将失效。其他文件会移到存储桶的回收站，30 天内你可以在上传记录的回收站中恢复它们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有下載次數上限的檔案會被永久刪除，其連結將失效。其他檔案會移到儲存貯體的垃圾桶，30 天內你可以在資料庫的垃圾桶中復原它們。"
+          }
+        }
+      }
+    },
+    "These files have a download limit, so they don’t go to the trash: they’re deleted for good and their links stop working. This can’t be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Dateien haben ein Download-Limit und landen deshalb nicht im Papierkorb: Sie werden endgültig gelöscht und ihre Links funktionieren nicht mehr. Dies kann nicht widerrufen werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos archivos tienen límite de descargas, así que no van a la papelera: se eliminan definitivamente y sus enlaces dejan de funcionar. Esta acción no se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces fichiers ont une limite de téléchargements, ils ne vont donc pas dans la corbeille : ils sont supprimés définitivement et leurs liens cessent de fonctionner. Cette action est irréversible."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File-file ini punya batas unduhan, jadi tidak masuk ke sampah: semuanya dihapus permanen dan tautannya berhenti berfungsi. Tindakan ini tidak dapat diurungkan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questi file hanno un limite di download, quindi non finiscono nel cestino: vengono eliminati definitivamente e i loro link smettono di funzionare. L’operazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらのファイルにはダウンロード回数の上限があるため、ゴミ箱には移動しません。完全に削除され、リンクは使えなくなります。この操作は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일들은 다운로드 제한이 있어 휴지통으로 이동하지 않습니다. 영구 삭제되며 링크가 더 이상 작동하지 않습니다. 이 동작은 실행 취소할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze bestanden hebben een downloadlimiet en gaan dus niet naar de prullenbak: ze worden definitief verwijderd en hun links werken niet meer. Je kunt dit niet ongedaan maken."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te pliki mają limit pobrań, więc nie trafią do kosza: zostaną usunięte na zawsze, a ich linki przestaną działać. Tej czynności nie można cofnąć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estes arquivos têm limite de downloads, então não vão para a lixeira: são apagados de vez e os links param de funcionar. Não é possível desfazer esta ação."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этих файлов есть лимит загрузок, поэтому они не попадут в корзину: они удаляются навсегда, и их ссылки перестают работать. Это действие нельзя отменить."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosyaların indirme sınırı var, bu yüzden çöpe gitmezler: kalıcı olarak silinir ve bağlantıları çalışmayı bırakır. Bu işlem geri alınamaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ці файли мають ліміт завантажень, тому не потраплять до кошика: вони видаляються назавжди, і їхні посилання перестають працювати. Цю дію не можна скасувати."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các tệp này có giới hạn lượt tải nên sẽ không vào thùng rác: chúng bị xóa vĩnh viễn và liên kết ngừng hoạt động. Bạn không thể hoàn tác thao tác này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些文件有下载次数限制，因此不会移到回收站：它们会被永久删除，其链接将失效。此操作无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這些檔案有下載次數上限，因此不會移到垃圾桶：它們會被永久刪除，其連結將失效。此動作無法還原。"
+          }
+        }
+      }
+    },
+    "This file has a download limit, so it doesn’t go to the trash: it’s deleted for good and its link stops working. This can’t be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei hat ein Download-Limit und landet deshalb nicht im Papierkorb: Sie wird endgültig gelöscht und ihr Link funktioniert nicht mehr. Dies kann nicht widerrufen werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo tiene límite de descargas, así que no va a la papelera: se elimina definitivamente y su enlace deja de funcionar. Esta acción no se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier a une limite de téléchargements, il ne va donc pas dans la corbeille : il est supprimé définitivement et son lien cesse de fonctionner. Cette action est irréversible."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File ini punya batas unduhan, jadi tidak masuk ke sampah: file dihapus permanen dan tautannya berhenti berfungsi. Tindakan ini tidak dapat diurungkan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo file ha un limite di download, quindi non finisce nel cestino: viene eliminato definitivamente e il suo link smette di funzionare. L’operazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルにはダウンロード回数の上限があるため、ゴミ箱には移動しません。完全に削除され、リンクは使えなくなります。この操作は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일은 다운로드 제한이 있어 휴지통으로 이동하지 않습니다. 영구 삭제되며 링크가 더 이상 작동하지 않습니다. 이 동작은 실행 취소할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit bestand heeft een downloadlimiet en gaat dus niet naar de prullenbak: het wordt definitief verwijderd en de link werkt niet meer. Je kunt dit niet ongedaan maken."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten plik ma limit pobrań, więc nie trafi do kosza: zostanie usunięty na zawsze, a jego link przestanie działać. Tej czynności nie można cofnąć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este arquivo tem limite de downloads, então não vai para a lixeira: é apagado de vez e o link para de funcionar. Não é possível desfazer esta ação."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этого файла есть лимит загрузок, поэтому он не попадёт в корзину: он удаляется навсегда, и его ссылка перестаёт работать. Это действие нельзя отменить."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosyanın indirme sınırı var, bu yüzden çöpe gitmez: kalıcı olarak silinir ve bağlantısı çalışmayı bırakır. Bu işlem geri alınamaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей файл має ліміт завантажень, тому не потрапить до кошика: його видаляють назавжди, і посилання перестає працювати. Цю дію не можна скасувати."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp này có giới hạn lượt tải nên sẽ không vào thùng rác: tệp bị xóa vĩnh viễn và liên kết ngừng hoạt động. Bạn không thể hoàn tác thao tác này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该文件有下载次数限制，因此不会移到回收站：它会被永久删除，其链接将失效。此操作无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "該檔案有下載次數上限，因此不會移到垃圾桶：它會被永久刪除，其連結將失效。此動作無法還原。"
+          }
+        }
+      }
+    },
     "· %lld waiting" : {
       "localizations" : {
         "de" : {
