@@ -4093,7 +4093,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ herkese açık bucket desteklemiyor: Bağlantı ayarını geçici linke çevirin ya da önüne bir CDN koyup onun adresini Genel Temel URL olarak kullanın."
+            "value" : "%@ herkese açık bucket desteklemiyor: Bağlantı ayarını geçici bağlantıya çevirin ya da önüne bir CDN koyup onun adresini Genel Temel URL olarak kullanın."
           }
         },
         "uk" : {
@@ -5495,7 +5495,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ yalnızca bazı hesapların bucket'ı herkese açmasına izin veriyor; geçici link her hesapta çalışır."
+            "value" : "%@ yalnızca bazı hesapların bucket'ı herkese açmasına izin veriyor; geçici bağlantı her hesapta çalışır."
           }
         },
         "uk" : {
@@ -51414,7 +51414,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kamera erişimi kapalı. Ayarlar’dan aç ya da aktarım linkini yapıştır."
+            "value" : "Kamera erişimi kapalı. Ayarlar’dan aç ya da aktarım bağlantısını yapıştır."
           }
         },
         "uk" : {
@@ -72556,7 +72556,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktarım Linkini Kopyala"
+            "value" : "Aktarım Bağlantısını Kopyala"
           }
         },
         "uk" : {
@@ -90179,7 +90179,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Doğrudan Dosya Linki"
+            "value" : "Doğrudan Dosya Bağlantısı"
           }
         },
         "uk" : {
@@ -117428,7 +117428,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bırakırken, yapıştırırken ya da dosya seçerken Shift'e basılı tutarsanız hedefin Kopyalanacak link ayarı yerine bu link, kısa link olmadan kopyalanır."
+            "value" : "Bırakırken, yapıştırırken ya da dosya seçerken Shift'e basılı tutarsanız hedefin Kopyalanacak bağlantı ayarı yerine bu bağlantı, kısa bağlantı olmadan kopyalanır."
           }
         },
         "uk" : {
@@ -136909,7 +136909,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Link kopyalandı. Aktarım kodunu ayrıca paylaş."
+            "value" : "Bağlantı kopyalandı. Aktarım kodunu ayrıca paylaş."
           }
         },
         "uk" : {
@@ -137009,7 +137009,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kopyalanacak link"
+            "value" : "Kopyalanacak bağlantı"
           }
         },
         "uk" : {
@@ -152140,7 +152140,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kamera bulunamadı. Bunun yerine aktarım linkini yapıştır."
+            "value" : "Kamera bulunamadı. Bunun yerine aktarım bağlantısını yapıştır."
           }
         },
         "uk" : {
@@ -154542,7 +154542,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buradaki yüklemeler için kısa link oluşturulmaz. Bir seferliğine başka bir link kopyalamak için yüklerken Shift'e basılı tutun (Ayarlar › Genel)."
+            "value" : "Buradaki yüklemeler için kısa bağlantı oluşturulmaz. Bir seferliğine başka bir bağlantı kopyalamak için yüklerken Shift'e basılı tutun (Ayarlar › Genel)."
           }
         },
         "uk" : {
@@ -165676,7 +165676,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linki Aç"
+            "value" : "Bağlantıyı Aç"
           }
         },
         "uk" : {
@@ -168583,7 +168583,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sayfa Linki"
+            "value" : "Sayfa Bağlantısı"
           }
         },
         "uk" : {
@@ -170084,7 +170084,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktarım linkini buraya yapıştır"
+            "value" : "Aktarım bağlantısını buraya yapıştır"
           }
         },
         "uk" : {
@@ -170184,7 +170184,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktarım Linkini Yapıştır"
+            "value" : "Aktarım Bağlantısını Yapıştır"
           }
         },
         "uk" : {
@@ -187314,7 +187314,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosyayı Değiştir, yeni dosyayı aynı anahtara yazar, böylece linki çalışmaya devam eder. Kısa önbellek süresi açıkken buraya yapılan her yükleme bir dakikalık önbellek süresiyle gönderilir, böylece değiştirilen bir dosya yaklaşık bir dakika içinde her yerde görünür. Bir Cloudflare Zone ID'si ve önbelleği temizleyebilen bir API token'ı (Zone > Cache Purge) girersen Aktar eski sürümü Cloudflare'den hemen siler."
+            "value" : "Dosyayı Değiştir, yeni dosyayı aynı anahtara yazar, böylece bağlantısı çalışmaya devam eder. Kısa önbellek süresi açıkken buraya yapılan her yükleme bir dakikalık önbellek süresiyle gönderilir, böylece değiştirilen bir dosya yaklaşık bir dakika içinde her yerde görünür. Bir Cloudflare Zone ID'si ve önbelleği temizleyebilen bir API token'ı (Zone > Cache Purge) girersen Aktar eski sürümü Cloudflare'den hemen siler."
           }
         },
         "uk" : {
@@ -187714,7 +187714,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Değiştirildi, link aynı kaldı ve kopyalandı"
+            "value" : "Değiştirildi, bağlantı aynı kaldı ve kopyalandı"
           }
         },
         "uk" : {
@@ -190416,7 +190416,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En son yüklemelerini linkleriyle döndürür."
+            "value" : "En son yüklemelerini bağlantılarıyla döndürür."
           }
         },
         "uk" : {
@@ -192018,7 +192018,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hedefe yapılan her yüklemeden ve her değiştirmeden sonra çalışır. İzlenen klasörlerden gelen dosyalar ise kendi klasörlerinin Otomasyon'unu çalıştırır. Webhook yüklemeyi JSON olarak alır. Betik aynı JSON'u standart girdiden, link, anahtar, dosya ve hedef de argüman olarak alır; burada seçebilmek için betikleri Aktar'ın betik klasörüne (~/Library/Application Scripts/com.getaktar.mac) koy."
+            "value" : "Bu hedefe yapılan her yüklemeden ve her değiştirmeden sonra çalışır. İzlenen klasörlerden gelen dosyalar ise kendi klasörlerinin Otomasyon'unu çalıştırır. Webhook yüklemeyi JSON olarak alır. Betik aynı JSON'u standart girdiden, bağlantı, anahtar, dosya ve hedef de argüman olarak alır; burada seçebilmek için betikleri Aktar'ın betik klasörüne (~/Library/Application Scripts/com.getaktar.mac) koy."
           }
         },
         "uk" : {
@@ -198831,7 +198831,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İçinde QR kod olan bir alan seçin. Aktar kodun içeriğini gösterir; web linki için Linki Aç ve Kopyala sunar. Hiçbir şey yüklenmez."
+            "value" : "İçinde QR kod olan bir alan seçin. Aktar kodun içeriğini gösterir; web bağlantısı için Bağlantıyı Aç ve Kopyala sunar. Hiçbir şey yüklenmez."
           }
         },
         "uk" : {
@@ -207236,7 +207236,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kısa veya Sayfa Linki (Varsayılan)"
+            "value" : "Kısa veya Sayfa Bağlantısı (Varsayılan)"
           }
         },
         "uk" : {
@@ -230563,7 +230563,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İçe aktarılan ayarlar, “%@” hedefinin şu an yüklediği yerden farklı bir yere yüklüyor. Sadece bu linkin nereden geldiğine güveniyorsan güncelle."
+            "value" : "İçe aktarılan ayarlar, “%@” hedefinin şu an yüklediği yerden farklı bir yere yüklüyor. Sadece bu bağlantının nereden geldiğine güveniyorsan güncelle."
           }
         },
         "uk" : {
@@ -233264,7 +233264,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yeni dosya aynı anahtara gider, böylece link çalışmaya devam eder."
+            "value" : "Yeni dosya aynı anahtara gider, böylece bağlantı çalışmaya devam eder."
           }
         },
         "uk" : {
@@ -243067,7 +243067,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yükleme bitti ama linki geçerli değil."
+            "value" : "Yükleme bitti ama bağlantısı geçerli değil."
           }
         },
         "uk" : {
@@ -250270,7 +250270,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu bir Aktar aktarım linki değil."
+            "value" : "Bu bir Aktar aktarım bağlantısı değil."
           }
         },
         "uk" : {
@@ -270099,7 +270099,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosyaları Aktar ile depolama alanına yükler ve linklerini döndürür."
+            "value" : "Dosyaları Aktar ile depolama alanına yükler ve bağlantılarını döndürür."
           }
         },
         "uk" : {
@@ -271304,7 +271304,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yükleme çalışıyor ama linki açan herkes hata alacak. Bucket'ta herkese açık okumaya izin ver (R2'de r2.dev URL'sini aç ya da özel bir alan adı bağla) veya bucket'ı gizli tut ve dosyaları Arşiv'deki \"Süreli Bağlantıyı Kopyala\" ile paylaş."
+            "value" : "Yükleme çalışıyor ama bağlantıyı açan herkes hata alacak. Bucket'ta herkese açık okumaya izin ver (R2'de r2.dev URL'sini aç ya da özel bir alan adı bağla) veya bucket'ı gizli tut ve dosyaları Arşiv'deki \"Süreli Bağlantıyı Kopyala\" ile paylaş."
           }
         },
         "uk" : {
@@ -283623,7 +283623,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir yüklemenin üzerine yeni bir dosya yazar, böylece linki çalışmaya devam eder, ve linki döndürür."
+            "value" : "Bir yüklemenin üzerine yeni bir dosya yazar, böylece bağlantısı çalışmaya devam eder, ve bağlantıyı döndürür."
           }
         },
         "uk" : {
