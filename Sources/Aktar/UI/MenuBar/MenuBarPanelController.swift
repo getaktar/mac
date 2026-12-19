@@ -15,12 +15,25 @@ extension Notification.Name {
 final class MenuBarPanelController: NSObject, NSWindowDelegate {
     private let statusItem: NSStatusItem
     private let panel: MenuBarPanel
+    private let appState: AppState
+    private let hostingView: NSHostingView<PanelRoot>
+    /// Lets go of the panel's content a while after it closed.
+    private var releaseContent: DispatchWorkItem?
+    /// How long the closed panel keeps its content, so opening it again
+    /// soon after is as quick as before.
+    private static let contentKeptFor: TimeInterval = 20
+
+    private static func rootView(appState: AppState, showsMenu: Bool) -> PanelRoot {
+        PanelRoot(appState: appState, showsMenu: showsMenu)
+    }
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
 
     init(appState: AppState) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         panel = MenuBarPanel()
+        self.appState = appState
+        hostingView = NSHostingView(rootView: Self.rootView(appState: appState, showsMenu: false))
         super.init()
 
         if let button = statusItem.button {
@@ -32,16 +45,13 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
             button.action = #selector(togglePanel)
         }
 
-        let hostingView = NSHostingView(
-            rootView: MenuBarView()
-                .environment(appState)
-                .modelContext(appState.repository.modelContext)
-        )
         panel.contentView = hostingView
         panel.delegate = self
-        // Build the SwiftUI view now rather than on first open: it's what
-        // turns "open window" requests (aktar://settings, aktar://library)
-        // into windows, so it has to exist even if the panel never opened.
+        // Build the SwiftUI view now rather than on first open: its window
+        // request listener turns "open window" requests (aktar://settings,
+        // aktar://library) into windows, so it has to exist even if the
+        // panel never opened. The panel's own content is only built while
+        // the panel is open (docs/memory-usage.md).
         hostingView.layoutSubtreeIfNeeded()
 
         NotificationCenter.default.addObserver(
@@ -80,6 +90,12 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
         guard let button = statusItem.button, let buttonWindow = button.window else { return }
         let buttonFrameInScreen = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
 
+        releaseContent?.cancel()
+        releaseContent = nil
+        if !hostingView.rootView.showsMenu {
+            hostingView.rootView = Self.rootView(appState: appState, showsMenu: true)
+            hostingView.layoutSubtreeIfNeeded()
+        }
         let contentSize = panel.contentView?.fittingSize ?? NSSize(width: 300, height: 400)
         panel.setContentSize(contentSize)
 
@@ -98,6 +114,14 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
     func closePanel() {
         panel.orderOut(nil)
         stopMonitoringOutsideClicks()
+        guard hostingView.rootView.showsMenu, releaseContent == nil else { return }
+        let release = DispatchWorkItem { [weak self] in
+            guard let self, !self.panel.isVisible else { return }
+            self.releaseContent = nil
+            self.hostingView.rootView = Self.rootView(appState: self.appState, showsMenu: false)
+        }
+        releaseContent = release
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.contentKeptFor, execute: release)
     }
 
     private func startMonitoringOutsideClicks() {
@@ -136,5 +160,39 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
             if NSEvent.pressedMouseButtons != 0 { return }
             self.closePanel()
         }
+    }
+}
+
+/// The panel's SwiftUI root: the window request listener, always there,
+/// and the menu only while the panel is open (or closed less than 20 seconds
+/// ago).
+struct PanelRoot: View {
+    let appState: AppState
+    let showsMenu: Bool
+
+    var body: some View {
+        ZStack {
+            WindowRequestListener()
+            if showsMenu {
+                MenuBarView()
+                    .modelContext(appState.repository.modelContext)
+            }
+        }
+        .environment(appState)
+    }
+}
+
+/// Opens the app's windows for `.aktarOpenWindow` (aktar://settings,
+/// aktar://library, notifications): only views can call `openWindow`.
+private struct WindowRequestListener: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onReceive(NotificationCenter.default.publisher(for: .aktarOpenWindow)) { notification in
+                guard let id = notification.object as? String else { return }
+                MenuBarView.openAppWindow(id, openWindow: openWindow)
+            }
     }
 }

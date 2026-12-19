@@ -107,11 +107,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // for aktar://settings and aktar://library) is up and listening.
         let pending = launchURLs
         launchURLs = []
+        // A new install with nowhere to upload yet opens on the Library, as
+        // SwiftUI did for every launch before (AktarApp).
+        let opensLibrary = appState.destinationStore.destinations.isEmpty && pending.isEmpty
         DispatchQueue.main.async { [appState] in
+            if opensLibrary {
+                NotificationCenter.default.post(name: .aktarOpenWindow, object: "library")
+            }
             for url in pending {
                 URLSchemeHandler.handle(url, appState: appState, launchedApp: true)
             }
         }
+    }
+
+    /// Opening Aktar again (Finder, Spotlight, the Dock) with no window on
+    /// screen shows the Library, which SwiftUI no longer does by itself
+    /// now that the Library isn't shown at launch (AktarApp).
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            NotificationCenter.default.post(name: .aktarOpenWindow, object: "library")
+        }
+        return false
     }
 
     @objc private func handleGetURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {

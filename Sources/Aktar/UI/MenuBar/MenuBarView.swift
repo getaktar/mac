@@ -6,8 +6,8 @@ import UniformTypeIdentifiers
 struct MenuBarView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.openWindow) private var openWindow
-    /// Not the ones in the trash (docs/trash.md).
-    @Query(filter: #Predicate<UploadRecord> { $0.trashedAt == nil }, sort: \UploadRecord.createdAt, order: .reverse) private var records: [UploadRecord]
+    /// The latest four outside the trash (RecentUploads).
+    @Query(RecentUploads.descriptor) private var records: [UploadRecord]
     @State private var isTargeted = false
     @State private var isSettingUpExpiry = false
 
@@ -25,9 +25,6 @@ struct MenuBarView: View {
         .clipShape(RoundedRectangle(cornerRadius: AktarRadius.surface))
         .onDrop(of: [.fileURL], isTargeted: $isTargeted, perform: handleDrop)
         .background(hiddenShortcuts)
-        .onReceive(NotificationCenter.default.publisher(for: .aktarOpenWindow)) { notification in
-            if let id = notification.object as? String { openAppWindow(id) }
-        }
     }
 
     /// Global-feeling shortcuts (⌘V paste-and-upload, ⌘, for Settings, ⌘Q to
@@ -668,6 +665,11 @@ struct MenuBarView: View {
     /// while the app isn't the active app can appear without focus, or not
     /// come to the front at all. Activating first ensures it's visible.
     private func openAppWindow(_ id: String) {
+        Self.openAppWindow(id, openWindow: openWindow)
+    }
+
+    /// Also used by the panel's window request listener (`PanelRoot`).
+    static func openAppWindow(_ id: String, openWindow: OpenWindowAction) {
         NSApp.activate(ignoringOtherApps: true)
         openWindow(id: id)
         NotificationCenter.default.post(name: .aktarClosePanel, object: nil)
