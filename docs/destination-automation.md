@@ -144,6 +144,15 @@ own Automation), after a replace, and not for reused duplicate links.
 
 - Webhook: POST JSON, 10 seconds, https (http only for localhost and private
   networks), no redirects to another host. Every platform.
+- Slack and Discord (since Mac 0.33.0, desktop 0.27.0, mobile 1.22.0): a
+  webhook address recognised as Slack (`hooks.slack.com`) or Discord
+  (`discord.com` / `discordapp.com` / `*.discord.com`, path starting
+  `/api/webhooks/`), the same test as a file request's notify URL
+  (share-pages.md), gets a chat message instead of the payload:
+  `{"text": ...}` for Slack, `{"content": ...}` for Discord (first 2000
+  characters). The message is `<file name>: <link>`, the short link when
+  the upload has one. Watched folders' Automation webhooks too. Scripts
+  and other addresses are unchanged.
 - Script: Mac (Application Scripts folder) and Windows (scripts folder), with
   the JSON on stdin and link, key, file, destination as arguments. Not on
   mobile. The arguments are untrusted text: a file name (anyone who can put

@@ -61,7 +61,7 @@ enum WatchHookRunner {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         request.setValue("Aktar/\(version)", forHTTPHeaderField: "User-Agent")
-        request.httpBody = payload.json()
+        request.httpBody = body(for: target, payload: payload)
         do {
             // A redirect to another host would get the upload's details
             // sent on; its 3xx answer counts as a failure instead.
@@ -71,6 +71,12 @@ enum WatchHookRunner {
         } catch let error as URLError where error.code == .timedOut {
             throw WatchHookError.timedOut
         }
+    }
+
+    /// The body for a webhook address: a chat message for Slack and Discord
+    /// (RequestWebhook.chatBody), else the JSON payload.
+    static func body(for target: String, payload: WatchHookPayload) -> Data {
+        RequestWebhook.chatBody(for: target, text: payload.chatText) ?? payload.json()
     }
 
     // MARK: - Scripts

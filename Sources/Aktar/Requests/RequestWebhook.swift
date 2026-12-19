@@ -51,6 +51,21 @@ enum RequestWebhook {
         return .json
     }
 
+    /// A chat message for a Slack or Discord webhook address (a destination's
+    /// or a watched folder's hook): `{"text": ...}` for Slack, `{"content": ...}`
+    /// cut to Discord's 2000 characters. Nil for any other address, which gets
+    /// the hook's JSON payload.
+    static func chatBody(for target: String, text: String) -> Data? {
+        switch kind(of: target.trimmingCharacters(in: .whitespaces)) {
+        case .slack:
+            return try? JSONSerialization.data(withJSONObject: ["text": text])
+        case .discord:
+            return try? JSONSerialization.data(withJSONObject: ["content": String(text.prefix(2000))])
+        case .ntfy, .json:
+            return nil
+        }
+    }
+
     /// "Received 2 files" and "Request: Logs", the notification's lines.
     static func headline(count: Int, title: String) -> (title: String, source: String) {
         (

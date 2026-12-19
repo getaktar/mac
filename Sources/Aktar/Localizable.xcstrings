@@ -104,6 +104,107 @@
         }
       }
     },
+    "Show Dock icon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock-Symbol anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar icono en el Dock"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher l’icône dans le Dock"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan ikon Dock"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra icona nel Dock"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dockにアイコンを表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock에 아이콘 표시"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock-symbool tonen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokazuj ikonę w Docku"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar ícone no Dock"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать значок в Dock"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock simgesini göster"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати значок у Dock"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện biểu tượng trên Dock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在程序坞中显示图标"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Dock 中顯示圖像"
+          }
+        }
+      }
+    },
     "These files have a download limit, so they don’t go to the trash: they’re deleted for good and their links stop working. This can’t be undone." : {
       "localizations" : {
         "de" : {
@@ -300,6 +401,107 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "該檔案有下載次數上限，因此不會移到垃圾桶：它會被永久刪除，其連結將失效。此動作無法還原。"
+          }
+        }
+      }
+    },
+    "While a window such as Library or Settings is open. Off keeps the app in the menu bar only." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange ein Fenster wie Mediathek oder Einstellungen geöffnet ist. Aus: Die App bleibt nur in der Menüleiste."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mientras haya abierta una ventana como Biblioteca o Ajustes. Desactivado, la app queda solo en la barra de menús."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tant qu’une fenêtre comme Bibliothèque ou Réglages est ouverte. Désactivé, l’app reste uniquement dans la barre des menus."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selama jendela seperti Perpustakaan atau Pengaturan terbuka. Jika mati, aplikasi hanya ada di bar menu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finché è aperta una finestra come Libreria o Impostazioni. Se disattivato, l’app resta solo nella barra dei menu."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリや設定などのウインドウが開いている間。オフにするとメニューバーにのみ表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "라이브러리나 설정 같은 창이 열려 있는 동안. 끄면 앱이 메뉴 막대에만 표시됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zolang een venster zoals Bibliotheek of Instellingen open is. Uit: de app blijft alleen in de menubalk."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gdy otwarte jest okno, np. Biblioteka lub Ustawienia. Wyłączone: aplikacja jest tylko na pasku menu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enquanto uma janela como Biblioteca ou Ajustes estiver aberta. Desativado, o app fica só na barra de menus."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока открыто окно, например «Библиотека» или «Настройки». Если выключено, приложение остаётся только в строке меню."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arşiv ya da Ayarlar gibi bir pencere açıkken. Kapalıysa uygulama yalnız menü çubuğunda kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки відкрито вікно, як-от «Бібліотека» чи «Налаштування». Якщо вимкнено, програма лишається тільки в рядку меню."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi một cửa sổ như Thư viện hoặc Cài đặt đang mở. Tắt thì ứng dụng chỉ ở thanh menu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在上传记录或设置等窗口打开时。关闭后 App 只显示在菜单栏中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在資料庫或設定等視窗打開時。關閉後 App 只顯示在選單列中。"
           }
         }
       }

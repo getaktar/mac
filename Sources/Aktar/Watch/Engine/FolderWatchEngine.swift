@@ -1604,6 +1604,14 @@ enum WatchFileActions {
 }
 
 /// What a hook receives after each upload, as JSON.
+extension WatchHookPayload {
+    /// The line a Slack or Discord webhook posts: the file's name and its
+    /// link, the short link when the upload has one.
+    var chatText: String {
+        "\(file.name): \(upload.shortUrl ?? upload.url)"
+    }
+}
+
 struct WatchHookPayload: Encodable, Sendable {
     struct Folder: Encodable, Sendable {
         let id: String

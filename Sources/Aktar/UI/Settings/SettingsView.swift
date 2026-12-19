@@ -167,6 +167,7 @@ struct SettingsView: View {
 private struct GeneralSettingsView: View {
     @Environment(AppState.self) private var appState
     @AppStorage("launchAtLogin") private var launchAtLogin = false
+    @AppStorage(DockIcon.defaultsKey) private var showDockIcon = true
     @AppStorage(UploadManager.showNotificationKey) private var showNotification = true
     @AppStorage("closePopoverAfterUpload") private var closePopover = true
     @AppStorage(UploadManager.reuseDuplicatesKey) private var reuseDuplicates = true
@@ -240,6 +241,13 @@ private struct GeneralSettingsView: View {
                         subtitle: "Open the app automatically when you sign in",
                         isOn: launchAtLoginBinding
                     )
+                    SettingsCardDivider()
+                    SettingsToggleRow(
+                        title: "Show Dock icon",
+                        subtitle: "While a window such as Library or Settings is open. Off keeps the app in the menu bar only.",
+                        isOn: $showDockIcon
+                    )
+                    .onChange(of: showDockIcon) { _, _ in DockIcon.update() }
                     SettingsCardDivider()
                     LibraryDefaultLayoutRow()
                     SettingsCardDivider()

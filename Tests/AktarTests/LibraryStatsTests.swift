@@ -69,7 +69,7 @@ final class LibraryStatsTests: XCTestCase {
     // MARK: - Price data
 
     func testBundledPricesDecodeAndOldFieldsStillRead() throws {
-        XCTAssertEqual(S3Providers.all.count, 13, "the provider list still decodes")
+        XCTAssertEqual(S3Providers.all.count, 14, "the provider list still decodes")
         XCTAssertEqual(S3Providers.prices.pricesAsOf, "2026-12-06")
         let r2 = try XCTUnwrap(CostEstimator.listPrice(preset: .cloudflareR2, s3Provider: nil))
         XCTAssertEqual(r2.perGBMonth, 0.015)

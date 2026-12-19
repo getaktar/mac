@@ -30,7 +30,22 @@ and `{region}`; null when buckets can't be public through S3), `lifecycle`,
 
 In: Wasabi, Hetzner, Tigris, Storj, IDrive e2, Scaleway, OVHcloud, Akamai
 (Linode), Vultr, Yandex, Filebase, Synology C2, Bunny Storage, each from its
-own docs.
+own docs; Google Cloud Storage since Mac 0.33.0 (2026-12-19).
+
+**Google Cloud Storage** goes through its XML API with HMAC keys
+(Settings > Interoperability in the Cloud console, which also needs a
+default project): endpoint `https://storage.googleapis.com`, region `auto`,
+path style, SigV4 presigned links (up to 7 days) and S3 multipart uploads
+work. `lifecycle` is false because the XML API's lifecycle and CORS bodies
+are GCS's own formats, not S3's; Request Files falls back to the browser's
+CORS preflight check as for any key that can't set CORS. Public buckets are
+`limited`: objects are public only through IAM (`allUsers` with Storage
+Legacy Object Reader, set in the console or gcloud, never through S3; not
+Storage Object Viewer, which also lets anyone list the bucket: checked
+2026-12-19, anonymous ListObjectsV2 answered 200 with Object Viewer and 403
+with Legacy Object Reader, and Check Bucket flags the first), and an
+organisation's public access prevention can forbid it; a temporary link
+works either way.
 
 Left out for now:
 - **MEGA S4**: its docs couldn't be read to check.

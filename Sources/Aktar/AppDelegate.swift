@@ -79,7 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Aktar is an accessory app (no Dock icon) so it stays out of the way
         // day-to-day, but that also hides it from Cmd+Tab even while a real
         // window (Library, Settings) is open. Promote to a regular app for
-        // as long as one of those windows is open, then demote back.
+        // as long as one of those windows is open, then demote back
+        // (DockIcon, which also honours "Show Dock icon").
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(windowDidBecomeKey(_:)),
@@ -90,6 +91,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self,
             selector: #selector(windowWillClose(_:)),
             name: NSWindow.willCloseNotification,
+            object: nil
+        )
+        // A window hidden without closing (orderOut) doesn't post
+        // willClose; its occlusion change does.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowOcclusionChanged(_:)),
+            name: NSWindow.didChangeOcclusionStateNotification,
             object: nil
         )
 
@@ -118,25 +127,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         URLSchemeHandler.handle(url, appState: appState, launchedApp: justLaunched)
     }
 
-    private func isTrackedWindow(_ window: NSWindow) -> Bool {
-        !(window is MenuBarPanel) && !(window is NSOpenPanel) && !(window is NSSavePanel)
-    }
-
     @objc private func windowDidBecomeKey(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow, isTrackedWindow(window) else { return }
-        NSApp.setActivationPolicy(.regular)
+        guard let window = notification.object as? NSWindow, DockIcon.isAppWindow(window) else { return }
+        if DockIcon.isAllowed {
+            NSApp.setActivationPolicy(.regular)
+        } else {
+            DockIcon.update()
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc private func windowWillClose(_ notification: Notification) {
-        guard let closingWindow = notification.object as? NSWindow, isTrackedWindow(closingWindow) else { return }
+        guard let closingWindow = notification.object as? NSWindow else { return }
         DispatchQueue.main.async {
-            let hasOtherTrackedWindows = NSApp.windows.contains { candidate in
-                candidate !== closingWindow && candidate.isVisible && self.isTrackedWindow(candidate)
-            }
-            if !hasOtherTrackedWindows {
-                NSApp.setActivationPolicy(.accessory)
-            }
+            DockIcon.update(excluding: closingWindow)
         }
+    }
+
+    @objc private func windowOcclusionChanged(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              DockIcon.isAppWindow(window), !window.isVisible else { return }
+        DockIcon.update()
     }
 }
