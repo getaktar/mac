@@ -123,7 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opening Aktar again (Finder, Spotlight, the Dock) with no window on
     /// screen shows the Library, which SwiftUI no longer does by itself
     /// now that the Library isn't shown at launch (AktarApp).
+    /// A minimized Library or Settings comes back instead, as before: AppKit
+    /// restores it when this returns true.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if sender.windows.contains(where: \.isMiniaturized) {
+            return true
+        }
         if !flag {
             NotificationCenter.default.post(name: .aktarOpenWindow, object: "library")
         }
