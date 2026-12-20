@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-20
+
+### Changed
+
+- Aktar uses much less memory while it waits in the menu bar: about 22 MB
+  instead of about 130 MB.
+- The Library no longer opens when Aktar starts or when you log in: Aktar
+  waits in the menu bar. A new install with no destination still opens it,
+  and opening Aktar again shows it.
+- Closed windows free their memory.
+
+### Fixed
+
+- Opening Aktar again brings back a minimized Library or Settings window.
+
 ## [0.33.0] - 2026-12-19
 
 ### Added
