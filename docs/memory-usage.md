@@ -86,13 +86,21 @@ runs each:
 | c-windows | 317.1 (323.2) | 85.1 (126.3) |
 | d-upload | 332.4 (368.0) | 101.2 (177.7) |
 
-The ram-study column is commit 9b13053 (still with the hidden
-`MenuBarExtra`, see "Status item name" below); the build without it
-idled at 21.9 MB and read 30.8 MB in b-panel in the one run that was
-measured before the M2's session ended. In two of the five baseline runs
-the upload didn't happen (the confirmation wasn't pressed), so its
-d-upload medians come from the runs with an upload (the big-history
-median is one run). With a large history the Library itself costs most
+The ram-study column of these two tables is commit 9b13053 (still with
+the hidden `MenuBarExtra`, see "Status item name" below). In two of the
+five baseline runs the upload didn't happen (the confirmation wasn't
+pressed), so its d-upload medians come from the runs with an upload (the
+big-history median is one run).
+
+The final build (644197f, no extra scene), 2026-12-20, same data, 3 runs
+each, every upload done:
+
+| State | 0.33.0 (main) | ram-study 644197f |
+|---|---|---|
+| a-idle | 129.7 (129.7) | 22.2 (22.8) |
+| b-panel | 128.5 (132.8) | 32.9 (33.8) |
+| c-windows | 166.3 (172.8) | 88.8 (102.7) |
+| d-upload | 183.8 (258.9) | 102.9 (180.3) | With a large history the Library itself costs most
 (26372 accessibility elements in the baseline's Library at launch); the
 panel's four-row fetch keeps b-panel about 10 MB above a-idle.
 
@@ -234,14 +242,18 @@ described above: no extra scene or status item, the panel's item is
     27 (neither the `Preferred Position` key nor a Command-drag moved the
     icon), so position is covered only by the item keeping the name
     "Item-0".
-  - The macOS 14 path was run on the M2 through a temporary launch switch
-    (not committed) in the build before the last change: no window at
-    launch, one status item, the Library opens for a new install, for
-    aktar://library at a cold launch and for `open -a`, idle 26 MB. It
-    can't be checked on macOS 14 itself (the M2 is on 27.2.1). The last
-    change (a request that comes in before the close keeps the window)
-    wasn't run on the M2: its GUI session had ended (`launchctl` gui
-    domain unavailable), so the final build's device check is owed.
+  - The final build (644197f, with a temporary launch switch, not
+    committed, that forces the macOS 14 path) on 2026-12-20, both paths:
+    launched by launchd: no window, one menu bar item; the panel opens
+    with its content; `open -a` with no window opens the Library; with
+    Settings open a Dock click opens nothing more; a minimized Settings
+    comes back on a Dock click and on `open -a`; no destination opens the
+    Library; a cold launch with aktar://library and `open -a` 0.3 s and
+    1 s after launch all show the Library with its content (1088
+    elements); `open -g` alone shows nothing. 0.33.0 -> ram-study ->
+    0.33.0 kept the icon and left no `NSStatusItem` key. The macOS 14
+    path idled at 26 MB in an earlier build. It can't be checked on
+    macOS 14 itself (the M2 is on 27.2.1).
 
 ## Risks
 
@@ -267,7 +279,7 @@ described above: no extra scene or status item, the panel's item is
 ## Not done / untested
 
 - A real login (the M2 is someone's work Mac; launchd was used instead).
-- The final build's device check and memory run (see Checks).
+- macOS 14 and 15 themselves (only macOS 27; the 14 path was forced).
 - Limits for the thumbnail `NSCache`s (`countLimit`) and lighter Library
   rows could lower the peak while the Library is open; not tried.
 
