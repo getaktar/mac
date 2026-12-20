@@ -34,12 +34,14 @@ uploads, 3 destinations), 5 runs, SETTLE 30 s, Developer ID builds
 (baseline: the notarized 0.33.0 export; fixes: a `dist/qa` archive of
 `ram-study`). Runs vary by about 1 MB in a and b and by up to 8 MB in c.
 
-d-upload was skipped: the local API token in the M2's
-`~/.config/aktar/cli.json` is out of date ("Missing or invalid API token"),
-and reading the Keychain item over SSH would bring up a prompt at the
-machine. With a fresh token there (Settings > Local API) and the moto
-server running (`~/AktarQA/moto/bin/moto_server -p 9000`, bucket
-`aktar-test`, a destination pointing at it) the script runs the step.
+d-upload needs the local API token in the M2's `~/.config/aktar/cli.json`,
+which was out of date, and reading the Keychain item over SSH would bring
+up a prompt at the machine. The device QA of 2026-12-19 ran it through a
+local copy of the script that uploads with `aktar://upload-clipboard`
+instead (a PNG put on the clipboard, the confirmation's Upload button
+pressed through Accessibility), against the moto server
+(`~/AktarQA/moto/bin/moto_server -p 9000`, bucket `aktar-test`). With a
+fresh token the committed script runs the step through the local API.
 
 ## Numbers
 
@@ -57,6 +59,42 @@ closing; the second keeps it 20 s and also called
 content. That call made no measurable difference, so it was taken out
 again; the branch is the second build without it (not measured again: the
 change only removes the call).
+
+### Device QA rerun, same day
+
+Measured again during the device QA (below) on the same M2 and QA data,
+which by then had 158 uploads; SETTLE 30 s, upload through
+`aktar://upload-clipboard`. The baseline idles much higher than in the
+first table (131 against 77.6 MB) with the same build, so compare the
+columns of one table, not across tables.
+
+| State | 0.33.0 (main), 3 runs | ram-study, 3 runs |
+|---|---|---|
+| a-idle | 131.2 (131.3) | 22.6 (23.1) |
+| b-panel | 130.0 (134.3) | 33.8 (34.7) |
+| c-windows | 166.7 (173.3) | 89.5 (104.0) |
+| d-upload | 186.8 (263.4) | 102.1 (177.5) |
+
+With 5000 more uploads (copies of the QA rows added to the history
+store with new ids, 5166 in all; the store was put back afterwards), 2
+runs each:
+
+| State | 0.33.0 (main) | ram-study |
+|---|---|---|
+| a-idle | 198.4 (199.2) | 30.4 (45.1) |
+| b-panel | 185.7 (202.8) | 40.6 (45.1) |
+| c-windows | 317.1 (323.2) | 85.1 (126.3) |
+| d-upload | 332.4 (368.0) | 101.2 (177.7) |
+
+The ram-study column is commit 9b13053 (still with the hidden
+`MenuBarExtra`, see "Status item name" below); the build without it
+idled at 21.9 MB and read 30.8 MB in b-panel in the one run that was
+measured before the M2's session ended. In two of the five baseline runs
+the upload didn't happen (the confirmation wasn't pressed), so its
+d-upload medians come from the runs with an upload (the big-history
+median is one run). With a large history the Library itself costs most
+(26372 accessibility elements in the baseline's Library at launch); the
+panel's four-row fetch keeps b-panel about 10 MB above a-idle.
 
 The app extensions run in their own processes and aren't in these numbers:
 AktarFinderSync about 8 MB, AktarWidgets about 14 MB (while macOS keeps them
@@ -102,14 +140,23 @@ From `footprint`, `vmmap` and `heap` on the M2 (no MallocStackLogging, so
 
 ## Fixes on `ram-study`
 
-1. **No Library at launch** (`AktarApp.swift`, `AppDelegate.swift`). An
-   empty `MenuBarExtra` that is never inserted is the first scene, so
-   SwiftUI presents nothing at launch. (`defaultLaunchBehavior(.suppressed)`
-   would say the same but needs macOS 15, and a `SceneBuilder` can't fall
-   back with `#unavailable`.) The app opens the Library itself at launch
-   when there is no destination yet (a new install), and in
+1. **No Library at launch** (`AktarApp.swift`, `AppDelegate.swift`). The
+   Library stays the first scene. A `SceneBuilder` can't use `#available`,
+   so `AktarMain` picks one of two App types: on macOS 15 and later
+   `AktarApp` marks the Library `defaultLaunchBehavior(.suppressed)`; on
+   macOS 14 `AktarLegacyApp` lets SwiftUI present it and
+   `ReleasedWhenClosed` hides that window (alpha 0) before it's drawn and
+   closes it on the next run loop turn, without building its content
+   (`LaunchPresentation`). Any window request (a new install,
+   aktar://library, the panel, reopening Aktar) and the end of launch (2 s
+   after `applicationDidFinishLaunching`) end the suppression, and a
+   request that comes in before the close keeps the window, so a Library
+   someone asked for always shows. The app opens the Library itself at
+   launch when there is no destination yet (a new install), and in
    `applicationShouldHandleReopen` when Aktar is opened again with no window
-   on screen. Gain: about 55 MB at idle (with fix 3).
+   on screen; a minimized Library or Settings is brought back instead
+   (AppKit does it when that returns true). Gain: about 55 MB at idle
+   (with fix 3).
 2. **Closed windows let go of their content** (`UI/ReleasedWhenClosed.swift`,
    used for the Library and Settings). The content is swapped for an empty
    view on `willClose` and built again when the window comes back. Gain:
@@ -130,10 +177,30 @@ From `footprint`, `vmmap` and `heap` on the M2 (no MallocStackLogging, so
    measurable on 100 uploads; it keeps the panel's cost flat for large
    histories.
 
+### Status item name (found in device QA, fixed)
+
+The first version made an empty `MenuBarExtra` with `isInserted: false`
+the first scene. Its status item came before the panel's, so it took the
+autosave name "Item-0" (the panel's item until then) and saved
+`NSStatusItem VisibleCC Item-0 = 0`; the panel's item became "Item-1".
+Seen on the M2: after a ram-study run, 0.32 and 0.33.0 started with no
+menu bar icon at all (Accessibility showed no item) until the key was
+removed. So any later build without the hidden scene, and every downgrade,
+would have lost the icon; an upgrade would have moved the user's saved
+position and visibility for the icon onto the hidden item. An empty
+`Settings` scene first was tried as a replacement: SwiftUI presented a
+blank "Aktar Settings" window at launch. `applicationShouldOpenUntitledFile`
+returning false doesn't stop a `Window` scene either. The fix is fix 1 as
+described above: no extra scene or status item, the panel's item is
+"Item-0" as in 0.33.0.
+
 ## Checks
 
 - Unit tests: 1074, 0 failures, 64 skipped (`xcodebuild build`, then
-  `test`).
+  `test`), again after the status item fix. In that run
+  `TrimEditorTests.testReencodeWithCutsAndSpeed` hung for 20 minutes
+  (CoreAudio "HALC" errors in the log); the rest passed with it skipped,
+  and it passed alone in 3 s.
 - On the M2 with the QA build: nothing on screen after launch; the panel
   opens with its content (320 x 555, 41 accessibility elements) right after
   launch and again after its content was let go; Settings (202 elements)
@@ -141,6 +208,40 @@ From `footprint`, `vmmap` and `heap` on the M2 (no MallocStackLogging, so
   third opening; `open -a Aktar` with no window open shows the Library;
   with `destinations.json` moved aside (new install) the Library opens at
   launch (the file was put back unchanged).
+- Device QA by hand on the M2 (macOS 27.2.1, Developer ID QA builds, moto
+  destination), 2026-12-19:
+  - Launched by launchd as a login item would be (a temporary LaunchAgent,
+    parent pid 1) and with `open -g`: no window, menu bar icon present.
+  - Panel: opens with its content right after launch and after more than
+    20 s closed; a file dragged from Finder onto it uploads (link copied,
+    Undo shown); Command-V uploads the clipboard file, Command-comma opens
+    Settings (on the M2's Turkish Q layout the comma is key code 42),
+    Command-Q quits; an upload that finished while the panel's content was
+    let go shows at the top with "Link copied" when the panel opens.
+  - `open -a` with no window opens the Library; with Settings open neither
+    `open -a` nor a Dock click opens a second window; a minimized Settings
+    or Library comes back on a Dock click or `open -a` (before the fix in
+    9b13053 nothing happened; 0.33.0 brings it back).
+  - No destination: the Library opens at launch.
+  - Library and Settings come back with their content after being closed;
+    the Library's search text and the Settings tab (back to General) are
+    lost, as expected; the Library's selected row stayed.
+  - Status item: one Aktar item, at the same place as 0.33.0's;
+    0.33.0 -> ram-study -> 0.33.0 keeps the icon visible and leaves no
+    `NSStatusItem` key behind; with `VisibleCC Item-0 = 0` (the user hid
+    the icon in 0.33.0) ram-study's icon stays hidden too, so the user's
+    choice carries over. A custom saved position couldn't be set on macOS
+    27 (neither the `Preferred Position` key nor a Command-drag moved the
+    icon), so position is covered only by the item keeping the name
+    "Item-0".
+  - The macOS 14 path was run on the M2 through a temporary launch switch
+    (not committed) in the build before the last change: no window at
+    launch, one status item, the Library opens for a new install, for
+    aktar://library at a cold launch and for `open -a`, idle 26 MB. It
+    can't be checked on macOS 14 itself (the M2 is on 27.2.1). The last
+    change (a request that comes in before the close keeps the window)
+    wasn't run on the M2: its GUI session had ended (`launchctl` gui
+    domain unavailable), so the final build's device check is owed.
 
 ## Risks
 
@@ -151,22 +252,22 @@ From `footprint`, `vmmap` and `heap` on the M2 (no MallocStackLogging, so
   half-typed search, the selected row) starts fresh when the Library or
   Settings is opened again. Settings and Library choices kept in AppStorage
   or AppState are unaffected.
-- The hidden `MenuBarExtra` is an unusual use of the scene; checked on
-  macOS 27 only. macOS 14 and 15 (the deployment target is 14) are
-  untested.
+- The launch suppression is checked on macOS 27 only. macOS 15 uses the
+  documented modifier; macOS 14 (the deployment target) depends on
+  `LaunchPresentation` closing SwiftUI's launch window, untested on a real
+  macOS 14. It may show the Dock icon for a moment while that window
+  exists, and on macOS 14 a Library restored from saved window state is
+  closed too.
 - The panel's content is rebuilt on the first open after 20 s closed; the
   open looked instant on the M2, but it wasn't timed.
-- A drag from Finder onto the panel, the panel's keyboard shortcuts
-  (Command-V, Command-comma, Command-Q) and an upload while the panel is
-  closed and its content let go weren't tried by hand.
+- An upload that is still running while the panel's content is let go
+  wasn't tried (moto finishes too fast); one that started and finished
+  while it was let go was.
 
 ## Not done / untested
 
-- d-upload (see Method), so memory after an upload (thumbnail, text index,
-  Vision) isn't measured.
-- A login-item launch (only `open -g`); a large history (thousands of
-  uploads) for fix 4 and for the Library's own `@Query`, which loads the
-  whole history while the Library is open.
+- A real login (the M2 is someone's work Mac; launchd was used instead).
+- The final build's device check and memory run (see Checks).
 - Limits for the thumbnail `NSCache`s (`countLimit`) and lighter Library
   rows could lower the peak while the Library is open; not tried.
 
