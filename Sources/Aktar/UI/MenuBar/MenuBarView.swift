@@ -670,6 +670,7 @@ struct MenuBarView: View {
 
     /// Also used by the panel's window request listener (`PanelRoot`).
     static func openAppWindow(_ id: String, openWindow: OpenWindowAction) {
+        LaunchPresentation.windowRequested()
         NSApp.activate(ignoringOtherApps: true)
         openWindow(id: id)
         NotificationCenter.default.post(name: .aktarClosePanel, object: nil)

@@ -110,6 +110,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A new install with nowhere to upload yet opens on the Library, as
         // SwiftUI did for every launch before (AktarApp).
         let opensLibrary = appState.destinationStore.destinations.isEmpty && pending.isEmpty
+        // macOS 14: by now SwiftUI has presented (and LaunchPresentation
+        // closed) the Library it opens at launch.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            LaunchPresentation.suppressesLibrary = false
+        }
         DispatchQueue.main.async { [appState] in
             if opensLibrary {
                 NotificationCenter.default.post(name: .aktarOpenWindow, object: "library")
