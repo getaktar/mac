@@ -19,6 +19,7 @@ enum SettingsColor {
 /// Shared page chrome for a Settings tab: a title, a one-line subtitle, and
 /// left-aligned, top-anchored content (never vertically centered).
 struct SettingsPage<Content: View>: View {
+    @Environment(\.settingsTab) private var tab
     let title: LocalizedStringKey
     let subtitle: LocalizedStringKey
     @ViewBuilder var content: Content
@@ -26,10 +27,7 @@ struct SettingsPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.system(size: 17, weight: .bold))
-                    Text(subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
-                }
+                SettingsHeaderCard(symbolName: tab?.symbolName, tint: tab?.tint ?? .gray, title: title, subtitle: subtitle)
                 content
             }
             .frame(maxWidth: 600, alignment: .leading)
@@ -39,6 +37,7 @@ struct SettingsPage<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(SettingsColor.page)
+        .navigationTitle(tab?.title ?? title)
     }
 }
 

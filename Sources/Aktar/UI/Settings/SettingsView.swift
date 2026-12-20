@@ -3,117 +3,72 @@ import FinderSync
 import KeyboardShortcuts
 import SwiftUI
 
-enum SettingsTab: String, CaseIterable, Identifiable {
-    case general
-    case destinations
-    case watchedFolders
-    case sync
-    case output
-    case integrations
-    case about
-
-    var id: String { rawValue }
-
-    var title: LocalizedStringKey {
-        switch self {
-        case .general:
-            return "General"
-        case .destinations:
-            return "Destinations"
-        case .watchedFolders:
-            return "Watched Folders"
-        case .sync:
-            return "Sync"
-        case .output:
-            return "Output"
-        case .integrations:
-            return "Integrations"
-        case .about:
-            return "About"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .general:
-            return "gearshape.fill"
-        case .destinations:
-            return "cloud.fill"
-        case .watchedFolders:
-            return "eye.fill"
-        case .sync:
-            return "arrow.triangle.2.circlepath"
-        case .output:
-            return "square.on.square.fill"
-        case .integrations:
-            return "puzzlepiece.extension.fill"
-        case .about:
-            return "info.circle.fill"
-        }
-    }
-
-    /// The tile behind the sidebar icon, as in System Settings.
-    var tint: Color {
-        switch self {
-        case .general, .about: return Color(red: 0.55, green: 0.55, blue: 0.58)
-        case .destinations: return Color(red: 0.0, green: 0.48, blue: 1.0)
-        case .watchedFolders: return Color(red: 0.07, green: 0.65, blue: 0.62)
-        case .sync: return Color(red: 0.60, green: 0.35, blue: 0.85)
-        case .output: return Color(red: 1.0, green: 0.45, blue: 0.10)
-        case .integrations: return Color(red: 0.20, green: 0.68, blue: 0.40)
-        }
-    }
-}
-
-/// A sidebar icon on its coloured rounded tile.
-struct SettingsTabIcon: View {
-    let tab: SettingsTab
-
-    var body: some View {
-        Image(systemName: tab.symbolName)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 22, height: 22)
-            .background(RoundedRectangle(cornerRadius: 6).fill(tab.tint.gradient))
-    }
-}
-
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @State private var selectedTab: SettingsTab? = .general
+    @State private var path: [SettingsSubpage] = []
+    @State private var query = ""
 
     var body: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(200)
+                .navigationSplitViewColumnWidth(min: 215, ideal: 230, max: 280)
         } detail: {
-            detail
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            NavigationStack(path: $path) {
+                detail
+                    .environment(\.settingsTab, selectedTab ?? .general)
+                    .navigationDestination(for: SettingsSubpage.self) { page in
+                        SettingsSubpageContent(page: page)
+                    }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(width: .infinity, height: .infinity)
         // aktar://watch and "Watch Folder with Aktar" open a given tab.
         .onAppear(perform: showRequestedTab)
         .onChange(of: appState.requestedSettingsTab) { showRequestedTab() }
+        .onChange(of: selectedTab) { path = [] }
     }
 
     private func showRequestedTab() {
         guard let raw = appState.requestedSettingsTab else { return }
         appState.requestedSettingsTab = nil
-        if let tab = SettingsTab(rawValue: raw) { selectedTab = tab }
+        if let tab = SettingsTab(requested: raw) { selectedTab = tab }
     }
 
     // MARK: - Sidebar
 
     private var sidebar: some View {
         List(selection: $selectedTab) {
-            ForEach(SettingsTab.allCases) { tab in
-                Label {
-                    Text(tab.title)
-                } icon: {
-                    SettingsTabIcon(tab: tab)
+            if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                Section {
+                    DestinationsSidebarCard()
+                        .tag(SettingsTab.destinations)
                 }
-                .tag(tab)
+                ForEach(SettingsTabGroup.allCases) { group in
+                    Section(group.title) {
+                        ForEach(group.tabs) { tab in
+                            row(tab)
+                        }
+                    }
+                }
+            } else {
+                let matches = SettingsTab.allCases.filter { $0.matches(query) }
+                if matches.isEmpty {
+                    Text("No Results").foregroundStyle(.secondary)
+                } else {
+                    ForEach(matches) { tab in
+                        row(tab)
+                    }
+                }
             }
+        }
+        .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
+        .onChange(of: query) {
+            // The first match opens as you type, as in System Settings.
+            let matches = SettingsTab.allCases.filter { $0.matches(query) }
+            if let selectedTab, matches.contains(selectedTab) { return }
+            if let first = matches.first { selectedTab = first }
         }
         .navigationTitle("Settings")
         .ignoresSafeArea(.container, edges: .leading)
@@ -122,31 +77,32 @@ struct SettingsView: View {
         }
     }
 
+    private func row(_ tab: SettingsTab) -> some View {
+        Label {
+            Text(tab.title)
+        } icon: {
+            SettingsTabIcon(tab: tab)
+        }
+        .tag(tab)
+    }
+
     // MARK: - Detail
 
     @ViewBuilder
     private var detail: some View {
         switch selectedTab ?? .general {
-        case .general:
-            GeneralSettingsView()
-
-        case .destinations:
-            DestinationsSettingsView()
-
-        case .watchedFolders:
-            WatchedFoldersSettingsView()
-
-        case .sync:
-            SyncSettingsView()
-
-        case .output:
-            OutputSettingsView()
-
-        case .integrations:
-            IntegrationsSettingsView()
-
-        case .about:
-            AboutSettingsView()
+        case .destinations: DestinationsSettingsView()
+        case .screenshots: ScreenshotsSettingsView()
+        case .recording: RecordingSettingsView()
+        case .shortcuts: ShortcutsSettingsView()
+        case .uploads: UploadsSettingsView()
+        case .watchedFolders: WatchedFoldersSettingsView()
+        case .library: LibrarySettingsView()
+        case .sync: SyncSettingsView()
+        case .privacy: PrivacySettingsView()
+        case .general: GeneralSettingsView()
+        case .integrations: IntegrationsSettingsView()
+        case .about: AboutSettingsView()
         }
     }
 
@@ -164,42 +120,46 @@ struct SettingsView: View {
     }
 }
 
+/// Destinations on top of the sidebar, larger than the other rows (like
+/// the account card in System Settings): where uploads go comes first.
+private struct DestinationsSidebarCard: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SettingsIconTile(symbolName: SettingsTab.destinations.symbolName, tint: SettingsTab.destinations.tint, size: 34)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Destinations").font(.system(size: 13, weight: .semibold))
+                Group {
+                    if let name = appState.destinationStore.defaultDestination?.name {
+                        Text("Default: \(name)")
+                    } else {
+                        Text("No destinations yet")
+                    }
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+        }
+        .padding(.vertical, 5)
+    }
+}
+
 private struct GeneralSettingsView: View {
     @Environment(AppState.self) private var appState
     @AppStorage("launchAtLogin") private var launchAtLogin = false
     @AppStorage(DockIcon.defaultsKey) private var showDockIcon = true
-    @AppStorage(UploadManager.showNotificationKey) private var showNotification = true
-    @AppStorage("closePopoverAfterUpload") private var closePopover = true
-    @AppStorage(UploadManager.reuseDuplicatesKey) private var reuseDuplicates = true
-    @AppStorage(UploadManager.instantLinksKey) private var instantLinks = true
-    @AppStorage(CopiedLink.shiftDefaultsKey) private var shiftCopiedLink = CopiedLink.file.rawValue
-    @AppStorage(TextRecognition.Format.settingKey) private var textFormat = TextRecognition.Format.plain.rawValue
-    /// docs/checks-and-extras.md, part 2.
-    @AppStorage(LinkHealthMonitor.defaultsKey) private var checksLinksDaily = true
     @State private var language = AppLanguage.override
-    /// Refreshed when Aktar comes back to the front (after System Settings).
-    @State private var canRecordScreen = ScreenCapture.hasPermission
-    @State private var canPaste = PasteService.hasPermission
-    /// Nil until measured.
-    @State private var thumbnailUsage: Int64?
-    @State private var isConfirmingThumbnailClear = false
-    @State private var showsAllShortcuts = false
 
-    /// The rows of Shortcuts, shown or not.
-    private let shortcutCount = 10
-
-    /// "Version 0.29.0 · checks automatically every day".
-    private func updatesSubtitle(automatic: Bool) -> String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        return automatic
-            ? String(localized: "Version \(version) · checks automatically every day")
-            : String(localized: "Version \(version)")
+    /// The three update settings as one choice.
+    private enum UpdateMode: Hashable {
+        case install, check, off
     }
 
     var body: some View {
         SettingsPage(title: "General", subtitle: "Control how the app behaves.") {
             SettingsSection(title: "App") {
-                @Bindable var updater = appState.updater
                 SettingsCard {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -248,268 +208,53 @@ private struct GeneralSettingsView: View {
                         isOn: $showDockIcon
                     )
                     .onChange(of: showDockIcon) { _, _ in DockIcon.update() }
-                    SettingsCardDivider()
-                    LibraryDefaultLayoutRow()
-                    SettingsCardDivider()
+                }
+            }
+
+            SettingsSection(title: "Updates") {
+                let updater = appState.updater
+                SettingsCard {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Updates")
-                            Text(updatesSubtitle(automatic: updater.automaticallyChecksForUpdates))
+                            Text(verbatim: versionText)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
+                        Picker("Updates", selection: updateModeBinding) {
+                            Text("Install Automatically").tag(UpdateMode.install)
+                            Text("Only Check").tag(UpdateMode.check)
+                            Text("Off").tag(UpdateMode.off)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
                         Button("Check Now") { updater.checkForUpdates() }
                             .disabled(!updater.canCheckForUpdates)
                     }
                     .padding(12)
-                    SettingsCardDivider()
-                    SettingsToggleRow(
-                        title: "Automatically check for updates",
-                        subtitle: "Look for a new version on GitHub once a day",
-                        isOn: $updater.automaticallyChecksForUpdates
-                    )
-                    SettingsCardDivider()
-                    SettingsToggleRow(
-                        title: "Automatically install updates",
-                        subtitle: "Download new versions in the background and install them when Aktar quits",
-                        isOn: $updater.automaticallyDownloadsUpdates
-                    )
-                    .disabled(!updater.automaticallyChecksForUpdates)
                 }
-            }
-
-            CaptureSettingsSection()
-
-            SettingsSection(title: "Shortcuts") {
-                SettingsCard {
-                    ShortcutRow(
-                        name: .uploadFromClipboard,
-                        title: "Paste & upload from anywhere",
-                        subtitle: "Uploads what\u{2019}s on the clipboard: a file, an image, text, or the file a copied link points to. Works even when the panel is closed. Click to record, or press Delete to clear it."
-                    )
-                    SettingsCardDivider()
-                    ShortcutRow(
-                        name: .captureAndUpload,
-                        title: "Capture and upload",
-                        subtitle: "Select an area, or press Space to pick a window. The screenshot is uploaded and its link copied."
-                    )
-                    SettingsCardDivider()
-                    ShortcutRow(
-                        name: .recordScreen,
-                        title: "Record screen",
-                        subtitle: "Pick an area, a window or the whole screen and record it as an MP4. Press it again to stop."
-                    )
-                    if showsAllShortcuts {
-                        SettingsCardDivider()
-                        ShortcutRow(
-                            name: .uploadClipboardAndPaste,
-                            title: "Upload clipboard and paste the link",
-                            subtitle: "The same, then pastes the link where you\u{2019}re typing, ready for GitHub, Slack or Linear."
-                        )
-                        SettingsCardDivider()
-                        ShortcutRow(
-                            name: .renameAndUploadFromClipboard,
-                            title: "Rename and upload clipboard",
-                            subtitle: "Asks for the file\u{2019}s name first, then uploads it like the shortcut above."
-                        )
-                        SettingsCardDivider()
-                        ShortcutRow(
-                            name: .captureUploadAndPaste,
-                            title: "Capture, upload and paste the link",
-                            subtitle: "The same, then pastes the link where you were typing."
-                        )
-                        SettingsCardDivider()
-                        ShortcutRow(
-                            name: .copyTextFromScreen,
-                            title: "Copy text from screen",
-                            subtitle: "Select an area and its text is copied, read on this Mac. Nothing is uploaded."
-                        )
-                        SettingsCardDivider()
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Copy text as")
-                                Text("Markdown keeps tables as tables. JSON has every piece of text with its place in the picture.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer()
-                            Picker("Copy text as", selection: $textFormat) {
-                                Text("Plain Text").tag(TextRecognition.Format.plain.rawValue)
-                                Text("Markdown").tag(TextRecognition.Format.markdown.rawValue)
-                                Text("JSON").tag(TextRecognition.Format.json.rawValue)
-                            }
-                            .labelsHidden()
-                            .fixedSize()
-                        }
-                        .padding(12)
-                        SettingsCardDivider()
-                        ShortcutRow(
-                            name: .readQRCode,
-                            title: "Read QR code",
-                            subtitle: "Select an area with a QR code in it. Aktar shows what it says, with Open Link for a web link and Copy. Nothing is uploaded."
-                        )
-                        SettingsCardDivider()
-                        ShortcutRow(
-                            name: .startOrFinishSteps,
-                            title: "Start or finish steps",
-                            subtitle: "Starts a step-by-step guide: every capture becomes a numbered step with a caption. Press it again to finish and upload the guide as one page."
-                        )
-                        SettingsCardDivider()
-                        ShortcutRow(
-                            name: .undoLastUpload,
-                            title: "Undo the last upload",
-                            subtitle: "For 10 seconds after an upload: deletes the file and its short link, and puts back what was on the clipboard. The upload\u{2019}s notification has Undo too."
-                        )
-                    }
-                }
-                HStack {
-                    if !showsAllShortcuts {
-                        Text("Showing 3 of \(shortcutCount). Show All lists OCR, QR, Steps and more.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button(showsAllShortcuts ? "Show Fewer" : "Show All") {
-                        withAnimation(Motion.animation(.easeOut(duration: 0.15))) { showsAllShortcuts.toggle() }
-                    }
-                    .buttonStyle(.link)
-                    .font(.caption)
-                }
-                .padding(.horizontal, 2)
-            }
-
-            SettingsSection(title: "Permissions") {
-                SettingsCard {
-                    PermissionRow(
-                        title: String(localized: "Screen Recording"),
-                        subtitle: "For Capture, with Aktar\u{2019}s own overlay or macOS\u{2019}s screenshot tool.",
-                        isAllowed: canRecordScreen
-                    ) {
-                        if !CGRequestScreenCaptureAccess() { SystemSettingsLink.open(.screenRecording) }
-                        canRecordScreen = ScreenCapture.hasPermission
-                    }
-                    SettingsCardDivider()
-                    PermissionRow(
-                        title: PasteService.permissionPaneName,
-                        subtitle: "For pasting links where you\u{2019}re typing: Aktar presses \u{2318}V for you.",
-                        isAllowed: canPaste
-                    ) {
-                        if !CGRequestPostEventAccess() { SystemSettingsLink.open(.accessibility) }
-                        canPaste = PasteService.hasPermission
-                    }
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                canRecordScreen = ScreenCapture.hasPermission
-                canPaste = PasteService.hasPermission
-            }
-
-            RecordingSettingsSection()
-
-            SettingsSection(title: "Shared links") {
-                SettingsCard {
-                    SettingsToggleRow(
-                        title: "Check shared links daily",
-                        subtitle: "Once a day, Aktar asks each link of the last 90 days whether it still works, and tells you when one stopped. Only the links themselves are contacted.",
-                        isOn: $checksLinksDaily
-                    )
-                }
-            }
-
-            FinderExtensionSection()
-
-            SettingsSection(title: "Uploads") {
-                SettingsCard {
-                    SettingsToggleRow(
-                        title: "Show notification after upload",
-                        subtitle: "Notify me when an upload completes",
-                        isOn: $showNotification
-                    )
-                    SettingsCardDivider()
-                    SettingsToggleRow(
-                        title: "Close popover after upload",
-                        subtitle: "Automatically close after a successful upload",
-                        isOn: $closePopover
-                    )
-                    SettingsCardDivider()
-                    SettingsToggleRow(
-                        title: "Reuse links for duplicate files",
-                        subtitle: "When a file you already uploaded to the same destination comes up again, Aktar copies its existing link instead of uploading it again.",
-                        isOn: $reuseDuplicates
-                    )
-                    SettingsCardDivider()
-                    SettingsToggleRow(
-                        title: "Copy the link right away",
-                        subtitle: "Copies the link as soon as Aktar knows where the file goes, before the upload finishes, so even a large video doesn\u{2019}t keep you waiting. The link works once the upload is done. Offline, it waits and uploads when you\u{2019}re back online.",
-                        isOn: $instantLinks
-                    )
-                    SettingsCardDivider()
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Holding Shift copies")
-                            Text("Hold Shift while dropping, pasting or choosing files to copy this link instead of the destination\u{2019}s Link to copy, without a short link.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer()
-                        Picker("Holding Shift copies", selection: $shiftCopiedLink) {
-                            Text("Direct File Link").tag(CopiedLink.file.rawValue)
-                            Text("Page Link").tag(CopiedLink.page.rawValue)
-                            Text("Nothing Different").tag(CopiedLink.best.rawValue)
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                    .padding(12)
-                }
-            }
-
-            TextSearchSettingsSection()
-
-            TranscriptSettingsSection()
-
-            RequestsSettingsSection()
-
-            SettingsSection(title: "Thumbnails") {
-                SettingsCard {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Thumbnails on this Mac")
-                            Group {
-                                if let thumbnailUsage {
-                                    Text(verbatim: ByteCountFormatter.string(fromByteCount: thumbnailUsage, countStyle: .file))
-                                } else {
-                                    Text(verbatim: " ")
-                                }
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Clear\u{2026}") { isConfirmingThumbnailClear = true }
-                            .disabled(thumbnailUsage == 0)
-                    }
-                    .padding(12)
-                }
-            }
-            .confirmationDialog("Clear thumbnails on this Mac?", isPresented: $isConfirmingThumbnailClear) {
-                Button("Clear Thumbnails", role: .destructive) { clearThumbnails() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Thumbnails are made again when they\u{2019}re shown, which can mean downloading files up to 25 MB. Thumbnails saved in buckets aren\u{2019}t affected. To stop making them, turn Thumbnails off for a destination.")
             }
         }
-        .task { thumbnailUsage = await ThumbnailStore.diskUsage() }
     }
 
-    private func clearThumbnails() {
-        ThumbnailStore.shared.removeAll()
-        RemoteThumbnailLoader.shared.removeAll()
-        BackendPreview.removeAll()
-        Task { thumbnailUsage = await ThumbnailStore.diskUsage() }
+    private var versionText: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        return String(localized: "Version \(version)")
+    }
+
+    private var updateModeBinding: Binding<UpdateMode> {
+        let updater = appState.updater
+        return Binding(
+            get: {
+                guard updater.automaticallyChecksForUpdates else { return .off }
+                return updater.automaticallyDownloadsUpdates ? .install : .check
+            },
+            set: { mode in
+                updater.automaticallyChecksForUpdates = mode != .off
+                updater.automaticallyDownloadsUpdates = mode == .install
+            }
+        )
     }
 
     private var launchAtLoginBinding: Binding<Bool> {
@@ -524,19 +269,21 @@ private struct GeneralSettingsView: View {
 }
 
 /// A shortcut with its title, explanation and recorder.
-private struct ShortcutRow: View {
+struct ShortcutRow: View {
     let name: KeyboardShortcuts.Name
     let title: LocalizedStringKey
-    let subtitle: LocalizedStringKey
+    var subtitle: LocalizedStringKey?
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer()
             KeyboardShortcuts.Recorder(for: name)
@@ -547,7 +294,7 @@ private struct ShortcutRow: View {
 
 /// A macOS permission Aktar needs for a feature: allowed, or a button
 /// that asks for it (or opens its page in System Settings).
-private struct PermissionRow: View {
+struct PermissionRow: View {
     /// Already localized: it can depend on the macOS version.
     let title: String
     let subtitle: LocalizedStringKey
@@ -1020,92 +767,12 @@ private struct UseForSummarySection: View {
     }
 }
 
-private struct OutputSettingsView: View {
-    @Environment(AppState.self) private var appState
-
-    var body: some View {
-        @Bindable var manager = appState.uploadManager
-
-        SettingsPage(title: "Output", subtitle: "Choose what is copied after an upload.") {
-            SettingsSection(title: "Copied link format") {
-                SettingsCard {
-                    HStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Format")
-                            Text("What lands on the clipboard after each upload")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Picker("Format", selection: $manager.outputMode) {
-                            Text(verbatim: "URL").tag(OutputMode.url)
-                            Text(verbatim: "Markdown").tag(OutputMode.markdown)
-                            Text(verbatim: "HTML").tag(OutputMode.html)
-                            Text("Custom").tag(OutputMode.custom)
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .fixedSize()
-                    }
-                    .padding(12)
-                }
-            }
-
-            if manager.outputMode == .custom {
-                SettingsSection(title: "Custom template") {
-                    TextField("Template", text: $manager.customTemplate)
-                        .textFieldStyle(.roundedBorder)
-                        .font(AktarFont.mono)
-                        .labelsHidden()
-                    HStack(spacing: 6) {
-                        Text("Insert").font(.caption).foregroundStyle(.secondary)
-                        ForEach(["{url}", "{shortUrl}", "{file}", "{name}", "{ext}"], id: \.self) { variable in
-                            Button {
-                                manager.customTemplate += variable
-                            } label: {
-                                Text(verbatim: variable).font(.system(size: 11, design: .monospaced))
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                    Text("Also {longUrl} and {filename}. With a share page, {url} is the page and {file} the file itself.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            SettingsSection(title: "Preview") {
-                Text(verbatim: preview(manager))
-                    .font(AktarFont.mono)
-                    .textSelection(.enabled)
-                    .lineLimit(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: AktarRadius.card).fill(Color.primary.opacity(0.06)))
-            }
-        }
-    }
-
-    /// The format applied to an example upload.
-    private func preview(_ manager: UploadManager) -> String {
-        let link = URL(string: "https://cdn.example.com/2026/12/k3f9a2.png")!
-        return OutputFormatter.format(
-            publicURL: link,
-            mode: manager.outputMode,
-            filename: "launch-hero.png",
-            customTemplate: manager.customTemplate,
-            fileURL: nil
-        )
-    }
-}
-
 /// Finder badges and menu (docs/checks-and-extras.md, part 5): the
 /// extension is off until the user turns it on in System Settings. It
 /// counts as on when the system says so or when the running extension
 /// answers a ping (`FinderRequest.ping`): on macOS 27
 /// `isExtensionEnabled` said no while the extension was on and running.
-private struct FinderExtensionSection: View {
+struct FinderExtensionSection: View {
     @State private var systemSaysOn = FIFinderSyncController.isExtensionEnabled
     @State private var answered = false
     @State private var pongObserver: NSObjectProtocol?

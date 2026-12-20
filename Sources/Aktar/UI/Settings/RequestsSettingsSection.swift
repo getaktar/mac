@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > General > File Requests (docs/share-pages.md, part 7,
+/// Settings > Privacy & Security > File Requests (docs/share-pages.md, part 7,
 /// "Checking received files"): the optional VirusTotal lookup of received
 /// files, with its API key kept in the Keychain.
 struct RequestsSettingsSection: View {

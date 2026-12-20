@@ -150,7 +150,7 @@ struct LibraryLayoutMenu: View {
     }
 }
 
-/// "Library opens in" in Settings › General.
+/// "Library opens in" in Settings › Library.
 struct LibraryDefaultLayoutRow: View {
     @AppStorage(LibraryLayout.defaultKey) private var layout = LibraryLayout.standard.rawValue
 

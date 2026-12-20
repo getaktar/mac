@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > General > Transcripts (docs/local-transcripts.md, "Setting").
+/// Settings > Library > Transcripts (docs/local-transcripts.md, "Setting").
 struct TranscriptSettingsSection: View {
     @Environment(AppState.self) private var appState
 

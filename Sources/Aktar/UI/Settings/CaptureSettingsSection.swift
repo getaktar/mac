@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings > General > Capture: which screenshot tool Capture runs, and
+/// Settings > Screenshots: which screenshot tool Capture runs, and
 /// how to set it up (docs/capture-tools.md).
 struct CaptureSettingsSection: View {
     @Environment(AppState.self) private var appState
@@ -12,10 +12,6 @@ struct CaptureSettingsSection: View {
     @State private var folderPath: String?
     @State private var helperInstalled = FlameshotHelper.isInstalled
     @AppStorage(CaptureSettings.afterCaptureKey) private var afterCapture = CaptureSettings.AfterCapture.upload.rawValue
-    @AppStorage(CaptureSettings.delayKey) private var delay = 0
-    @AppStorage(CaptureSettings.retentionKey) private var retentionDays = 30
-    @AppStorage(CaptureSettings.windowShadowKey) private var windowShadow = true
-    @AppStorage(CaptureSettings.sensitiveCheckKey) private var checksSensitive = true
 
     private var tool: CaptureTool { CaptureTool(rawValue: toolID) ?? .system }
 
@@ -45,12 +41,6 @@ struct CaptureSettingsSection: View {
                 }
                 .padding(12)
 
-                SettingsCardDivider()
-                SettingsToggleRow(
-                    title: "Check for sensitive info before uploading",
-                    subtitle: "Looks for API keys, tokens, private keys, email addresses, card numbers, IBANs and phone numbers in screenshots, images and text, on this Mac, and asks before they go up. Watched folders, the local API and Shortcuts don\u{2019}t wait: a notification says what was found.",
-                    isOn: $checksSensitive
-                )
 
                 if tool == .aktar {
                     aktarSettings
@@ -182,54 +172,9 @@ struct CaptureSettingsSection: View {
         .padding(12)
         SettingsCardDivider()
         HStack {
-            Text("Capture delay")
-            Spacer()
-            Picker("Capture delay", selection: $delay) {
-                Text("None").tag(0)
-                ForEach(CaptureSettings.delays.filter { $0 > 0 }, id: \.self) { seconds in
-                    Text("\(seconds) seconds").tag(seconds)
-                }
-            }
-            .labelsHidden()
-            .fixedSize()
-        }
-        .padding(12)
-        SettingsCardDivider()
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Keep captures for")
-                Text("Captures stay on this Mac for Edit Again and Recent Captures. Ones behind a starred upload are kept.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            Picker("Keep captures for", selection: $retentionDays) {
-                ForEach(CaptureSettings.retentionChoices, id: \.self) { days in
-                    if days == 0 {
-                        Text("Forever").tag(0)
-                    } else {
-                        Text("\(days) days").tag(days)
-                    }
-                }
-            }
-            .labelsHidden()
-            .fixedSize()
-            .onChange(of: retentionDays) { _, _ in CaptureCenter.shared.sweep() }
-        }
-        .padding(12)
-        SettingsCardDivider()
-        SettingsToggleRow(
-            title: "Include window shadow",
-            subtitle: "A window picked with a click keeps its shadow.",
-            isOn: $windowShadow
-        )
-        SettingsCardDivider()
-        HStack {
-            Text("Drag an area or click a window. F takes the whole screen, R the last area again, C copies the color under the cursor, M measures, the arrows nudge the area, Esc cancels.")
+            Text("Try it: the image is uploaded and its link copied.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("Capture Now") { appState.capture(paste: false) }
         }
@@ -254,5 +199,78 @@ struct CaptureSettingsSection: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         tool.saveFolderBookmark = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
         folderPath = tool.saveFolderPath
+    }
+}
+
+/// Settings > Screenshots > Capture Options: Aktar's own capture.
+struct CaptureOptionsCard: View {
+    @AppStorage(CaptureSettings.delayKey) private var delay = 0
+    @AppStorage(CaptureSettings.retentionKey) private var retentionDays = 30
+    @AppStorage(CaptureSettings.windowShadowKey) private var windowShadow = true
+
+    var body: some View {
+        SettingsCard {
+            HStack {
+                Text("Capture delay")
+                Spacer()
+                Picker("Capture delay", selection: $delay) {
+                    Text("None").tag(0)
+                    ForEach(CaptureSettings.delays.filter { $0 > 0 }, id: \.self) { seconds in
+                        Text("\(seconds) seconds").tag(seconds)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            .padding(12)
+            SettingsCardDivider()
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Keep captures for")
+                    Text("Captures stay on this Mac for Edit Again and Recent Captures. Ones behind a starred upload are kept.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Picker("Keep captures for", selection: $retentionDays) {
+                    ForEach(CaptureSettings.retentionChoices, id: \.self) { days in
+                        if days == 0 {
+                            Text("Forever").tag(0)
+                        } else {
+                            Text("\(days) days").tag(days)
+                        }
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: retentionDays) { _, _ in CaptureCenter.shared.sweep() }
+            }
+            .padding(12)
+            SettingsCardDivider()
+            SettingsToggleRow(
+                title: "Include window shadow",
+                subtitle: "A window picked with a click keeps its shadow.",
+                isOn: $windowShadow
+            )
+        }
+    }
+}
+
+/// Settings > Privacy & Security: the sensitive info check
+/// (docs/sensitive-info-vectors.json has its patterns).
+struct SensitiveCheckSection: View {
+    @AppStorage(CaptureSettings.sensitiveCheckKey) private var checksSensitive = true
+
+    var body: some View {
+        SettingsSection(title: "Before uploading") {
+            SettingsCard {
+                SettingsToggleRow(
+                    title: "Check for sensitive info before uploading",
+                    subtitle: "Looks for API keys, tokens, private keys, email addresses, card numbers, IBANs and phone numbers in screenshots, images and text, on this Mac, and asks before they go up. Watched folders, the local API and Shortcuts don\u{2019}t wait: a notification says what was found.",
+                    isOn: $checksSensitive
+                )
+            }
+        }
     }
 }

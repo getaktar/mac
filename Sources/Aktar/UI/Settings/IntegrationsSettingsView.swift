@@ -15,6 +15,8 @@ struct IntegrationsSettingsView: View {
 
     var body: some View {
         SettingsPage(title: "Integrations", subtitle: "Use Aktar from other apps on this Mac.") {
+            FinderExtensionSection()
+
             SettingsSection(title: "Raycast") {
                 SettingsCard {
                     HStack(alignment: .top, spacing: 12) {

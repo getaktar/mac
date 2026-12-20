@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// Settings > Recording: webcam, clicks, cursor highlight and keystrokes
+/// Settings > Screen Recording > Webcam and Effects: webcam, clicks, cursor highlight and keystrokes
 /// (docs/recording-tools.md, part 2). All off by default.
 struct RecordingEffectsCard: View {
     @AppStorage(RecordingSettings.webcamKey) private var webcam = ""
@@ -122,10 +122,9 @@ struct RecordingPickerRow<Content: View>: View {
     }
 }
 
-/// Settings > Recording: Format and the GIF options
+/// Settings > Screen Recording > GIF: the GIF options
 /// (docs/recording-tools.md, part 1).
-struct RecordingFormatCard: View {
-    @AppStorage(RecordingSettings.formatKey) private var format = RecordingSettings.Format.video.rawValue
+struct RecordingGIFCard: View {
     @AppStorage(RecordingSettings.gifFrameRateKey) private var frameRate = 15
     @AppStorage(RecordingSettings.gifWidthKey) private var width = 960
     @AppStorage(RecordingSettings.gifHighQualityKey) private var highQuality = false
@@ -133,12 +132,6 @@ struct RecordingFormatCard: View {
 
     var body: some View {
         SettingsCard {
-            RecordingPickerRow(title: "Format", subtitle: "A GIF is made from the recording when you stop, without sound. The video stays in Recent Captures.") {
-                Picker("Format", selection: $format) {
-                    ForEach(RecordingSettings.Format.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
-                }
-            }
-            SettingsCardDivider()
             RecordingPickerRow(title: "GIF frame rate", subtitle: nil) {
                 Picker("GIF frame rate", selection: $frameRate) {
                     ForEach(GIFOptions.frameRates, id: \.self) { Text("\($0) fps").tag($0) }

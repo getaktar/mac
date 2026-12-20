@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > General > Search Text in Images (docs/library.md, part 5).
+/// Settings > Library > Search Text in Images (docs/library.md, part 5).
 struct TextSearchSettingsSection: View {
     @Environment(AppState.self) private var appState
     @State private var olderCount: (count: Int, bytes: Int64)?

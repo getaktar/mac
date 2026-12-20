@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-20
+
+### Changed
+
+- Settings is laid out like System Settings. Destinations sits on top as a
+  card with the default destination's name, and the other pages are in
+  groups: Capturing (Screenshots, Screen Recording, Shortcuts), Sharing
+  (Uploads & Links, Watched Folders), Your Data (Library, Sync, Privacy &
+  Security) and App (General, Integrations, About).
+- Each page shows its most used settings, and rows with an arrow open
+  inner pages for the rest: Capture Options, Copy Text from Screen, Read QR
+  Code and Step-by-Step Guides under Screenshots; Video, GIF and Webcam and
+  Effects under Screen Recording. The back button returns to the page.
+- General is short now: language, Open at login, the Dock icon and
+  Updates. The three update settings are one choice: Install
+  Automatically, Only Check or Off.
+- Output and the upload settings are one page, Uploads & Links. Search
+  Text in Images, Transcripts, Thumbnails and how the Library opens are on
+  Library. The sensitive info check, macOS permissions and VirusTotal are
+  on Privacy & Security. The Finder extension is on Integrations.
+- Every page starts with a card that says what it's for.
+
+### Added
+
+- A search field on top of the Settings sidebar finds the page a setting
+  is on.
+
 ## [0.34.0] - 2026-12-20
 
 ### Changed
