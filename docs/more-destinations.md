@@ -656,8 +656,9 @@ Sign in: "Sign in with pCloud" opens
 (the token flow, so the app carries no client secret). The redirect's
 fragment gives `access_token`, `locationid` and `hostname`
 (`api.pcloud.com` or `eapi.pcloud.com`), which becomes `endpoint`. Mac,
-desktop and phone already handle `aktar://` links. Needs an Aktar app
-registered with pCloud; see "Open questions".
+desktop and phone already handle `aktar://` links. The "Aktar" app is
+registered with pCloud (2026-12-22, client id `k5XVD2l2EiV`, implicit
+grant allowed, redirect `aktar://pcloud` accepted as a custom scheme).
 
 ### Requests
 
@@ -1010,11 +1011,6 @@ Not verified, to check while building:
 
 ## Open questions
 
-- pCloud: register an "Aktar" app with pCloud (user's account) and pick
-  the redirect URI it accepts. If custom schemes are refused, a loopback
-  `http://127.0.0.1:<port>` redirect on desktop and a hosted
-  `https://getaktar.com/pcloud-callback` page that bounces to `aktar://`
-  on phones.
 - Nextcloud: sign in with Login Flow v2 (browser, returns an app
   password) instead of typing one? Temporary links via share
   `expireDate`?

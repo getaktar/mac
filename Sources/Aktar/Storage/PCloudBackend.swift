@@ -186,7 +186,9 @@ final class PCloudBackend: StorageBackend, Sendable {
         }
     }
 
-    static let missingCodes: Set<Int> = [2002, 2005, 2009]
+    /// 2055 ("File or folder not found.") is what pCloud answers `stat` with
+    /// now; its docs only list the older codes.
+    static let missingCodes: Set<Int> = [2002, 2005, 2009, 2055]
 
     static func entry(_ metadata: [String: Any]) -> Entry? {
         let isFolder = metadata["isfolder"] as? Bool ?? false
@@ -428,10 +430,9 @@ struct PCloudError: Error, LocalizedError, Equatable {
 /// token flow in the browser, back through `aktar://pcloud`. The app
 /// carries no client secret.
 enum PCloudAuth {
-    /// Aktar's app at pCloud. TODO: register the app with pCloud (the
-    /// user's account) and put its client id here; while it's empty the
-    /// form says pCloud isn't set up in this build.
-    static let clientID = ""
+    /// Aktar's app at pCloud (redirect `aktar://pcloud`). If it were
+    /// empty, the form would say pCloud isn't set up in this build.
+    static let clientID = "k5XVD2l2EiV"
 
     static let redirectURI = "aktar://pcloud"
 

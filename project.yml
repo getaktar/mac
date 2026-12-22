@@ -9,8 +9,8 @@ options:
 # One version for the app and its Share extension, which must match.
 settings:
   base:
-    MARKETING_VERSION: "0.35.0"
-    CURRENT_PROJECT_VERSION: "44"
+    MARKETING_VERSION: "0.36.0"
+    CURRENT_PROJECT_VERSION: "45"
 
 packages:
   Soto:

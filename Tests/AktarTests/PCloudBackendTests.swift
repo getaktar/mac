@@ -20,7 +20,7 @@ final class PCloudBackendTests: XCTestCase {
             case "/createfolderifnotexists":
                 folderID += 1
                 return .json(["result": 0, "metadata": ["folderid": folderID, "isfolder": true]])
-            case "/stat": return .json(["result": 2009, "error": "File not found."])
+            case "/stat": return .json(["result": 2055, "error": "File or folder not found."])
             case "/uploadfile": return .json(["result": 0, "fileids": [555], "metadata": [["fileid": 555, "name": "a.png"]]])
             case "/getfilepublink": return .json(["result": 0, "linkid": 77, "link": "https://u.pcloud.link/publink/show?code=XZ"])
             default: return .json(["result": 5000])
