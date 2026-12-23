@@ -305,7 +305,7 @@ struct LibraryView: View {
         let context = alternateContext
         if source == .brokenLinks {
             BrokenLinksPage(records: records, zoom: { zoomedRecord = $0 }, menu: { AnyView(contextMenuContent(for: $0)) })
-        } else if layout.followsSource, records.isEmpty, activeJobs.isEmpty {
+        } else if layout.followsSource, records.isEmpty, !hasActiveJobs {
             LibraryAltEmptyView(title: "No uploads yet", message: "Drop files on this window, or upload them from the menu bar.", actionTitle: "Upload Files\u{2026}") { chooseAndUpload() }
         } else if layout.followsSource, context.records.isEmpty {
             LibraryAltEmptyView(title: "Nothing to show", message: searchText.isEmpty ? LocalizedStringKey(emptyFilterText) : "No uploads match the search.", actionTitle: searchText.isEmpty ? nil : "Clear Search") { searchText = "" }
@@ -581,7 +581,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var sidebar: some View {
         Group {
-            if records.isEmpty && activeJobs.isEmpty && source == .history {
+            if records.isEmpty && !hasActiveJobs && source == .history {
                 EmptyLibraryView { chooseAndUpload() }
             } else {
                 sidebarList
@@ -618,10 +618,7 @@ struct LibraryView: View {
 
     private var listBody: some View {
         List(selection: $selectedIDs) {
-            ForEach(activeJobs) { job in
-                ActiveUploadRow(job: job)
-                    .selectionDisabled()
-            }
+            ActiveUploadRows()
             if let chip = filterChip {
                 chip.selectionDisabled()
             }
@@ -974,47 +971,14 @@ struct LibraryView: View {
 
     // MARK: - Data
 
-    private struct RecordSection: Identifiable {
-        let id: String
-        let title: String
-        let records: [UploadRecord]
-    }
-
-    private var groupedSections: [RecordSection] {
+    /// Runs on every update of the list, over the whole history: nothing here
+    /// may format a date per record.
+    private var groupedSections: [LibraryDaySection] {
         let source = filteredRecords
         guard source.count > 1 else {
-            return source.isEmpty ? [] : [RecordSection(id: "all", title: "", records: source)]
+            return source.map { LibraryDaySection(id: "all", date: $0.createdAt, title: "", records: source) }
         }
-
-        var order: [String] = []
-        var titles: [String: String] = [:]
-        var buckets: [String: [UploadRecord]] = [:]
-        let calendar = Calendar.current
-
-        for record in source {
-            let key: String
-            let title: String
-            if calendar.isDateInToday(record.createdAt) {
-                key = "today"; title = String(localized: "Today")
-            } else if calendar.isDateInYesterday(record.createdAt) {
-                key = "yesterday"; title = String(localized: "Yesterday")
-            } else {
-                let day = calendar.startOfDay(for: record.createdAt)
-                key = ISO8601DateFormatter().string(from: day)
-                let sameYear = calendar.component(.year, from: day) == calendar.component(.year, from: .now)
-                title = sameYear
-                    ? day.formatted(.dateTime.month(.wide).day())
-                    : day.formatted(.dateTime.month(.wide).day().year())
-            }
-            if buckets[key] == nil {
-                buckets[key] = []
-                order.append(key)
-                titles[key] = title
-            }
-            buckets[key]?.append(record)
-        }
-
-        return order.map { RecordSection(id: $0, title: titles[$0] ?? "", records: buckets[$0] ?? []) }
+        return LibraryDaySection.sections(source)
     }
 
     private var availableDestinations: [(id: UUID, name: String)] {
@@ -1102,14 +1066,10 @@ struct LibraryView: View {
         }
     }
 
-    /// Cancelled jobs stay for a moment so the row can say so.
-    private var activeJobs: [UploadJob] {
-        appState.uploadManager.jobs.filter {
-            switch $0.state {
-            case .waiting, .uploading, .failed, .offline, .cancelled: return true
-            case .succeeded: return false
-            }
-        }
+    /// Reads every job's state: only for when there's no history to show, so
+    /// an upload's progress doesn't update the whole Library.
+    private var hasActiveJobs: Bool {
+        appState.uploadManager.jobs.contains(where: \.isListedInLibrary)
     }
 
     private func rowSubtitle(_ record: UploadRecord) -> String {
@@ -1342,6 +1302,29 @@ private struct LibraryRowView: View {
         }
         .opacity(isDeleting || notHere ? 0.6 : 1)
         .padding(.vertical, 2)
+    }
+}
+
+/// The uploads in progress, above the history. A view of its own: a job's
+/// progress changes several times a second, and only this may follow it.
+private struct ActiveUploadRows: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        ForEach(appState.uploadManager.jobs.filter(\.isListedInLibrary)) { job in
+            ActiveUploadRow(job: job)
+                .selectionDisabled()
+        }
+    }
+}
+
+private extension UploadJob {
+    /// Cancelled jobs stay for a moment so the row can say so.
+    var isListedInLibrary: Bool {
+        switch state {
+        case .waiting, .uploading, .failed, .offline, .cancelled: return true
+        case .succeeded: return false
+        }
     }
 }
 

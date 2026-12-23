@@ -9,8 +9,8 @@ options:
 # One version for the app and its Share extension, which must match.
 settings:
   base:
-    MARKETING_VERSION: "0.36.0"
-    CURRENT_PROJECT_VERSION: "45"
+    MARKETING_VERSION: "0.36.1"
+    CURRENT_PROJECT_VERSION: "46"
 
 packages:
   Soto:
@@ -308,6 +308,8 @@ targets:
       - path: Sources/Aktar/Upload/ShortKeys.swift
       # The Library layouts' side panel width at narrow windows.
       - path: Sources/Aktar/UI/Library/LibrarySidePanelWidth.swift
+      # The Library's day groups, over the whole history.
+      - path: Sources/Aktar/UI/Library/LibraryDaySection.swift
       - path: Sources/Aktar/Storage/StorageProvider.swift
       - path: Sources/Aktar/Storage/StorageBackend.swift
       - path: Sources/Aktar/Storage/WebDAVBackend.swift
