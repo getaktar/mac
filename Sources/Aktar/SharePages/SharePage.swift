@@ -27,6 +27,24 @@ struct SharePage: Equatable {
         /// by local transcripts, docs/local-transcripts.md). Left out of the
         /// data when nil or empty.
         var captions: [Caption]? = nil
+
+        /// Its `files[]` entry.
+        var dataValue: JSJSON {
+            var entry: [(String, JSJSON)] = [
+                ("name", .string(name)),
+                ("url", .string(url)),
+                ("size", .int(size)),
+                ("type", .string(type)),
+                ("thumb", thumb.map(JSJSON.string) ?? .null),
+            ]
+            if let captions, !captions.isEmpty {
+                entry.append(("captions", .array(captions.map(\.dataValue))))
+            }
+            if let note, !note.isEmpty {
+                entry.append(("note", .string(String(note.unicodeScalars.prefix(SharePages.noteLimit)))))
+            }
+            return .object(entry)
+        }
     }
 
     /// One `files[].captions` entry.
@@ -129,12 +147,17 @@ enum SharePages {
     /// once each, in that order. What goes in can't contain a placeholder
     /// (braces are escaped in the first three, and the data comes last).
     static func build(_ page: SharePage, template: String) -> String {
+        build(page, dataJSON: dataJSON(page), template: template)
+    }
+
+    /// The same with data that's already JSON (`GalleryPage`).
+    static func build(_ page: SharePage, dataJSON: String, template: String) -> String {
         let head = head(for: page)
         var html = template
         replaceFirst("{{LANG}}", with: escapeHTML(page.lang.isEmpty ? "en" : page.lang), in: &html)
         replaceFirst("{{TITLE}}", with: escapeHTML(head.title), in: &html)
         replaceFirst("{{META}}", with: head.meta, in: &html)
-        replaceFirst("{{DATA}}", with: escapeJSON(dataJSON(page)), in: &html)
+        replaceFirst("{{DATA}}", with: escapeJSON(dataJSON), in: &html)
         return html
     }
 
@@ -190,22 +213,7 @@ enum SharePages {
             ("expires", page.expires.map { .string(isoDate($0)) } ?? .null),
         ]
         if let files = page.files {
-            fields.append(("files", .array(files.map { file in
-                var entry: [(String, JSJSON)] = [
-                    ("name", .string(file.name)),
-                    ("url", .string(file.url)),
-                    ("size", .int(file.size)),
-                    ("type", .string(file.type)),
-                    ("thumb", file.thumb.map(JSJSON.string) ?? .null),
-                ]
-                if let captions = file.captions, !captions.isEmpty {
-                    entry.append(("captions", .array(captions.map(\.dataValue))))
-                }
-                if let note = file.note, !note.isEmpty {
-                    entry.append(("note", .string(String(note.unicodeScalars.prefix(SharePages.noteLimit)))))
-                }
-                return .object(entry)
-            })))
+            fields.append(("files", .array(files.map(\.dataValue))))
         }
         if page.kind == .text {
             fields.append(("text", .string(page.text ?? "")))
@@ -254,7 +262,7 @@ enum SharePages {
         return (created, expires, files)
     }
 
-    private static func parseISODate(_ string: String) -> Date? {
+    static func parseISODate(_ string: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         if let date = formatter.date(from: string) { return date }
@@ -292,9 +300,9 @@ enum SharePages {
             title = request?.title.isEmpty == false ? request!.title : "Send files"
             description = request?.note.isEmpty == false ? excerpt(request!.note) : "Upload files straight to the requester\u{2019}s storage."
         case .gallery:
-            title = page.title.flatMap { $0.isEmpty ? nil : $0 } ?? "\(files.first?.name ?? "") +\(max(0, files.count - 1))"
+            title = page.title.flatMap { $0.isEmpty ? nil : $0 } ?? galleryTitle(files.map(\.name))
             let total = files.reduce(Int64(0)) { $0 + $1.size }
-            description = "\(files.count) files \u{00B7} \(formatSize(total))"
+            description = "\(files.count) \(files.count == 1 ? "file" : "files") \u{00B7} \(formatSize(total))"
             image = files.first { $0.ogImage != nil }?.ogImage
         case .file, .text:
             let file = files.first
@@ -327,6 +335,13 @@ enum SharePages {
         tags.append(("name", "twitter:title", title))
         let meta = tags.map { "<meta \($0.0)=\"\($0.1)\" content=\"\(escapeHTML($0.2))\">" }.joined(separator: "\n")
         return (title, meta)
+    }
+
+    /// What a gallery without a title of its own is called: "<first> +N",
+    /// or the name of the only file.
+    static func galleryTitle(_ names: [String]) -> String {
+        guard let first = names.first else { return "" }
+        return names.count == 1 ? first : "\(first) +\(names.count - 1)"
     }
 
     /// "2.4 MB": decimal units, one decimal below 100, none for bytes. Halves
@@ -471,6 +486,8 @@ enum SharePages {
 
     /// A gallery, at the first successful file's key.
     static func galleryKey(forFirstFileKey key: String) -> String { key + ".gallery.html" }
+
+    static func isGalleryKey(_ pageKey: String) -> Bool { pageKey.hasSuffix(".gallery.html") }
 
     /// Where Close Link keeps the real page while the link is closed.
     static func closedKey(of pageKey: String) -> String { pageKey + ".closed" }

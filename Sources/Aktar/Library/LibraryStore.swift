@@ -361,6 +361,16 @@ final class LibraryStore {
         changed(.gallery(gallery.id))
     }
 
+    /// Move and Keep Links: the pages went to the other destination with
+    /// the files.
+    func repointGalleries(from: UUID, to: UUID, now: Date = .now) {
+        for gallery in galleries() where gallery.destinationID == from {
+            gallery.destinationID = to
+            gallery.updatedAt = now
+            changed(.gallery(gallery.id))
+        }
+    }
+
     /// Deleting a destination forgets its galleries.
     func forgetGalleries(destinationID: UUID, now: Date = .now) {
         let galleries = galleries().filter { $0.destinationID == destinationID }

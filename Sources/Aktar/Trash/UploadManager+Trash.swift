@@ -9,12 +9,15 @@ extension UploadManager {
     /// another upload still opens it) move under `.aktar-trash/<date>/`,
     /// and its history entries stay, hidden, until a restore. Thumbnails
     /// in the bucket are deleted as usual; short links are left alone.
+    /// Galleries that list it let go of it.
     func moveToTrash(_ record: UploadRecord, destination: DestinationConfig, provider: any StorageBackend, now: Date = .now) async throws {
         let key = record.objectKey
+        var lost = galleries.lost(record, destination: destination)
+        lost.trashedAt = now
         try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         let trashKey = Trash.key(for: key, deletedAt: now)
         try await provider.move(from: key, to: trashKey)
-        if let pageKey = record.sharePageKey,
+        if let pageKey = record.sharePageKey, !SharePages.isGalleryKey(pageKey),
            repository.records(sharePageKey: pageKey, destinationID: destination.id).allSatisfy({ $0.objectKey == key }) {
             try? await provider.move(from: pageKey, to: Trash.key(for: pageKey, deletedAt: now))
             if record.sharePageClosed == true {
@@ -34,6 +37,7 @@ extension UploadManager {
             entry.trashKey = trashKey
         }
         repository.save()
+        await galleries.update(lost: lost)
     }
 
     /// A delete from the bucket browser, the local API or a watched folder
@@ -57,6 +61,7 @@ extension UploadManager {
         try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
         try await provider.move(from: key, to: Trash.key(for: key, deletedAt: .now))
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
+        await galleries.update(lost: galleries.lost(key: key, destination: destination))
     }
 
     /// A key under `aktar-limited/` never goes to the trash: under
@@ -105,6 +110,7 @@ extension UploadManager {
         let keys = Set(objects.map(\.key))
         let gone = repository.trashedRecords(destinationID: destination.id).filter { !keys.contains($0.trashKey ?? "") }
         let going = Set(gone.map(\.id))
+        galleries.closeGaps(leaving: gone)
         for record in gone {
             forgetOnEdge(record, pageGone: pageGoesWith(record, alsoGoing: going), destination: destination, provider: provider)
             repository.delete(record)
@@ -126,14 +132,15 @@ extension UploadManager {
 
     /// Restore: the object goes back to `key` (its original one, or a free
     /// name next to it), with its share page from the same trash folder
-    /// and its history entries.
+    /// and its history entries, and back into its galleries.
     func restoreFromTrash(_ entry: Trash.Entry, to key: String, destination: DestinationConfig) async throws {
         let provider = try trashProvider(destination)
         try await provider.move(from: entry.trashKey, to: key)
         let records = repository.trashedRecords(destinationID: destination.id).filter { $0.trashKey == entry.trashKey }
         // The page that went with it, at its own key (a renamed restore
         // keeps the page where the link points).
-        let pageKeys = Set(records.compactMap(\.sharePageKey)).union([SharePages.pageKey(forFileKey: entry.originalKey)])
+        let pageKeys = Set(records.compactMap(\.sharePageKey).filter { !SharePages.isGalleryKey($0) })
+            .union([SharePages.pageKey(forFileKey: entry.originalKey)])
         for pageKey in pageKeys {
             for original in [pageKey, SharePages.closedKey(of: pageKey)] {
                 guard let trashed = Trash.key(for: original, besides: entry.trashKey) else { continue }
@@ -163,6 +170,7 @@ extension UploadManager {
             }
         }
         repository.save()
+        await galleries.update(restored: records.map { .init(recordID: $0.id, trashKey: entry.trashKey) })
     }
 
     /// Delete for Good and Empty Trash: the objects (and the pages that
@@ -174,6 +182,7 @@ extension UploadManager {
         let gone = Set(keys)
         let records = repository.trashedRecords(destinationID: destination.id).filter { gone.contains($0.trashKey ?? "") }
         let going = Set(records.map(\.id))
+        galleries.closeGaps(leaving: records)
         for record in records {
             shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
             // What Edge kept about it under its own key goes too.

@@ -192,7 +192,9 @@ final class EdgeMoveService {
                 record.destinationID = target.id
                 record.destinationName = target.name
             }
+            repository.modelContext.repointGalleryPlaces(from: from, to: target.id)
             repository.save()
+            repository.library.repointGalleries(from: from, to: target.id)
             // New uploads go to the target too, where they get the same links.
             if appState.destinationStore.defaultDestination?.id == from {
                 appState.destinationStore.setDefault(target)

@@ -66,23 +66,25 @@ final class TrashModel {
         busy = true
         defer { busy = false }
         error = nil
-        for item in items {
-            guard let destination = appState.destinationStore.destinations.first(where: { $0.id == item.destinationID }) else { continue }
-            do {
-                let target = try await appState.uploadManager.restoreTarget(item.entry, destination: destination)
-                if target.renamed {
-                    let newName = String(target.key.split(separator: "/").last ?? "")
-                    let alert = NSAlert()
-                    alert.messageText = String(localized: "A file named \(item.entry.name) is already there. Restore it as \(newName)?")
-                    alert.informativeText = String(localized: "Its link changes to the new name.")
-                    alert.addButton(withTitle: String(localized: "Restore"))
-                    alert.addButton(withTitle: String(localized: "Cancel"))
-                    guard alert.runModal() == .alertFirstButtonReturn else { continue }
+        await appState.uploadManager.galleries.together {
+            for item in items {
+                guard let destination = appState.destinationStore.destinations.first(where: { $0.id == item.destinationID }) else { continue }
+                do {
+                    let target = try await appState.uploadManager.restoreTarget(item.entry, destination: destination)
+                    if target.renamed {
+                        let newName = String(target.key.split(separator: "/").last ?? "")
+                        let alert = NSAlert()
+                        alert.messageText = String(localized: "A file named \(item.entry.name) is already there. Restore it as \(newName)?")
+                        alert.informativeText = String(localized: "Its link changes to the new name.")
+                        alert.addButton(withTitle: String(localized: "Restore"))
+                        alert.addButton(withTitle: String(localized: "Cancel"))
+                        guard alert.runModal() == .alertFirstButtonReturn else { continue }
+                    }
+                    try await appState.uploadManager.restoreFromTrash(item.entry, to: target.key, destination: destination)
+                } catch {
+                    self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    break
                 }
-                try await appState.uploadManager.restoreFromTrash(item.entry, to: target.key, destination: destination)
-            } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                break
             }
         }
         await load(appState)

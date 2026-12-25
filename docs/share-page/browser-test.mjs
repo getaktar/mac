@@ -60,6 +60,7 @@ const pages = {
     { name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png', note: 'Open <i>Settings</i>\nthen Capture' },
     { name: 'shot2.png', url: `${base}/shot2.png`, size: png.length, type: 'image/png', note: 'y'.repeat(600) },
     { name: 'data.csv', url: `${base}/data.csv`, size: 40, type: 'text/csv' }] }),
+  'gallery-one.html': buildPage({ kind: 'gallery', lang: 'en', created, files: [{ name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png' }] }),
   'themed.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'shot.png', url: `${base}/shot.png`, size: png.length, type: 'image/png' }], theme: { preset: 'paper', accent: '#123456', name: 'ACME', logo: `${base}/shot.png`, footer: 'ACME Inc.', favicon: `${base}/shot.png` } }),
   'burn.html': buildPage({ kind: 'text', lang: 'en', created, files: [{ name: 'secret.txt', url: `${base}/secret.txt`, size: 6, type: 'text/plain' }], text: 'secret', syntax: null, burn: { delete: [`${base}/secret.txt`, `${base}/burn.html`] } }),
 };
@@ -124,6 +125,13 @@ assert.equal(await page.$('.tile .num'), null);
 assert.equal(await page.$('.tile .note'), null);
 assert.equal(await page.$eval('h1', (h) => h.textContent), '3 files');
 ok('gallery without notes or steps is unchanged');
+
+// The others were deleted: the last file's name instead of a count.
+await go('gallery-one.html');
+assert.equal(await page.$eval('h1', (h) => h.textContent), 'shot.png');
+assert.equal(await page.$eval('p.meta', (p) => p.textContent), '127 B');
+assert.equal((await page.$$('.tile')).length, 1);
+ok('gallery with one file left shows its name');
 
 await go('steps.html');
 assert.equal(await page.$eval('h1', (h) => h.textContent), 'Steps <b>8 Dec</b>');

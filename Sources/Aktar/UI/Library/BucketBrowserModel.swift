@@ -455,6 +455,10 @@ final class BucketBrowserModel {
             // To the trash, its history entries with it (docs/trash.md).
             try await manager.trashObject(key: key, destination: destination, provider: storage)
         } else {
+            let galleries = AppState.current?.uploadManager.galleries
+            var lost = galleries?.lost(key: key, destination: destination)
+            // Only this object goes, not a page it was the last file of.
+            lost?.takesPage = false
             try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(), provider: storage)
             try await storage.delete(objectKey: key)
             RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
@@ -468,6 +472,7 @@ final class BucketBrowserModel {
             // the browser deletes only this object).
             AppState.current?.uploadManager.forgetDeletedKeyOnEdge(key, records: records, destination: destination, provider: storage)
             repository.objectDeleted(key: key, destinationID: destination.id)
+            if let lost { await galleries?.update(lost: lost) }
         }
         objects.removeAll { $0.key == key }
         removeFromSearchIndex(key: key)

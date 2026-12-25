@@ -103,10 +103,7 @@ final class UploadRepository {
         return record
     }
 
-    func record(id: UUID) -> UploadRecord? {
-        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == id })
-        return try? modelContext.fetch(descriptor).first
-    }
+    func record(id: UUID) -> UploadRecord? { modelContext.upload(id: id) }
 
     func delete(_ record: UploadRecord) {
         let id = record.id
@@ -224,19 +221,12 @@ final class UploadRepository {
     /// History entries whose link opens the page at `key` (one, or every
     /// file of a gallery).
     func records(sharePageKey key: String, destinationID: UUID) -> [UploadRecord] {
-        let pageKey: String? = key
-        let descriptor = FetchDescriptor<UploadRecord>(
-            predicate: #Predicate { $0.sharePageKey == pageKey && $0.destinationID == destinationID && $0.trashedAt == nil }
-        )
-        return (try? modelContext.fetch(descriptor)) ?? []
+        modelContext.uploads(sharePageKey: key, destinationID: destinationID)
     }
 
     /// History entries of the object at `key`.
     func records(key: String, destinationID: UUID) -> [UploadRecord] {
-        let descriptor = FetchDescriptor<UploadRecord>(
-            predicate: #Predicate { $0.objectKey == key && $0.destinationID == destinationID && $0.trashedAt == nil }
-        )
-        return (try? modelContext.fetch(descriptor)) ?? []
+        modelContext.uploads(key: key, destinationID: destinationID)
     }
 
     /// Whether history has a record of the object at `key` on the

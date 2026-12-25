@@ -765,6 +765,10 @@ final class LocalAPIRouter {
                     try await appState.uploadManager.trashObject(key: key, destination: destination, provider: storage)
                     return .json(200, ["deleted": key])
                 }
+                let galleries = appState.uploadManager.galleries
+                var lost = galleries.lost(key: key, destination: destination)
+                // Only this object goes, not a page it was the last file of.
+                lost.takesPage = false
                 try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes, provider: storage)
                 try await storage.delete(objectKey: key)
                 RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
@@ -775,6 +779,7 @@ final class LocalAPIRouter {
                 // What Aktar Edge kept about it (docs/aktar-edge.md, E2).
                 appState.uploadManager.forgetDeletedKeyOnEdge(key, records: records, destination: destination, provider: storage)
                 appState.repository.objectDeleted(key: key, destinationID: destination.id)
+                await galleries.update(lost: lost)
                 return .json(200, ["deleted": key])
 
             case ("POST", ["objects", "move"]):

@@ -67,9 +67,11 @@ export function headFor(page) {
     description = page.request.note ? excerpt(page.request.note) : 'Upload files straight to the requester\u2019s storage.';
   } else if (page.kind === 'gallery') {
     const [first] = page.files;
-    title = page.title || `${first.name} +${page.files.length - 1}`;
+    const count = page.files.length;
+    // One file: the others were deleted.
+    title = page.title || (count === 1 ? first.name : `${first.name} +${count - 1}`);
     const total = page.files.reduce((n, f) => n + f.size, 0);
-    description = `${page.files.length} files \u00b7 ${formatSize(total)}`;
+    description = `${count} ${count === 1 ? 'file' : 'files'} \u00b7 ${formatSize(total)}`;
     const shown = page.files.find((f) => f.ogImage);
     image = shown ? shown.ogImage : null;
   } else {

@@ -672,11 +672,11 @@ S3-compatible kind (S3, R2, B2, MinIO, Wasabi…):
    files"). Thumbnails and share pages are objects too and go along.
 4. When done: the target destination's public base URL becomes the old
    one's (same host), the `edge` object and the edge key move to the target
-   (same Worker), Library records of the old destination are re-pointed to
-   the target (as Storage map moves do), and the old destination is kept but
-   without Edge. The result offers **Stop Reading the Old Bucket** (`PUT
-   origins [target]`) and says the old bucket's files can be deleted once
-   that's done.
+   (same Worker), Library records and Share as Gallery pages of the old
+   destination are re-pointed to the target (as Storage map moves do), and
+   the old destination is kept but without Edge. The result offers **Stop
+   Reading the Old Bucket** (`PUT origins [target]`) and says the old
+   bucket's files can be deleted once that's done.
 
 A non-R2 destination whose public domain is a zone in the user's Cloudflare
 account can set up Edge too (route mode, no `BUCKET` binding, `PUT origins

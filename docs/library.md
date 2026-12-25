@@ -324,9 +324,9 @@ writer and data version 1) from uploads that already exist.
   Link / Reopen Link (share-pages.md "Closing a page's link", same files
   and copy), Select Uploads (opens History with them selected), Delete
   Page... (confirm: "Delete this gallery page? Its link stops working. The
-  files stay."). Deleting an upload never deletes such a gallery (its tile
-  just fails to load, as in share-pages.md); deleting the gallery's
-  destination forgets it.
+  files stay."). Deleting an upload takes its tile off the page; with no file
+  left the gallery is closed, not deleted (share-pages.md, "When a file of a
+  gallery is deleted"). Deleting the gallery's destination forgets it.
 - From a collection: Share as Gallery selects all its items and opens the
   same sheet.
 
@@ -863,8 +863,8 @@ languages when the phase ships.
 - Decrypting encrypted uploads into a ZIP.
 - Manual order inside a collection, nested collections, smart (saved
   search) collections, tag hierarchy.
-- Rewriting a gallery when its files change, and gallery titles (the
-  template's data v1 has none).
+- Rewriting a gallery when its files are moved or renamed (deleting and
+  restoring them does), and gallery titles (the template's data v1 has none).
 - Bulk actions, galleries, statistics and the index over the local API,
   the CLI and Raycast.
 - Egress and request costs, currency conversion, provider billing APIs.

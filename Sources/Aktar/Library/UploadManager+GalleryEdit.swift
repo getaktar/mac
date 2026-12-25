@@ -23,7 +23,7 @@ struct GalleryEditTarget: Identifiable {
 extension UploadManager {
     /// Whether a record's link is a gallery that can be edited.
     func isEditableGallery(_ record: UploadRecord) -> Bool {
-        guard let key = record.sharePageKey, key.hasSuffix(".gallery.html") else { return false }
+        guard let key = record.sharePageKey, SharePages.isGalleryKey(key) else { return false }
         return destinationStore.destination(id: record.destinationID) != nil
     }
 
@@ -65,6 +65,11 @@ extension UploadManager {
     /// gallery left with no files is closed instead. Removed uploads stay;
     /// their records lose the page.
     func saveGallery(_ target: GalleryEditTarget, members: [UUID]) async throws {
+        let page = GalleryID(destinationID: target.destinationID, pageKey: target.pageKey)
+        try await galleries.make(page, of: members) { try await writeGallery(target, page: page, members: members) }
+    }
+
+    private func writeGallery(_ target: GalleryEditTarget, page id: GalleryID, members: [UUID]) async throws {
         let (destination, provider) = try galleryContext(target.destinationID)
         let library = target.source.libraryID.flatMap { id in repository.library.galleries().first { $0.id == id } }
         let isClosed: Bool
@@ -73,13 +78,15 @@ extension UploadManager {
         case .library: isClosed = library?.closed == true
         }
         let writeKey = isClosed ? SharePages.closedKey(of: target.pageKey) : target.pageKey
-        let records = members.compactMap { repository.record(id: $0) }
+        let old = members.isEmpty ? nil : await readPage(writeKey, provider: provider)
+        // One deleted while the sheet was open is gone from the page already.
+        let records = members.compactMap { repository.record(id: $0) }.filter { $0.trashedAt == nil }
+        let ids = records.map(\.id)
 
-        if records.isEmpty {
+        if ids.isEmpty {
             try await writePage(SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil),
                                 key: target.pageKey, provider: provider, destination: destination)
         } else {
-            let old = await readPage(writeKey, provider: provider)
             let created = old?.created ?? library?.createdAt ?? records.map(\.createdAt).min() ?? .now
             let expires = old.map(\.expires) ?? library?.expiresAt ?? Self.pageExpiry(records.map(\.expiresAt))
             let files = try await galleryFiles(records, host: (destination, provider))
@@ -87,25 +94,35 @@ extension UploadManager {
             try await writePage(page, key: writeKey, provider: provider, destination: destination)
         }
 
-        let title = galleryTitle(records.map(\.id))
+        // By their ids: history may have let go of one meanwhile.
+        let title = galleryTitle(ids)
         switch target.source {
         case .uploads:
             let (removed, added) = GalleryEdit.changes(from: target.members, to: members)
-            for record in removed.compactMap({ repository.record(id: $0) }) where record.sharePageKey == target.pageKey {
-                record.sharePageKey = nil
-                record.sharePageClosed = nil
+            for record in removed.compactMap({ repository.record(id: $0) }) {
+                if record.sharePageKey == target.pageKey {
+                    record.sharePageKey = nil
+                    record.sharePageClosed = nil
+                }
+                record.setGalleryPlace(nil, in: id)
             }
             // An added upload with a page of its own keeps it (as a reused
             // file of a group does); the page lists it either way.
-            for record in added.compactMap({ repository.record(id: $0) }) where record.sharePageKey == nil {
-                record.sharePageKey = target.pageKey
-                record.sharePageClosed = isClosed ? true : nil
+            for record in ids.compactMap({ repository.record(id: $0) }) {
+                if record.sharePageKey == nil, added.contains(record.id) {
+                    record.sharePageKey = target.pageKey
+                    record.sharePageClosed = isClosed ? true : nil
+                }
+                record.markShown(in: id, isMember: false)
             }
             repository.save()
         case .library:
-            if let library { repository.library.updateGallery(library, memberIDs: records.map(\.id), title: title) }
+            if let library {
+                repository.library.updateGallery(library, memberIDs: ids, title: ids.isEmpty ? library.title : title)
+                if ids.isEmpty { repository.library.setGalleryClosed(library, closed: true) }
+            }
         }
-        if !isClosed || records.isEmpty, let credentials = try? KeychainService.load(for: destination.id) {
+        if !isClosed || ids.isEmpty, let credentials = try? KeychainService.load(for: destination.id) {
             await purgePage(target.pageKey, destination: destination, credentials: credentials, filename: title)
         }
     }

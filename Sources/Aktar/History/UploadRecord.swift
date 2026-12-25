@@ -100,6 +100,11 @@ final class UploadRecord: Identifiable {
     /// downloads (its key is under `aktar-limited/`); nil for a normal
     /// upload. On this Mac only.
     var edgeLimit: Int?
+    /// docs/share-pages.md, "When a file of a gallery is deleted": the
+    /// galleries that list the upload besides the one its link opens, and
+    /// while it's in the trash its place in each, as a JSON array of
+    /// `GalleryPlace`. On this Mac only.
+    var galleryPlacesJSON: String?
 
     var isStarred: Bool { starredAt != nil }
 
@@ -205,5 +210,31 @@ final class UploadRecord: Identifiable {
     var publicURL: URL? {
         if let url = URL(string: publicURLString), url.scheme != nil { return url }
         return URL(string: "https://\(publicURLString)")
+    }
+}
+
+/// The history entries other code asks for by what they point at. Entries
+/// in the trash are left out unless it says so.
+extension ModelContext {
+    func upload(id: UUID) -> UploadRecord? {
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == id })
+        return try? fetch(descriptor).first
+    }
+
+    /// Whose link opens the page at `key` (one, or every file of a gallery).
+    func uploads(sharePageKey key: String, destinationID: UUID) -> [UploadRecord] {
+        let pageKey: String? = key
+        let descriptor = FetchDescriptor<UploadRecord>(
+            predicate: #Predicate { $0.sharePageKey == pageKey && $0.destinationID == destinationID && $0.trashedAt == nil }
+        )
+        return (try? fetch(descriptor)) ?? []
+    }
+
+    /// Of the object at `key`.
+    func uploads(key: String, destinationID: UUID) -> [UploadRecord] {
+        let descriptor = FetchDescriptor<UploadRecord>(
+            predicate: #Predicate { $0.objectKey == key && $0.destinationID == destinationID && $0.trashedAt == nil }
+        )
+        return (try? fetch(descriptor)) ?? []
     }
 }

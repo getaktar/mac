@@ -144,6 +144,12 @@ assert.equal(Array.from(excerpt('x'.repeat(300))).length, 200);
   const plain = dataOf(buildPage({ kind: 'gallery', lang: 'en', created: '2026-12-08T10:00:00Z', expires: null, files }));
   assert.deepEqual(Object.keys(plain), ['v', 'kind', 'lang', 'created', 'expires', 'files']);
   assert.deepEqual(Object.keys(plain.files[0]), ['name', 'url', 'size', 'type', 'thumb']);
+  const head = (shown) => {
+    const html = buildPage({ kind: 'gallery', lang: 'en', created: '2026-12-08T10:00:00Z', expires: null, files: shown });
+    return [html.match(/<title>(.*)<\/title>/)[1], html.match(/<meta name="description" content="(.*)">/)[1]];
+  };
+  assert.deepEqual(head(files), ['a.png +1', '2 files \u00b7 30 B']);
+  assert.deepEqual(head(files.slice(1)), ['b.png', '1 file \u00b7 20 B'], 'the others were deleted');
   const long = 'x'.repeat(600);
   const html = buildPage({ kind: 'gallery', lang: 'en', created: '2026-12-08T10:00:00Z', expires: null, title: 'Steps </script>',
     steps: true, files: [{ ...files[0], note: 'Open <b>Settings</b>\nthen Capture' }, { ...files[1], note: long }] });

@@ -91,11 +91,13 @@ Exactly as `headFor` in `reference.mjs` (order matters only for tests):
   `og:image:alt` when there's an image, `og:video` + `og:video:secure_url` +
   `og:video:type` for mp4/webm, `twitter:card` (`summary_large_image` with an
   image, else `summary`), `twitter:title`.
-- Title: the file name; a gallery: `<first name> +<n-1>`; encrypted:
-  `Encrypted file`; a request: its title or `Send files`.
+- Title: the file name; a gallery: `<first name> +<n-1>`, or the name alone
+  when it has one file left; encrypted: `Encrypted file`; a request: its
+  title or `Send files`.
 - Description: `2.4 MB · PNG` (decimal units, one decimal below 100: see
   `formatSize`); a text page: the first 200 characters of the text,
-  whitespace collapsed; a gallery: `3 files · 4.1 MB`; encrypted:
+  whitespace collapsed; a gallery: `3 files · 4.1 MB` (`1 file · 1.2 MB`);
+  encrypted:
   `Open the link to decrypt it in the browser.`; a request: its note's first
   200 characters or `Upload files straight to the requester's storage.`
   These head strings are English on purpose (crawlers have no language).
@@ -216,18 +218,93 @@ per file:
   done" point), the gallery page is written with every file that made it, in
   group order, and its link is copied (formatted as URL; Markdown/HTML/custom
   formats copy the gallery link as a plain link: `[<first> +N](url)` for
-  Markdown, `<a href>` for HTML).
+  Markdown, `<a href>` for HTML). A file deleted while the others were still
+  going is left out, as if it hadn't made it.
 - **Key:** the first successful file's key plus `.gallery.html`.
 - Every record of the group stores the gallery key as `sharePageKey`.
-  Deleting a record removes its file; the gallery page is deleted with the
-  last record that points to it. (The gallery keeps listing deleted files;
-  their tiles just fail to load. Rewriting it is not needed in v1.)
+  Deleting a record removes its file and its tile (see "When a file of a
+  gallery is deleted"); the gallery page is deleted with the last record that
+  points to it.
 - A file that fails and is retried later copies only its own link (as today)
   and isn't added to the gallery.
 - A single file is never a gallery. A folder uploaded as a ZIP is one file.
 - The page zips the files in the browser for "Download all" up to 1 GB in
   total; above that, files are downloaded one by one.
 - Undo of the group removes the files and the gallery page.
+
+### When a file of a gallery is deleted
+
+The page is written again without it, at the same key. A file that's deleted
+or moved to the trash leaves every gallery that lists it, and one restored
+from the trash goes back to its place. An expired file the bucket's own rule
+deleted first leaves them once the expiry sweep finds it gone. This comes
+after the delete or restore and never fails it: a page that can't be read or
+written stays as it was, and that's only logged.
+
+- **Which galleries:** the one its link opens (`sharePageKey`); those made
+  with Share as Gallery (library.md) that have it as a member; and those its
+  history entry notes in `galleryPlaces` (below), for an upload that a
+  gallery lists while its link opens a page of its own (reused by the group,
+  or added in Edit Gallery). An object without a history entry is looked for
+  in the destination's Share as Gallery pages that have a member without one.
+- **Which tile:** the one whose `url` has the file's address: the host (with
+  a port of its own), the decoded path and the query, whole, without the
+  scheme and without a query that's a temporary link's signature
+  (`X-Amz-Signature`). A file has several: its entry's URL, its key's public
+  URL, and its key's address at the S3 endpoint (temporary links), with the
+  bucket in the path and in the host. Never the name: `b.png` isn't
+  `sub/b.png`.
+- **Writing it:** the page is read back from the bucket and only its `files`
+  change. Everything else stays as it was written, fields this version
+  doesn't know too; the head is made again. Then the Cloudflare purge, as
+  for Replace File. While the link is closed, `<pageKey>.closed` is the one
+  written, and nothing is purged. A page that's missing, expired, of a later
+  `v` or not a gallery is left alone. In the Library, a Share as Gallery
+  page's members and its title (`<first> +<n-1>`) follow; a title given
+  through the local API stays.
+- **Once per page:** files deleted together (a selection, Undo, the expiry
+  sweep) are taken off in one write, after the last of them; one restored
+  meanwhile stays. Whatever else writes a gallery's page (Edit Gallery,
+  Close Link, captions) waits its turn, and then goes by how the page is by
+  then: closed a second time, the closed page would replace the one kept
+  aside.
+- **While a page is made:** a file deleted while the others of its group were
+  still uploading isn't on it. One whose delete began before the page was
+  there and ends after that comes off it once it's written. The same goes for
+  a page made with Share as Gallery and for an upload added in Edit Gallery.
+  When that's all of a group's files (Undo), the page goes too, and Undo
+  leaves its link uncopied.
+- **The last file:** an upload group's page isn't emptied; it goes with the
+  last upload whose link opens it, as it is then: deleted, or moved to that
+  upload's trash folder (not when only the object was deleted, in the bucket
+  browser). A Share as Gallery page has no such upload, so its link is closed
+  instead: a `closed` page at its key, its gallery marked closed (closed by
+  hand before, `<pageKey>.closed` is deleted).
+- **While it's in the trash**, a file's history entry keeps, for each gallery
+  it left, `galleryPlaces`: `{ gallery, index, entry, closed }`. `index` is
+  its place among the files, the ones in the trash counted, so restores in
+  any order end in the old order; `entry` is its `files[]` entry; `closed`
+  says that its delete closed the gallery. When one is deleted for good from
+  the trash, the `index` of the ones after it goes down. This stays on the
+  device (not in History Sync). Move and Keep Links (aktar-edge.md) points
+  it, and the Share as Gallery pages, at the new destination.
+- **Restoring:** the entry goes back to its place without its `thumb` (the
+  bucket thumbnail was deleted), and with new links when the file came back
+  under another name. Without a place (deleted on another device) it goes
+  last, in the gallery its link opens. When the page is in the trash, it's
+  brought back first, with an upload whose link opens it: from that file's
+  trash folder, or from the ones of the gallery's other files there; files
+  still in the trash are taken off it. A file that can't go back yet (its
+  page is still in the trash, or couldn't be reached) keeps its place until
+  the page is written the next time. A Share as Gallery page that was closed
+  for being empty is made again and its link opens again; one closed by hand
+  stays closed.
+
+Not covered: galleries that listed a reused or added upload before this (nothing
+notes them), Share as Gallery pages made on another device, an object without
+a history entry (a restore doesn't put it back), a file that's moved or
+renamed, and two devices writing the same page at the same moment (the last
+one wins).
 
 ## 3. Text page
 
@@ -765,7 +842,7 @@ pages written before (and galleries without them) look as they did:
   `thumb` (and after `captions` / `chapters` when a file has them).
 - `title`: the gallery's heading instead of "{n} files", its embed code's
   title, and its `<title>` / `og:title` / `twitter:title` (the head's
-  title for a gallery is `title` when present, else "{first} +{n}").
+  title for a gallery is `title` when present, else as in "Head").
   Written after `burn`.
 - `"steps": true`: the gallery is a guide. Each tile gets its number
   ("1.", "2.", ... in file order) in a circle of the accent colour before
@@ -886,8 +963,8 @@ the ports follow it.
 - A gallery group where only one file made it gives that file its own page
   (`kind: file`, `<key>.html`) and copies that link. Files of the group that
   reused an earlier upload's link are listed in the gallery, but their records
-  keep their own `sharePageKey`. "Copy as" Custom copies a gallery as its
-  plain URL.
+  keep their own `sharePageKey` (and note the gallery in `galleryPlaces`,
+  part 2). "Copy as" Custom copies a gallery as its plain URL.
 - **Which uploads are encrypted:** uploads to a key Aktar makes. A folder
   goes to an encrypting destination as a ZIP (the key ignores the path, so
   its structure can't be kept). An upload to an exact key (bucket browser,
@@ -927,7 +1004,7 @@ the ports follow it.
 
 E-mail on new files (the notify URL covers it through ntfy or a webhook
 service; real e-mail waits for an optional Worker), per-upload choice of page or no page in the panel, rewriting a gallery when
-one of its files is deleted, page themes or branding settings, password
+one of its files is moved or renamed, page themes or branding settings, password
 protection without encryption (impossible without a server), request links
 made by the CLI or local API, receiving files into an encrypted destination
 encrypted (they're collected and then uploaded as the destination says).

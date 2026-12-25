@@ -33,7 +33,9 @@ docs/aktar-edge.md, E2.
 What goes to the trash: the file itself and, when it has one and no other
 history record still uses it, its share page (`.html`, same rule as today's
 page delete), and its captions (`<file>.vtt`, docs/local-transcripts.md),
-which come back with a restore. Bucket thumbnails are deleted as today (they're remade on
+which come back with a restore. A gallery that lists the file is written again
+without it, and goes to the trash with its last file (share-pages.md, "When a
+file of a gallery is deleted"). Bucket thumbnails are deleted as today (they're remade on
 restore). Short links aren't touched: while the file is in the trash they
 lead to a 404, after a restore they work again.
 
@@ -95,7 +97,8 @@ Actions:
   already at that key, it asks "A file named <name> is already there.
   Restore it as <name-2.ext>?" and restores to the first free
   `<base>-<n>.<ext>` (the link then changes; say so). A restored share page
-  goes back too, if it's in the same trash folder. The history record comes
+  goes back too, if it's in the same trash folder, and the file is back in
+  its place in the galleries it left. The history record comes
   back: records are kept with `trashedAt` and `trashKey` while in the trash
   (hidden from the Library and the local API's uploads list), and a restore
   clears both. A file deleted from the bucket browser (no record) is restored

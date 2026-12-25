@@ -338,9 +338,11 @@ extension UploadManager {
     // MARK: - Delete Remote Files
 
     func deleteRemote(_ ids: [UUID], deleteCopies: Bool = false, progress: BulkProgress) async -> BulkReport {
-        await runBulk(ids, title: String(localized: "Delete Remote Files"), progress: progress) { [self] id in
-            guard let record = repository.record(id: id) else { return }
-            try await deleteRemote(record, deleteCopies: deleteCopies)
+        await galleries.together {
+            await runBulk(ids, title: String(localized: "Delete Remote Files"), progress: progress) { [self] id in
+                guard let record = repository.record(id: id) else { return }
+                try await deleteRemote(record, deleteCopies: deleteCopies)
+            }
         }
     }
 
@@ -454,7 +456,7 @@ extension UploadManager {
     /// order, and keeps it as a `LibraryGallery`. Records aren't changed.
     func shareAsGallery(_ ids: [UUID], host: DestinationConfig, deleteAfterDays: Int?) async throws -> GalleryResult {
         // Never a limited upload (docs/aktar-edge.md, E2).
-        let records = ids.compactMap { repository.record(id: $0) }.filter { !$0.isEdgeLimited }.prefix(BulkAction.maxGalleryItems)
+        let records = ids.compactMap { repository.record(id: $0) }.filter { !$0.isEdgeLimited && $0.trashedAt == nil }.prefix(BulkAction.maxGalleryItems)
         let members = records.map { record in
             LibraryGalleryBuilder.Member(
                 id: record.id, name: record.localFilename, size: Int64(record.byteSize), mimeType: record.mimeType,
@@ -487,6 +489,30 @@ extension UploadManager {
 
     private func shareAsGallery(members: [LibraryGalleryBuilder.Member], host: DestinationConfig, deleteAfterDays: Int?) async throws -> GalleryResult {
         guard !members.isEmpty else { throw StorageError.unknown(String(localized: "Nothing to put in a gallery.")) }
+        let days = deleteAfterDays.flatMap { $0 > 0 && ExpiryRuleStore.shared.durations(host.id).contains($0) ? $0 : nil }
+        let pageKey = LibraryGalleryBuilder.pageKey(deleteAfterDays: days)
+        let pageExpiry = days.map { Date.now.addingTimeInterval(TimeInterval($0) * 86_400) }
+        // Its links can take a while: a file deleted meanwhile comes off it.
+        let (gallery, pageLink, signedUntil) = try await galleries.make(GalleryID(destinationID: host.id, pageKey: pageKey), of: members.map(\.id)) {
+            try await writeSharedGallery(members, key: pageKey, expires: pageExpiry, host: host)
+        }
+        // The shortener shortens it when the host shortens links.
+        var copied = pageLink
+        if case .created(let pending) = await shortLinks.shorten(pageLink, destination: host, temporaryExpiresAt: signedUntil,
+                                                                 uploadExpiresAt: pageExpiry, isFolderFile: false),
+           let short = URL(string: pending.created.shortUrl) {
+            shortLinks.store(pending, uploadID: gallery.id)
+            copied = short
+        }
+        let text = OutputFormatter.formatGallery(link: copied, title: LibraryGalleryBuilder.title(members), mode: outputMode(for: host))
+        return GalleryResult(gallery: gallery, link: copied, copiedText: text)
+    }
+
+    /// The page of a new gallery, kept in the library, with its link and
+    /// until when that's signed.
+    private func writeSharedGallery(
+        _ members: [LibraryGalleryBuilder.Member], key pageKey: String, expires pageExpiry: Date?, host: DestinationConfig
+    ) async throws -> (LibraryGallery, link: URL, signedUntil: Date?) {
         let hostProvider = StorageBackends.make(config: host, credentials: try KeychainService.load(for: host.id))
         var providers: [UUID: (DestinationConfig, any StorageBackend)] = [host.id: (host, hostProvider)]
         func provider(_ id: UUID) throws -> (DestinationConfig, any StorageBackend) {
@@ -513,30 +539,17 @@ extension UploadManager {
                 return try? await link(toKey: key, destination: destination, provider: backend).0
             }
         )
-        let days = deleteAfterDays.flatMap { $0 > 0 && ExpiryRuleStore.shared.durations(host.id).contains($0) ? $0 : nil }
-        let pageKey = LibraryGalleryBuilder.pageKey(deleteAfterDays: days)
         let (bucketPageLink, pageSignedUntil) = try await link(toKey: pageKey, destination: host, provider: hostProvider)
-        let pageExpiry = days.map { Date.now.addingTimeInterval(TimeInterval($0) * 86_400) }
         let expires = Self.pageExpiry(fileExpiries + [pageSignedUntil, pageExpiry])
         let page = SharePage(kind: .gallery, lang: Self.pageLanguage, created: .now, expires: expires, files: files)
         try await writePage(page, key: pageKey, provider: hostProvider, destination: host)
         // Comments and reactions when the host's Edge turns them on (E4).
         let feedbackOn = turnOnEdgeFeedback(kind: page.kind, pageKey: pageKey, destination: host)
         let pageLink = edgeFeedbackLink(bucketPageLink, pageKey: pageKey, destination: host, commentsOn: feedbackOn)
-        let title = LibraryGalleryBuilder.title(members)
-        let gallery = LibraryGallery(destinationID: host.id, pageKey: pageKey, memberIDs: members.map(\.id), title: title,
+        let gallery = LibraryGallery(destinationID: host.id, pageKey: pageKey, memberIDs: members.map(\.id), title: LibraryGalleryBuilder.title(members),
                                      expiresAt: expires, pageURL: pageLink.absoluteString)
         repository.library.insertGallery(gallery)
-        // The shortener shortens it when the host shortens links.
-        var copied = pageLink
-        if case .created(let pending) = await shortLinks.shorten(pageLink, destination: host, temporaryExpiresAt: pageLink == bucketPageLink ? pageSignedUntil : nil,
-                                                                 uploadExpiresAt: pageExpiry, isFolderFile: false),
-           let short = URL(string: pending.created.shortUrl) {
-            shortLinks.store(pending, uploadID: gallery.id)
-            copied = short
-        }
-        let text = OutputFormatter.formatGallery(link: copied, title: title, mode: outputMode(for: host))
-        return GalleryResult(gallery: gallery, link: copied, copiedText: text)
+        return (gallery, pageLink, pageLink == bucketPageLink ? pageSignedUntil : nil)
     }
 
     /// The gallery's link: its short link, its stored link, or one made
@@ -556,26 +569,32 @@ extension UploadManager {
     func setGalleryClosed(_ gallery: LibraryGallery, closed: Bool) async throws {
         let (destination, provider) = try context(for: gallery.destinationID)
         let closedKey = SharePages.closedKey(of: gallery.pageKey)
-        if closed {
-            try await provider.copy(from: gallery.pageKey, to: closedKey)
-            try await writePage(SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil), key: gallery.pageKey, provider: provider, destination: destination)
-        } else {
-            guard try await provider.objectExists(key: closedKey) else { throw PageLinkError.originalGone }
-            try await provider.copy(from: closedKey, to: gallery.pageKey)
-            try? await provider.delete(objectKey: closedKey)
+        try await galleries.exclusively(gallery.galleryID) {
+            // Closed twice, the closed page would be the one kept aside.
+            guard (gallery.closed == true) != closed else { return }
+            if closed {
+                try await provider.copy(from: gallery.pageKey, to: closedKey)
+                try await writePage(SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil), key: gallery.pageKey, provider: provider, destination: destination)
+            } else {
+                guard try await provider.objectExists(key: closedKey) else { throw PageLinkError.originalGone }
+                try await provider.copy(from: closedKey, to: gallery.pageKey)
+                try? await provider.delete(objectKey: closedKey)
+            }
+            repository.library.setGalleryClosed(gallery, closed: closed)
         }
-        repository.library.setGalleryClosed(gallery, closed: closed)
     }
 
     /// Delete Page: the link stops working; the files stay.
     func deleteGalleryPage(_ gallery: LibraryGallery) async throws {
-        if let (_, provider) = try? context(for: gallery.destinationID) {
-            try await provider.delete(objectKey: gallery.pageKey)
-            if gallery.closed == true { try? await provider.delete(objectKey: SharePages.closedKey(of: gallery.pageKey)) }
+        try await galleries.exclusively(gallery.galleryID) {
+            if let (_, provider) = try? context(for: gallery.destinationID) {
+                try await provider.delete(objectKey: gallery.pageKey)
+                if gallery.closed == true { try? await provider.delete(objectKey: SharePages.closedKey(of: gallery.pageKey)) }
+            }
+            repository.library.deleteGallery(gallery)
         }
         if let short = shortLinks.active(for: gallery.id) { try? await shortLinks.delete(short) }
         shortLinks.forget(uploadID: gallery.id)
-        repository.library.deleteGallery(gallery)
     }
 
     // MARK: - Count the bucket

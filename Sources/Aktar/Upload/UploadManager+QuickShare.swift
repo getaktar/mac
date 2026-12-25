@@ -436,25 +436,27 @@ extension UploadManager {
         }
         var names: [String] = []
         var failures: [(name: String, reason: String)] = []
-        for job in jobs where job.actionID == actionID {
-            switch job.state {
-            case .waiting, .uploading, .offline, .failed:
-                names.append(job.displayName)
-                cancel(job)
-            case .succeeded:
-                guard !job.reused, let id = job.recordID, let record = repository.record(id: id) else {
+        await galleries.together {
+            for job in jobs where job.actionID == actionID {
+                switch job.state {
+                case .waiting, .uploading, .offline, .failed:
                     names.append(job.displayName)
-                    continue
+                    cancel(job)
+                case .succeeded:
+                    guard !job.reused, let id = job.recordID, let record = repository.record(id: id) else {
+                        names.append(job.displayName)
+                        continue
+                    }
+                    let name = record.localFilename
+                    names.append(name)
+                    do {
+                        try await deleteRemote(record, toTrash: false, deleteCopies: true)
+                    } catch {
+                        failures.append((name, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
+                    }
+                case .cancelled:
+                    break
                 }
-                let name = record.localFilename
-                names.append(name)
-                do {
-                    try await deleteRemote(record, toTrash: false, deleteCopies: true)
-                } catch {
-                    failures.append((name, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
-                }
-            case .cancelled:
-                break
             }
         }
         restoreClipboard(action)

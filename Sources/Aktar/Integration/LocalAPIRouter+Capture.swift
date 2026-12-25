@@ -317,7 +317,7 @@ extension LocalAPIRouter {
         let requested = body.uploadIds.compactMap(UUID.init(uuidString:))
         guard requested.count == body.uploadIds.count else { return .error(400, "uploadIds has an ID that isn't one.") }
         let manager = appState.uploadManager
-        var records = requested.compactMap { manager.repository.record(id: $0) }
+        var records = requested.compactMap { manager.repository.record(id: $0) }.filter { $0.trashedAt == nil }
         guard records.count == requested.count else { return .error(404, "No upload with one of those IDs.") }
         // Limited uploads are left out: the page would show them to every
         // visitor (docs/aktar-edge.md, E2).
@@ -332,9 +332,9 @@ extension LocalAPIRouter {
         do {
             let result = try await manager.shareAsGallery(ids, host: host, deleteAfterDays: nil)
             if let title = body.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
-                manager.repository.library.updateGallery(result.gallery, memberIDs: ids, title: title)
+                manager.repository.library.updateGallery(result.gallery, memberIDs: result.gallery.members, title: title)
             }
-            return .json(201, ["gallery": GalleryDTO(id: result.gallery.id.uuidString, url: result.link.absoluteString, title: result.gallery.title, count: ids.count)])
+            return .json(201, ["gallery": GalleryDTO(id: result.gallery.id.uuidString, url: result.link.absoluteString, title: result.gallery.title, count: result.gallery.members.count)])
         } catch {
             return .error(502, error.localizedDescription)
         }

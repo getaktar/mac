@@ -1199,16 +1199,18 @@ struct LibraryView: View {
             ? preDeletionList.firstIndex(where: { $0.id == recordsToDelete[0].id })
             : nil
 
-        for record in recordsToDelete {
-            deletionInFlight.insert(record.id)
-            deletionErrors[record.id] = nil
-            do {
-                try await appState.uploadManager.deleteRemote(record, deleteCopies: deleteCopies)
-                selectedIDs.remove(record.id)
-            } catch {
-                deletionErrors[record.id] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        await appState.uploadManager.galleries.together {
+            for record in recordsToDelete {
+                deletionInFlight.insert(record.id)
+                deletionErrors[record.id] = nil
+                do {
+                    try await appState.uploadManager.deleteRemote(record, deleteCopies: deleteCopies)
+                    selectedIDs.remove(record.id)
+                } catch {
+                    deletionErrors[record.id] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                }
+                deletionInFlight.remove(record.id)
             }
-            deletionInFlight.remove(record.id)
         }
 
         guard recordsToDelete.count == 1, deletionErrors[recordsToDelete[0].id] == nil, let anchorIndex else { return }

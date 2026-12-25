@@ -271,20 +271,22 @@ final class BucketCleanupModel {
         defer { isDeleting = false }
         deleteErrors = []
         var deleted = Set<String>()
-        for key in keys {
-            do {
-                try await browser.deleteObject(key, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks)
-                deleted.insert(key)
-                for sidecar in sidecars[key] ?? [] {
-                    do {
-                        try await browser.deleteObject(sidecar, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks)
-                    } catch {
-                        deleteErrors.append((sidecar, BucketBrowserModel.errorMessage(error)))
+        await appState.uploadManager.galleries.together {
+            for key in keys {
+                do {
+                    try await browser.deleteObject(key, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks)
+                    deleted.insert(key)
+                    for sidecar in sidecars[key] ?? [] {
+                        do {
+                            try await browser.deleteObject(sidecar, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks)
+                        } catch {
+                            deleteErrors.append((sidecar, BucketBrowserModel.errorMessage(error)))
+                        }
                     }
+                    sidecars[key] = nil
+                } catch {
+                    deleteErrors.append((key, BucketBrowserModel.errorMessage(error)))
                 }
-                sidecars[key] = nil
-            } catch {
-                deleteErrors.append((key, BucketBrowserModel.errorMessage(error)))
             }
         }
         selectedKeys.subtract(deleted)

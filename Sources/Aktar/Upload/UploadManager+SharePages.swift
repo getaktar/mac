@@ -1,21 +1,5 @@
 import Foundation
 
-/// A file of a gallery, kept until its group is done.
-struct GalleryEntry {
-    let recordID: UUID?
-    let objectKey: String
-    let name: String
-    let size: Int64
-    let type: String
-    /// The bucket thumbnail's key, when one was saved.
-    let thumbnailKey: String?
-    let expiresAt: Date?
-    /// A new upload (not a reused link), whose record gets the gallery.
-    let isNew: Bool
-    /// Its place in the group (`UploadGroup.index`).
-    var position = 0
-}
-
 /// What an upload's link is besides the file: its share page, and for an
 /// encrypted upload the key.
 struct ShareOutcome {
@@ -212,48 +196,22 @@ extension UploadManager {
     /// one link. A group where only one file made it gets that file's own
     /// page instead; one where none did copies nothing.
     func finishGallery(_ group: UploadGroup, entries: [GalleryEntry], destination: DestinationConfig, action: UploadAction?) async {
-        guard let first = entries.first else { return }
         do {
             let provider = StorageBackends.make(config: destination, credentials: try KeychainService.load(for: destination.id))
+            let entries = await galleries.notDeleted(entries, provider: provider)
+            guard let first = entries.first else { return }
             // A guide stays a gallery (numbered, with its caption) even
             // when only one step made it.
             let guide = group.steps
             let single = entries.count == 1 && guide == nil
             let pageKey = single ? SharePages.pageKey(forFileKey: first.objectKey) : SharePages.galleryKey(forFirstFileKey: first.objectKey)
-            var files: [SharePage.File] = []
-            var expiries: [Date?] = []
-            for entry in entries {
-                let (url, signedUntil) = try await link(toKey: entry.objectKey, destination: destination, provider: provider)
-                let thumb = await thumbnailLink(key: entry.thumbnailKey, destination: destination, provider: provider)?.absoluteString
-                files.append(SharePage.File(
-                    name: entry.name, url: url.absoluteString, size: entry.size, type: entry.type, thumb: thumb,
-                    ogImage: SharePages.ogImage(type: entry.type, size: entry.size, url: url.absoluteString, thumb: thumb),
-                    note: guide?.note(at: entry.position)
-                ))
-                expiries.append(entry.expiresAt)
-                expiries.append(signedUntil)
+            let (files, bucketPageLink) = try await galleries.make(GalleryID(destinationID: destination.id, pageKey: pageKey), of: entries.compactMap(\.recordID)) {
+                try await writeGroupPage(entries, key: pageKey, isSingle: single, guide: guide, destination: destination, provider: provider)
             }
-            let (bucketPageLink, pageSignedUntil) = try await link(toKey: pageKey, destination: destination, provider: provider)
-            expiries.append(pageSignedUntil)
-            var page = SharePage(
-                kind: single ? .file : .gallery, lang: Self.pageLanguage, created: .now,
-                expires: Self.pageExpiry(expiries), files: files
-            )
-            if let guide {
-                page.title = guide.title
-                page.steps = true
-            }
-            try await writePage(page, key: pageKey, provider: provider, destination: destination)
-            let feedbackOn = action?.isUndoing == true ? false : turnOnEdgeFeedback(kind: page.kind, pageKey: pageKey, destination: destination)
+            // Undo's deletes take the page along.
+            if action?.isUndoing == true { return }
+            let feedbackOn = turnOnEdgeFeedback(kind: single ? .file : .gallery, pageKey: pageKey, destination: destination)
             let pageLink = edgeFeedbackLink(bucketPageLink, pageKey: pageKey, destination: destination, commentsOn: feedbackOn)
-            for entry in entries where entry.isNew {
-                if let id = entry.recordID, let record = repository.record(id: id) { record.sharePageKey = pageKey }
-            }
-            try? repository.modelContext.save()
-            if action?.isUndoing == true {
-                try? await provider.delete(objectKey: pageKey)
-                return
-            }
             let title = guide?.title ?? (single ? first.name : "\(first.name) +\(entries.count - 1)")
             let text: String
             if let guide, guide.copyMarkdown {
@@ -281,13 +239,74 @@ extension UploadManager {
         }
     }
 
+    /// The page of a group's files, noted on their history entries: what
+    /// it lists, and its link.
+    private func writeGroupPage(
+        _ entries: [GalleryEntry], key pageKey: String, isSingle: Bool, guide: StepsGuide?,
+        destination: DestinationConfig, provider: any StorageBackend
+    ) async throws -> (files: [SharePage.File], link: URL) {
+        var files: [SharePage.File] = []
+        var expiries: [Date?] = []
+        for entry in entries {
+            let (url, signedUntil) = try await link(toKey: entry.objectKey, destination: destination, provider: provider)
+            let thumb = await thumbnailLink(key: entry.thumbnailKey, destination: destination, provider: provider)?.absoluteString
+            files.append(SharePage.File(
+                name: entry.name, url: url.absoluteString, size: entry.size, type: entry.type, thumb: thumb,
+                ogImage: SharePages.ogImage(type: entry.type, size: entry.size, url: url.absoluteString, thumb: thumb),
+                note: guide?.note(at: entry.position)
+            ))
+            expiries.append(entry.expiresAt)
+            expiries.append(signedUntil)
+        }
+        let (pageLink, pageSignedUntil) = try await link(toKey: pageKey, destination: destination, provider: provider)
+        expiries.append(pageSignedUntil)
+        var page = SharePage(
+            kind: isSingle ? .file : .gallery, lang: Self.pageLanguage, created: .now,
+            expires: Self.pageExpiry(expiries), files: files
+        )
+        if let guide {
+            page.title = guide.title
+            page.steps = true
+        }
+        try await writePage(page, key: pageKey, provider: provider, destination: destination)
+        for entry in entries {
+            guard let id = entry.recordID, let record = repository.record(id: id) else { continue }
+            // A reused upload keeps its own link; it only notes that the
+            // gallery lists it too.
+            if entry.isNew { record.sharePageKey = pageKey }
+            if !isSingle { record.markShown(in: GalleryID(destinationID: destination.id, pageKey: pageKey), isMember: false) }
+        }
+        try? repository.modelContext.save()
+        return (files, pageLink)
+    }
+
+    /// What the galleries need of the upload manager (`GalleryKeeper`).
+    func makeGalleryKeeper() -> GalleryKeeper {
+        GalleryKeeper(context: repository.modelContext, library: repository.library, around: .init(
+            destination: { [weak self] id in self?.destinationStore.destination(id: id) },
+            provider: { destination in
+                (try? KeychainService.load(for: destination.id)).map { StorageBackends.make(config: destination, credentials: $0) }
+            },
+            link: { [weak self] key, host in
+                guard let self else { throw CancellationError() }
+                return try await link(toKey: key, destination: host.config, provider: host.provider).0
+            },
+            purge: { [weak self] pageKey, host, title in
+                guard let credentials = try? KeychainService.load(for: host.config.id) else { return }
+                await self?.purgePage(pageKey, destination: host.config, credentials: credentials, filename: title)
+            },
+            template: Self.pageTemplate,
+            language: Self.pageLanguage
+        ))
+    }
+
     // MARK: - Deleting pages
 
     /// After an upload's file was deleted: its page goes too, unless
-    /// another history entry still points at it (a gallery's other files).
-    /// A page that's already gone is fine.
+    /// another history entry still points at it. A page that's already gone
+    /// is fine. A gallery isn't its file's alone: see `GalleryKeeper`.
     func deletePageIfUnused(of record: UploadRecord, provider: any StorageBackend) async {
-        guard let key = record.sharePageKey else { return }
+        guard let key = record.sharePageKey, !SharePages.isGalleryKey(key) else { return }
         let others = repository.records(sharePageKey: key, destinationID: record.destinationID).filter { $0.id != record.id }
         await SharePagePublisher.delete(pageKey: key, stillUsed: !others.isEmpty, provider: provider)
         if record.sharePageClosed == true {
@@ -313,23 +332,33 @@ extension UploadManager {
     /// for every record that shares the page.
     func closePageLink(_ record: UploadRecord) async throws {
         guard let pageKey = record.sharePageKey, record.sharePageClosed != true else { return }
+        // Its own id: a synced upload's destination can have another one here.
+        let destinationID = record.destinationID
         let (destination, credentials, provider) = try pageContext(record)
-        try await provider.copy(from: pageKey, to: SharePages.closedKey(of: pageKey))
-        let page = SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil)
-        try await writePage(page, key: pageKey, provider: provider, destination: destination)
-        setPageClosed(pageKey: pageKey, destinationID: destination.id, closed: true)
+        try await galleries.exclusively(GalleryID(destinationID: destinationID, pageKey: pageKey)) {
+            // Closed twice, the closed page would be the one kept aside.
+            guard pageWriteKey(pageKey, destinationID: destinationID) == pageKey else { return }
+            try await provider.copy(from: pageKey, to: SharePages.closedKey(of: pageKey))
+            let page = SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil)
+            try await writePage(page, key: pageKey, provider: provider, destination: destination)
+            setPageClosed(pageKey: pageKey, destinationID: destinationID, closed: true)
+        }
         await purgePage(pageKey, destination: destination, credentials: credentials, filename: record.localFilename)
     }
 
     /// Reopen Link: the page saved aside goes back over the closed one.
     func reopenPageLink(_ record: UploadRecord) async throws {
         guard let pageKey = record.sharePageKey, record.sharePageClosed == true else { return }
+        let destinationID = record.destinationID
         let (destination, credentials, provider) = try pageContext(record)
         let closedKey = SharePages.closedKey(of: pageKey)
-        guard try await provider.objectExists(key: closedKey) else { throw PageLinkError.originalGone }
-        try await provider.copy(from: closedKey, to: pageKey)
-        try? await provider.delete(objectKey: closedKey)
-        setPageClosed(pageKey: pageKey, destinationID: destination.id, closed: false)
+        try await galleries.exclusively(GalleryID(destinationID: destinationID, pageKey: pageKey)) {
+            guard pageWriteKey(pageKey, destinationID: destinationID) == closedKey else { return }
+            guard try await provider.objectExists(key: closedKey) else { throw PageLinkError.originalGone }
+            try await provider.copy(from: closedKey, to: pageKey)
+            try? await provider.delete(objectKey: closedKey)
+            setPageClosed(pageKey: pageKey, destinationID: destinationID, closed: false)
+        }
         await purgePage(pageKey, destination: destination, credentials: credentials, filename: record.localFilename)
     }
 
@@ -345,8 +374,10 @@ extension UploadManager {
         return (destination, credentials, StorageBackends.make(config: destination, credentials: credentials))
     }
 
+    /// Uploads in the trash too: restored, their link is as the page's.
     private func setPageClosed(pageKey: String, destinationID: UUID, closed: Bool) {
-        for record in repository.records(sharePageKey: pageKey, destinationID: destinationID) {
+        let trashed = repository.trashedRecords(destinationID: destinationID).filter { $0.sharePageKey == pageKey }
+        for record in repository.records(sharePageKey: pageKey, destinationID: destinationID) + trashed {
             record.sharePageClosed = closed ? true : nil
         }
         repository.save()

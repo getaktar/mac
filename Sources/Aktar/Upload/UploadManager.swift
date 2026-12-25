@@ -77,6 +77,9 @@ final class UploadManager {
     @ObservationIgnored var textIndex: TextIndexQueue?
     /// Local transcripts (docs/local-transcripts.md); set by AppState.
     @ObservationIgnored var transcripts: TranscriptQueue?
+    /// Galleries kept in step with their files (docs/share-pages.md, "When
+    /// a file of a gallery is deleted").
+    @ObservationIgnored private(set) lazy var galleries = makeGalleryKeeper()
     @ObservationIgnored var offlineTimer: Task<Void, Never>?
 
     init(destinationStore: DestinationStore, repository: UploadRepository, outbox: UploadOutbox = UploadOutbox()) {
@@ -568,25 +571,27 @@ final class UploadManager {
             return
         }
         let provider = StorageBackends.make(config: destination, credentials: credentials)
+        // The galleries that list it, while its history entry says so.
+        let lost = galleries.lost(record, destination: destination)
         // A custom uploader: through the deletion link the server gave, or
         // (with none) only from History, which the caller asked first.
         if let uploader = provider as? HTTPUploaderBackend {
-            if let link = record.deletionURL.flatMap(URL.init(string:)) {
-                try await uploader.delete(deletionURL: link)
-            }
+            let link = record.deletionURL.flatMap(URL.init(string:))
+            if let link { try await uploader.delete(deletionURL: link) }
             shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
             repository.delete(record)
+            if link != nil { await galleries.update(lost: lost) }
             return
         }
         // No keys (Immich): through the ids the upload kept. A storage that
         // can't delete (SCP without shell commands): only from History,
         // which the caller asked first.
         if !destination.capabilities.keys || !destination.capabilities.delete {
-            if destination.capabilities.delete, let remote = record.remote {
-                try await provider.deleteUpload(objectKey: record.objectKey, remote: remote)
-            }
+            let remote = destination.capabilities.delete ? record.remote : nil
+            if let remote { try await provider.deleteUpload(objectKey: record.objectKey, remote: remote) }
             shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
             repository.delete(record)
+            if remote != nil { await galleries.update(lost: lost) }
             return
         }
         // A limited upload (docs/aktar-edge.md, E2) doesn't go to the trash:
@@ -606,6 +611,7 @@ final class UploadManager {
         shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
         forgetOnEdge(record, pageGone: pageGoesWith(record), destination: destination, provider: provider)
         repository.delete(record)
+        await galleries.update(lost: lost)
     }
 
     /// Remove from History: the entry and its short link records go; the
@@ -633,6 +639,10 @@ final class UploadManager {
     /// uploads stop expiring (nothing is deleted); rules that can't be read
     /// leave that destination for the next pass.
     func deleteExpired() async {
+        await galleries.together { await sweepExpired() }
+    }
+
+    private func sweepExpired() async {
         var failures: [UUID: Int] = [:]
         var rulesChecked: [UUID: Bool] = [:]
         for record in repository.expiredRecords() {
@@ -692,8 +702,9 @@ final class UploadManager {
     ///   its rules; the record goes, the file isn't touched.
     /// - The object at that key was written after this upload (the same
     ///   name uploaded again): it's someone else's upload now, so it stays.
-    /// - Otherwise the file is deleted like "Delete Remote File", which
-    ///   succeeds for one the rule already deleted.
+    /// - The rule already deleted it: the record goes, and the galleries
+    ///   that list the file let go of it.
+    /// - Otherwise the file is deleted like "Delete Remote File".
     private func sweep(_ record: UploadRecord) async throws {
         guard let destination = destinationStore.destination(for: record),
               let credentials = try? KeychainService.load(for: destination.id),
@@ -702,9 +713,15 @@ final class UploadManager {
             return
         }
         let provider = StorageBackends.make(config: destination, credentials: credentials)
-        guard let written = try await provider.lastModified(key: record.objectKey),
-              !Self.uploadedAgain(record, writtenAt: written) else {
+        let written = try await provider.lastModified(key: record.objectKey)
+        if let written, Self.uploadedAgain(record, writtenAt: written) {
             repository.delete(record)
+            return
+        }
+        let lost = galleries.lost(record, destination: destination)
+        guard written != nil else {
+            repository.delete(record)
+            await galleries.update(lost: lost)
             return
         }
         // The bucket's rule deletes a thumbnail in the same tmp/ folder
@@ -716,6 +733,7 @@ final class UploadManager {
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: record.objectKey)
         forgetOnEdge(record, pageGone: pageGoesWith(record), destination: destination, provider: provider)
         repository.delete(record)
+        await galleries.update(lost: lost)
     }
 
     /// An app-mode expiry (`expiryByApp`): like `sweep(_:)`, but not tied
@@ -735,18 +753,24 @@ final class UploadManager {
             return
         }
         let provider = StorageBackends.make(config: destination, credentials: credentials)
+        let lost = galleries.lost(record, destination: destination)
+        var isGone = false
         switch plan {
         case .forgetRecord:
             break
         case .deletionLink:
             if let uploader = provider as? HTTPUploaderBackend, let link = record.deletionURL.flatMap(URL.init(string:)) {
                 try await uploader.delete(deletionURL: link)
+                isGone = true
             }
         case .remoteIDs:
             try await provider.deleteUpload(objectKey: record.objectKey, remote: record.remote)
+            isGone = true
         case .byKey:
-            guard let written = try await provider.lastModified(key: record.objectKey),
-                  !AppExpirySweep.uploadedAgain(recordWrittenAt: record.writtenAt, objectWrittenAt: written) else { break }
+            let written = try await provider.lastModified(key: record.objectKey)
+            if let written, AppExpirySweep.uploadedAgain(recordWrittenAt: record.writtenAt, objectWrittenAt: written) { break }
+            isGone = true
+            guard written != nil else { break }
             try await BucketThumbnails.delete(for: record.objectKey, prefixes: thumbnailPrefixes(for: destination), provider: provider)
             try await provider.deleteUpload(objectKey: record.objectKey, remote: record.remote)
             await deletePageIfUnused(of: record, provider: provider)
@@ -755,6 +779,7 @@ final class UploadManager {
             forgetOnEdge(record, pageGone: pageGoesWith(record), destination: destination, provider: provider)
         }
         repository.delete(record)
+        if isGone { await galleries.update(lost: lost) }
     }
 
     /// Whether the object's last write is newer than this upload: S3 keeps
@@ -2036,8 +2061,10 @@ extension UploadManager {
         // The newest one, so the file goes unless another upload (not from
         // this folder) replaced it since.
         if let newest = records.max(by: { $0.createdAt < $1.createdAt }) {
-            try await deleteRemote(newest)
-            for record in records where record.id != newest.id { repository.delete(record) }
+            try await galleries.together {
+                try await deleteRemote(newest)
+                for record in records where record.id != newest.id { repository.delete(record) }
+            }
             return
         }
         guard let destination = destinationStore.destinations.first(where: { $0.id == destinationID }) else { return }
@@ -2047,10 +2074,12 @@ extension UploadManager {
             return
         }
         try await BucketThumbnails.delete(for: key, prefixes: thumbnailPrefixes(for: destination), provider: provider)
+        let lost = galleries.lost(key: key, destination: destination)
         try await provider.delete(objectKey: key)
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
         // What Aktar Edge kept about it (docs/aktar-edge.md, E2).
         forgetDeletedKeyOnEdge(key, records: [], destination: destination, provider: provider)
+        await galleries.update(lost: lost)
     }
 
     /// Whether history has the object at `key` from anything but this

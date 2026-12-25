@@ -70,7 +70,7 @@ extension UploadManager {
         guard let (destination, provider) = try? transcriptContext(record) else { return }
         try? await provider.delete(objectKey: key)
         // A gallery isn't rewritten by Replace File: take the captions out.
-        if record.sharePageKey?.hasSuffix(".gallery.html") == true {
+        if record.sharePageKey.map(SharePages.isGalleryKey) == true {
             await updatePageCaptions(record, destination: destination, provider: provider)
         }
     }
@@ -88,6 +88,12 @@ extension UploadManager {
     /// closed, and purges it.
     func updatePageCaptions(_ record: UploadRecord, destination: DestinationConfig, provider: any StorageBackend) async {
         guard let pageKey = record.sharePageKey else { return }
+        await galleries.exclusively(GalleryID(destinationID: record.destinationID, pageKey: pageKey)) {
+            await writePageCaptions(record, pageKey: pageKey, destination: destination, provider: provider)
+        }
+    }
+
+    private func writePageCaptions(_ record: UploadRecord, pageKey: String, destination: DestinationConfig, provider: any StorageBackend) async {
         let writeKey = pageWriteKey(pageKey, destinationID: destination.id)
         guard let object = try? await provider.getObject(key: writeKey, maxBytes: 4 * 1024 * 1024) else { return }
         var captions: [SharePage.Caption]?

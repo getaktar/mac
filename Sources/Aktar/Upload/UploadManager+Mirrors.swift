@@ -239,7 +239,7 @@ extension UploadManager {
                 return true
             },
             deleted: { [weak self] key, mirror, provider in
-                await self?.forgetDeletedKeyOnEdge(key, records: [], destination: mirror, provider: provider)
+                await self?.mirrorCopyDeleted(key, on: mirror, provider: provider)
             }
         )
         guard let first = failures.first else { return }
@@ -247,6 +247,11 @@ extension UploadManager {
             filename: filename,
             message: String(localized: "Couldn\u{2019}t delete the copy on \(first.copy.destinationName): \(first.error)")
         )
+    }
+
+    private func mirrorCopyDeleted(_ key: String, on mirror: DestinationConfig, provider: any StorageBackend) async {
+        forgetDeletedKeyOnEdge(key, records: [], destination: mirror, provider: provider)
+        await galleries.update(lost: galleries.lost(key: key, destination: mirror))
     }
 }
 
