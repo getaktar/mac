@@ -249,19 +249,6 @@ enum SharePages {
         return JSJSON.object(fields).serialized
     }
 
-    /// What a page written earlier says about itself, read back from its
-    /// data (Edit Gallery writes the page again with the same `created`
-    /// and `expires`). Nil when the HTML isn't a page Aktar wrote.
-    static func pageData(fromHTML html: String) -> (created: Date, expires: Date?, fileURLs: [String])? {
-        guard let start = html.range(of: #"<script id="aktar-data" type="application/json">"#),
-              let end = html.range(of: "</script>", range: start.upperBound..<html.endIndex),
-              let object = (try? JSONSerialization.jsonObject(with: Data(html[start.upperBound..<end.lowerBound].utf8))) as? [String: Any],
-              let created = (object["created"] as? String).flatMap(parseISODate) else { return nil }
-        let expires = (object["expires"] as? String).flatMap(parseISODate)
-        let files = (object["files"] as? [[String: Any]] ?? []).compactMap { $0["url"] as? String }
-        return (created, expires, files)
-    }
-
     static func parseISODate(_ string: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
@@ -567,7 +554,15 @@ enum SharePagePublisher {
     /// `cacheControl`: a page read once (Share Once) is sent with
     /// `no-store`, so no cache keeps it after it's burned.
     static func write(_ page: SharePage, key: String, provider: any StorageBackend, template: String, cacheControl: String = SharePages.cacheControl) async throws {
-        let html = SharePages.build(page, template: template)
+        try await put(SharePages.build(page, template: template), key: key, provider: provider, cacheControl: cacheControl)
+    }
+
+    /// A gallery's page that was read back and changed, or made again.
+    static func write(_ page: GalleryPage, key: String, provider: any StorageBackend, template: String) async throws {
+        try await put(page.html(template: template), key: key, provider: provider, cacheControl: SharePages.cacheControl)
+    }
+
+    private static func put(_ html: String, key: String, provider: any StorageBackend, cacheControl: String) async throws {
         try await provider.putObject(data: Data(html.utf8), objectKey: key, contentType: SharePages.contentType, cacheControl: cacheControl)
     }
 

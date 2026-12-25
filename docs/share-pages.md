@@ -797,6 +797,37 @@ writes the page again at the same key (same link), with the same `created`
 and `expires`, and purges it like Replace File does. A gallery left with no
 files is closed (kind `closed`) instead.
 
+The entries are made from the uploads, but what only the page knows stays:
+a guide's `title` and `steps`, each file's `note`, `captions` and
+`chapters` where its upload has none of its own, and fields this version
+doesn't know. A file is found on the old page by its address, as in part 2
+("Which tile"). `lang` and the look (`brand`, `theme`) are today's.
+
+So Save reads the page first, and goes by what's there:
+
+- **A gallery:** it's written again as above.
+- **Nothing:** it's made anew. So is a Share as Gallery page whose files
+  were all gone, without reading: it only says that the link is closed.
+- **A closed page, while the link is open as far as this device knows:**
+  another one closed it. It's closed here too from then on: the page kept
+  aside is the one that's written, and the link stays closed. iOS and
+  Android, where a closed gallery isn't edited, say to reopen the link
+  first. The other way round, a gallery at the link and none aside, the link
+  is open.
+- **Anything else** (a later `v`, not a gallery, an error): Save fails and
+  nothing changes. Written over, a guide would lose its captions.
+
+A key that may only upload can't read the page, so its public link is
+opened, past the device's caches: 404 and 410 are nothing, and a page Aktar
+didn't write (a sign-in page) is an error. This also covers S3, which
+answers 403 for a missing file when the key may not list the bucket, and
+FTP, which answers 550 for a file it may not read: one that `RETR` doesn't
+find is looked up by name (`MLST`, `SIZE`) before it's called missing.
+
+In the Library, a title given through the local API stays, unless the
+gallery was emptied in between: what it had then may as well be
+`<first> +<n-1>`.
+
 ### Checking received files (AKT-91)
 
 When collecting a file request (part 4, "Collecting"), after the download

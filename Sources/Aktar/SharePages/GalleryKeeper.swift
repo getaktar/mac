@@ -60,9 +60,6 @@ final class GalleryKeeper {
         let trashKey: String
     }
 
-    /// Far more than a gallery of 200 files takes.
-    private static let maxPageBytes = 4 * 1024 * 1024
-
     private let context: ModelContext
     private let library: LibraryStore
     private let around: Surroundings
@@ -331,7 +328,7 @@ final class GalleryKeeper {
         if page == nil, let shared, isClosed, back.contains(where: { $0.galleryPlace(in: id)?.entry != nil }) {
             // Its last file went and is back: the page is made again, its
             // link open unless it was closed before that.
-            page = GalleryPage(SharePage(kind: .gallery, lang: around.language, created: shared.createdAt, expires: shared.expiresAt)
+            page = GalleryPage(SharePage(kind: .gallery, lang: around.language, created: shared.createdAt, expires: shared.expiresAt, files: [])
                 .styled(with: host.config.pageTheme))
             reopens = back.contains { $0.galleryPlace(in: id)?.closed == true }
             if reopens { key = id.pageKey }
@@ -375,8 +372,7 @@ final class GalleryKeeper {
                 guard let shared else { return }
                 try await closeEmpty(shared, isClosed: isClosed, host: host, template: template)
             } else {
-                try await host.provider.putObject(data: Data(page.html(template: template).utf8), objectKey: key,
-                                                  contentType: SharePages.contentType, cacheControl: SharePages.cacheControl)
+                try await SharePagePublisher.write(page, key: key, provider: host.provider, template: template)
                 if reopens, let shared { library.setGalleryClosed(shared, closed: false) }
             }
             if let shared { updateMembers(of: shared, from: old, to: files, lost: work.lost) }
@@ -425,7 +421,7 @@ final class GalleryKeeper {
 
     /// Nil when there's no page at `key`.
     private func read(_ key: String, host: Host) async throws -> GalleryPage? {
-        guard let object = try await host.provider.getObject(key: key, maxBytes: Self.maxPageBytes) else { return nil }
+        guard let object = try await host.provider.getObject(key: key, maxBytes: GalleryPage.maxBytes) else { return nil }
         guard let page = GalleryPage(html: String(decoding: object.data, as: UTF8.self)) else { throw NotAGallery(key: key) }
         return page
     }
@@ -524,7 +520,8 @@ final class GalleryKeeper {
         return Set(links.compactMap { $0.flatMap { GalleryPage.address($0.absoluteString) } })
     }
 
-    private func addresses(of record: UploadRecord) -> Set<String> {
+    /// What a page may link an upload's file by.
+    func addresses(of record: UploadRecord) -> Set<String> {
         var addresses = around.destination(record.destinationID).map { Self.addresses(ofKey: record.objectKey, on: $0) } ?? []
         if let stored = record.publicURL.flatMap({ GalleryPage.address($0.absoluteString) }) { addresses.insert(stored) }
         return addresses

@@ -375,7 +375,7 @@ extension UploadManager {
     }
 
     /// Uploads in the trash too: restored, their link is as the page's.
-    private func setPageClosed(pageKey: String, destinationID: UUID, closed: Bool) {
+    func setPageClosed(pageKey: String, destinationID: UUID, closed: Bool) {
         let trashed = repository.trashedRecords(destinationID: destinationID).filter { $0.sharePageKey == pageKey }
         for record in repository.records(sharePageKey: pageKey, destinationID: destinationID) + trashed {
             record.sharePageClosed = closed ? true : nil

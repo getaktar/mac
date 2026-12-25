@@ -170,17 +170,17 @@ final class PageFeaturesAppTests: XCTestCase {
                        "the longest key wins, unlisted owners follow")
     }
 
-    func testPageDatesAreReadBack() throws {
+    func testAGalleryIsReadBack() throws {
         let template = try XCTUnwrap(SharePages.bundledTemplate())
         let page = SharePage(kind: .gallery, lang: "en", created: created, expires: created.addingTimeInterval(86_400), files: [
             .init(name: "a.png", url: "https://cdn.example.com/a.png", size: 1, type: "image/png"),
             .init(name: "</script>b.png", url: "https://cdn.example.com/b.png?x=<1>", size: 2, type: "image/png"),
         ])
-        let data = try XCTUnwrap(SharePages.pageData(fromHTML: SharePages.build(page, template: template)))
-        XCTAssertEqual(data.created, created)
-        XCTAssertEqual(data.expires, created.addingTimeInterval(86_400))
-        XCTAssertEqual(data.fileURLs, ["https://cdn.example.com/a.png", "https://cdn.example.com/b.png?x=<1>"])
-        XCTAssertNil(SharePages.pageData(fromHTML: "<html>not a page</html>"))
+        let read = try XCTUnwrap(GalleryPage(html: SharePages.build(page, template: template)))
+        XCTAssertEqual(read.created, created)
+        XCTAssertEqual(read.expires, created.addingTimeInterval(86_400))
+        XCTAssertEqual(read.entries.map { $0.string("url") }, ["https://cdn.example.com/a.png", "https://cdn.example.com/b.png?x=<1>"])
+        XCTAssertNil(GalleryPage(html: "<html>not a page</html>"))
     }
 
     // MARK: - Checking received files

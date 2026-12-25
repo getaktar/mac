@@ -166,6 +166,47 @@ final class GalleryKeeperTests: XCTestCase {
         XCTAssertTrue(html.contains(#"<meta property="og:image" content="https://cdn.example.com/c.png">"#), "the first file with a picture")
     }
 
+    /// Edit Gallery: the uploads say what's on the page, but a step guide's
+    /// title, numbers and captions are only on the page before.
+    func testAPageMadeAgainKeepsWhatOnlyItKnew() async throws {
+        let entry = { (name: String, url: String, rest: String) in
+            #"{"name":"\#(name)","url":"\#(url)","size":100,"type":"image/png","thumb":null\#(rest)}"#
+        }
+        let subtitles = { (name: String) in #","captions":[{"url":"https://cdn.example.com/\#(name).vtt","lang":"en","label":null}]"# }
+        let data = { (lang: String, files: [String], rest: String) in
+            #"{"v":1,"kind":"gallery","lang":"\#(lang)","created":"2026-10-27T08:00:00Z","expires":null,"files":["#
+                + files.joined(separator: ",") + "]" + rest + "}"
+        }
+        let signed = "https://acc.r2.cloudflarestorage.com/b/two.mp4?X-Amz-Signature=old"
+        let guide = #","title":"Set up","steps":true,"later":{"x":[true,null]}"#
+        let old = try XCTUnwrap(GalleryPage(html: SharePages.build(SharePage(kind: .gallery, lang: "tr", created: created), dataJSON: data("tr", [
+            entry("one.png", "https://cdn.example.com/one.png", #","note":"Open <b>Settings</b>\nthen General""#),
+            entry("two.mp4", signed, subtitles("old") + #","chapters":"https://cdn.example.com/c.vtt","note":"Watch","later":1"#),
+            entry("three.mp4", "https://cdn.example.com/three.mp4", subtitles("three")),
+            entry("sub/one.png", "https://cdn.example.com/sub/one.png", #","note":"Another one.png""#),
+        ], #","brand":false,"theme":{"preset":"dark"}"# + guide), template: template)))
+
+        // In another order, one gone, one added; the links are new, and one has subtitles of its own.
+        var records: [UploadRecord] = []
+        for key in ["three.mp4", "two.mp4", "added.png", "one.png"] { records.append(try await record(key)) }
+        let files = records.map { record in
+            SharePage.File(name: record.localFilename, url: "https://cdn.example.com/\(record.objectKey)", size: 100, type: "image/png",
+                           captions: record.objectKey == "two.mp4" ? [.init(url: "https://cdn.example.com/new.vtt", lang: "en")] : nil)
+        }
+        var page = try XCTUnwrap(GalleryPage(SharePage(kind: .gallery, lang: "en", created: created, files: files)))
+        page.keepRest(of: old, addresses: records.map(keeper.addresses(of:)))
+
+        let expected = data("en", [
+            entry("three.mp4", "https://cdn.example.com/three.mp4", subtitles("three")),
+            entry("two.mp4", "https://cdn.example.com/two.mp4", subtitles("new") + #","chapters":"https://cdn.example.com/c.vtt","note":"Watch","later":1"#),
+            entry("added.png", "https://cdn.example.com/added.png", ""),
+            entry("one.png", "https://cdn.example.com/one.png", #","note":"Open <b>Settings</b>\nthen General""#),
+        ], guide)
+        let html = page.html(template: template)
+        XCTAssertTrue(html.contains(">" + SharePages.escapeJSON(expected) + "</script>"), html.components(separatedBy: "aktar-data").last ?? "")
+        XCTAssertTrue(html.contains("<title>Set up</title>"))
+    }
+
     func testOtherPagesAreLeftAlone() {
         let data = { (v: Int, kind: String) in
             GalleryPage(html: #"<script id="aktar-data" type="application/json">{"v":\#(v),"kind":"\#(kind)","files":[]}</script>"#)
@@ -175,6 +216,74 @@ final class GalleryKeeperTests: XCTestCase {
         XCTAssertNil(data(1, "closed"))
         XCTAssertNil(data(2, "gallery"), "a later version's data")
         XCTAssertNil(GalleryPage(html: "<html></html>"))
+    }
+
+    /// Edit Gallery writes a page again from the one that's there: one that
+    /// was closed on another device, or that it can't read, isn't none.
+    func testFindsAPageWhereverItIsNow() async throws {
+        let pageKey = "a.png.gallery.html", asideKey = SharePages.closedKey(of: pageKey)
+        func current(isClosed: Bool) async throws -> String {
+            let now = try await GalleryPage.current(pageKey, isClosed: isClosed, provider: bucket, visit: { _ in throw URLError(.badURL) })
+            return "\(now.page?.filesTitle ?? "none"), \(now.isClosed ? "closed" : "open")"
+        }
+        func check(open: String, closed: String, line: UInt = #line) async throws {
+            let ifOpen = try await current(isClosed: false), ifClosed = try await current(isClosed: true)
+            XCTAssertEqual([ifOpen, ifClosed], [open, closed], "as this device knows it: open, closed", line: line)
+        }
+        try await check(open: "none, open", closed: "none, closed")
+        _ = try await gallery(["a.png", "b.png"])
+        try await check(open: "a.png +1, open", closed: "a.png +1, open")
+        try await bucket.move(from: pageKey, to: asideKey)
+        try await write(SharePage(kind: .closed, lang: "en", created: created), pageKey)
+        try await check(open: "a.png +1, closed", closed: "a.png +1, closed")
+        try await bucket.delete(objectKey: asideKey)
+        try await check(open: "none, closed", closed: "none, closed")
+
+        for other in [#"<script id="aktar-data" type="application/json">{"v":2,"kind":"gallery","files":[]}</script>"#, "<html></html>"] {
+            try await put(pageKey, other)
+            for isClosed in [false, true] {
+                do {
+                    let page = try await current(isClosed: isClosed)
+                    XCTFail("\(page) for \(other)")
+                } catch GalleryPage.ReadError.unknown {}
+            }
+        }
+    }
+
+    func testAPageItsKeyCannotReadIsReadByItsLink() async throws {
+        let pageKey = "sub/a.png.gallery.html"
+        _ = try await gallery(["sub/a.png", "sub/b.png"], page: pageKey)
+        let html = try await html(pageKey), page = try XCTUnwrap(html)
+        func current(_ answer: String?, status: Int = 200) async throws -> String? {
+            try await GalleryPage.current(pageKey, isClosed: false, provider: bucket, visit: { link in
+                XCTAssertEqual(link.absoluteString, "https://cdn.example.com/sub/a.png.gallery.html")
+                guard let answer, let response = HTTPURLResponse(url: link, statusCode: status, httpVersion: nil, headerFields: nil) else { throw URLError(.notConnectedToInternet) }
+                return (Data(answer.utf8), response)
+            }).page?.filesTitle
+        }
+        for refusal in [CountingFolder.Refusal.error(.accessDenied), .error(.writeNotAllowed), .asMissing] {
+            bucket.refusesReads = refusal
+            let title = try await current(page)
+            XCTAssertEqual(title, "a.png +1")
+            for status in [404, 410] {
+                let gone = try await current("Not found", status: status)
+                XCTAssertNil(gone)
+            }
+            for (answer, status) in [("Sign in", 200), ("Forbidden", 403), (nil, 0)] {
+                do {
+                    let title = try await current(answer, status: status)
+                    XCTFail("\(title ?? "none") for \(answer ?? "no answer")")
+                } catch GalleryPage.ReadError.refused(let name) {
+                    XCTAssertEqual(name, "a.png.gallery.html")
+                }
+            }
+        }
+        // An error of another kind says nothing about the page.
+        bucket.refusesReads = .error(.network("offline"))
+        do {
+            _ = try await current(page)
+            XCTFail("read")
+        } catch StorageError.network {}
     }
 
     func testAddresses() {
@@ -730,6 +839,12 @@ private final class CountingFolder: StorageBackend, @unchecked Sendable {
     @MainActor private(set) var puts: [String] = []
     /// As without a connection.
     @MainActor var refusesWrites = false
+    enum Refusal {
+        case error(StorageError)
+        /// As FTP answers.
+        case asMissing
+    }
+    @MainActor var refusesReads: Refusal?
     /// What happens while it's asked whether a file is there.
     @MainActor var whenAsked: (@MainActor () async throws -> Void)?
 
@@ -751,7 +866,13 @@ private final class CountingFolder: StorageBackend, @unchecked Sendable {
         for _ in 0..<5 { await Task.yield() }
         try await folder.putObject(data: data, objectKey: objectKey, contentType: contentType, cacheControl: cacheControl)
     }
-    func getObject(key: String, maxBytes: Int) async throws -> (data: Data, lastModified: Date?)? { try await folder.getObject(key: key, maxBytes: maxBytes) }
+    func getObject(key: String, maxBytes: Int) async throws -> (data: Data, lastModified: Date?)? {
+        switch await refusesReads {
+        case .error(let error): throw error
+        case .asMissing: return nil
+        case nil: return try await folder.getObject(key: key, maxBytes: maxBytes)
+        }
+    }
     func download(key: String, to destination: URL, maxBytes: Int64) async throws -> Bool { try await folder.download(key: key, to: destination, maxBytes: maxBytes) }
     func delete(objectKey: String) async throws { try await folder.delete(objectKey: objectKey) }
     func delete(objectKeys: [String]) async throws { try await folder.delete(objectKeys: objectKeys) }

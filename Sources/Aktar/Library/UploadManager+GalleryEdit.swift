@@ -34,12 +34,13 @@ extension UploadManager {
               let destination = destinationStore.destination(id: record.destinationID) else { return nil }
         let owners = repository.records(sharePageKey: pageKey, destinationID: destination.id).sorted { $0.createdAt < $1.createdAt }
         var members = owners.map(\.id)
+        let isClosed = pageWriteKey(pageKey, destinationID: destination.id) != pageKey
         if let (_, provider) = try? galleryContext(destination.id),
-           let data = await readPage(pageWriteKey(pageKey, destinationID: destination.id), provider: provider) {
+           let page = try? await GalleryPage.current(pageKey, isClosed: isClosed, provider: provider).page {
             // The page also lists files that kept their own link (a reused
             // upload), so every upload of the destination is a candidate.
             let candidates = repository.records(destinationID: destination.id).map { (id: $0.id, key: $0.objectKey) }
-            members = GalleryEdit.ordered(candidates, byPageFiles: data.fileURLs, extra: members)
+            members = GalleryEdit.ordered(candidates, byPageFiles: page.entries.compactMap { $0.string("url") }, extra: members)
         }
         let title = galleryTitle(members)
         return GalleryEditTarget(source: .uploads, destinationID: destination.id, pageKey: pageKey, members: members, title: title)
@@ -61,9 +62,11 @@ extension UploadManager {
     }
 
     /// Save: the page is written again at the same key (same link), with the
-    /// same `created` and `expires`, and purged like Replace File does. A
-    /// gallery left with no files is closed instead. Removed uploads stay;
-    /// their records lose the page.
+    /// same `created` and `expires` and whatever else only it knows (a step
+    /// guide's title and captions), and purged like Replace File does. When
+    /// it can't be read, Save fails and nothing changes. A gallery left with
+    /// no files is closed instead. Removed uploads stay; their records lose
+    /// the page.
     func saveGallery(_ target: GalleryEditTarget, members: [UUID]) async throws {
         let page = GalleryID(destinationID: target.destinationID, pageKey: target.pageKey)
         try await galleries.make(page, of: members) { try await writeGallery(target, page: page, members: members) }
@@ -72,26 +75,41 @@ extension UploadManager {
     private func writeGallery(_ target: GalleryEditTarget, page id: GalleryID, members: [UUID]) async throws {
         let (destination, provider) = try galleryContext(target.destinationID)
         let library = target.source.libraryID.flatMap { id in repository.library.galleries().first { $0.id == id } }
-        let isClosed: Bool
+        let wasClosed: Bool
         switch target.source {
-        case .uploads: isClosed = pageWriteKey(target.pageKey, destinationID: destination.id) != target.pageKey
-        case .library: isClosed = library?.closed == true
+        case .uploads: wasClosed = pageWriteKey(target.pageKey, destinationID: destination.id) != target.pageKey
+        case .library: wasClosed = library?.closed == true
         }
-        let writeKey = isClosed ? SharePages.closedKey(of: target.pageKey) : target.pageKey
-        let old = members.isEmpty ? nil : await readPage(writeKey, provider: provider)
+        var old: GalleryPage?, isClosed = wasClosed
+        // Nothing to keep when no file is left, or when none was before.
+        if !members.isEmpty, library?.members.isEmpty != true {
+            (old, isClosed) = try await GalleryPage.current(target.pageKey, isClosed: wasClosed, provider: provider)
+        }
+        if isClosed != wasClosed {
+            setPageClosed(pageKey: target.pageKey, destinationID: destination.id, closed: isClosed)
+            if let library { repository.library.setGalleryClosed(library, closed: isClosed) }
+        }
+        let asideKey = SharePages.closedKey(of: target.pageKey), writeKey = isClosed ? asideKey : target.pageKey
         // One deleted while the sheet was open is gone from the page already.
         let records = members.compactMap { repository.record(id: $0) }.filter { $0.trashedAt == nil }
-        let ids = records.map(\.id)
+        let ids = records.map(\.id), addresses = records.map(galleries.addresses(of:))
 
         if ids.isEmpty {
             try await writePage(SharePage(kind: .closed, lang: Self.pageLanguage, created: .now, expires: nil),
                                 key: target.pageKey, provider: provider, destination: destination)
+            // Reopen Link would bring the removed files back.
+            if isClosed { try? await provider.delete(objectKey: asideKey) }
         } else {
             let created = old?.created ?? library?.createdAt ?? records.map(\.createdAt).min() ?? .now
             let expires = old.map(\.expires) ?? library?.expiresAt ?? Self.pageExpiry(records.map(\.expiresAt))
             let files = try await galleryFiles(records, host: (destination, provider))
             let page = SharePage(kind: .gallery, lang: Self.pageLanguage, created: created, expires: expires, files: files)
-            try await writePage(page, key: writeKey, provider: provider, destination: destination)
+            if let old, let template = Self.pageTemplate, var again = GalleryPage(page.styled(with: destination.pageTheme)) {
+                again.keepRest(of: old, addresses: addresses)
+                try await SharePagePublisher.write(again, key: writeKey, provider: provider, template: template)
+            } else {
+                try await writePage(page, key: writeKey, provider: provider, destination: destination)
+            }
         }
 
         // By their ids: history may have let go of one meanwhile.
@@ -118,7 +136,9 @@ extension UploadManager {
             repository.save()
         case .library:
             if let library {
-                repository.library.updateGallery(library, memberIDs: ids, title: ids.isEmpty ? library.title : title)
+                // One named through the local API keeps its name.
+                let isNamed = old.map { !$0.entries.isEmpty && $0.filesTitle != library.title } ?? false
+                repository.library.updateGallery(library, memberIDs: ids, title: ids.isEmpty || isNamed ? library.title : title)
                 if ids.isEmpty { repository.library.setGalleryClosed(library, closed: true) }
             }
         }
@@ -134,11 +154,6 @@ extension UploadManager {
             throw StorageError.unknown(String(localized: "This upload's destination was removed."))
         }
         return (destination, StorageBackends.make(config: destination, credentials: try KeychainService.load(for: destination.id)))
-    }
-
-    private func readPage(_ key: String, provider: any StorageBackend) async -> (created: Date, expires: Date?, fileURLs: [String])? {
-        guard let object = try? await provider.getObject(key: key, maxBytes: 4 * 1024 * 1024) else { return nil }
-        return SharePages.pageData(fromHTML: String(decoding: object.data, as: UTF8.self))
     }
 
     /// "<first> +N", as the Library names galleries.

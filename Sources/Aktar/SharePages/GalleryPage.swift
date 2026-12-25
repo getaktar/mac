@@ -41,6 +41,12 @@ struct GalleryPage {
             return nil
         }
 
+        /// The other's fields that this one doesn't have, after its own.
+        fileprivate mutating func addMissing(from other: Entry, except: Set<String> = []) {
+            let missing = other.fields.filter { self[$0.key] == nil && !except.contains($0.key) }
+            fields += missing
+        }
+
         /// See `GalleryPage.address`.
         var address: String? { string("url").flatMap(GalleryPage.address) }
 
@@ -60,30 +66,50 @@ struct GalleryPage {
     /// Nil when the HTML isn't a gallery Aktar wrote, or its data is of a
     /// later version.
     init?(html: String) {
-        guard let start = html.range(of: #"<script id="aktar-data" type="application/json">"#),
-              let end = html.range(of: "</script>", range: start.upperBound..<html.endIndex) else { return nil }
-        self.init(json: String(html[start.upperBound..<end.lowerBound]))
+        guard let data = Self.data(in: html) else { return nil }
+        self.init(data: data)
     }
 
-    /// A new page without files yet.
+    /// A new gallery.
     init?(_ page: SharePage) {
-        var page = page
-        page.files = []
-        self.init(json: SharePages.dataJSON(page))
+        guard let data = Entry(json: SharePages.dataJSON(page)) else { return nil }
+        self.init(data: data)
     }
 
-    private init?(json: String) {
-        guard let data = Entry(json: json), data["v"] == .int(1), data.string("kind") == SharePage.Kind.gallery.rawValue,
-              case .array(let files)? = data["files"] else { return nil }
+    private init?(data: Entry) {
+        guard data["v"] == .int(1), data.string("kind") == SharePage.Kind.gallery.rawValue, case .array(let files)? = data["files"] else { return nil }
         self.data = data
         entries = files.compactMap(Entry.init)
         guard entries.count == files.count else { return nil }
     }
 
-    /// Past its `expires`: the page already says so instead of its files.
-    func isExpired(now: Date = .now) -> Bool {
-        data.string("expires").flatMap(SharePages.parseISODate).map { $0 <= now } ?? false
+    /// What a page Aktar wrote says about itself.
+    private static func data(in html: String) -> Entry? {
+        guard let start = html.range(of: #"<script id="aktar-data" type="application/json">"#),
+              let end = html.range(of: "</script>", range: start.upperBound..<html.endIndex) else { return nil }
+        return Entry(json: String(html[start.upperBound..<end.lowerBound]))
     }
+
+    /// Edit Gallery makes the page again from its uploads. What only the old
+    /// one knows stays: a guide's title, numbers and captions (part 8), the
+    /// subtitles and chapters another device gave a video, and whatever this
+    /// version doesn't know. Not its look: a page gets the one its
+    /// destination has when it's written. `addresses`: what the old page may
+    /// link each file by.
+    mutating func keepRest(of old: GalleryPage, addresses: [Set<String>]) {
+        data.addMissing(from: old.data, except: ["brand", "theme"])
+        var left = old.entries
+        for (index, links) in zip(entries.indices, addresses) {
+            guard let match = left.firstIndex(where: { $0.address.map(links.contains) == true }) else { continue }
+            entries[index].addMissing(from: left.remove(at: match))
+        }
+    }
+
+    var created: Date? { data.string("created").flatMap(SharePages.parseISODate) }
+    var expires: Date? { data.string("expires").flatMap(SharePages.parseISODate) }
+
+    /// Past its `expires`: the page already says so instead of its files.
+    func isExpired(now: Date = .now) -> Bool { expires.map { $0 <= now } ?? false }
 
     /// The page again, its head made for the files it has now.
     func html(template: String) -> String {
@@ -105,6 +131,90 @@ struct GalleryPage {
         let port = components.port.flatMap { $0 == 443 || $0 == 80 ? nil : ":\($0)" } ?? ""
         let query = components.percentEncodedQuery.flatMap { $0.contains("X-Amz-Signature=") ? nil : "?" + $0 } ?? ""
         return host + port + components.path + query
+    }
+}
+
+// MARK: - Reading one to write it again
+
+extension GalleryPage {
+    /// Far more than a gallery of 200 files takes.
+    static let maxBytes = 4 * 1024 * 1024
+
+    typealias Visit = @Sendable (URL) async throws -> (Data, URLResponse)
+
+    /// A gallery's page, nil when there's none, and whether its link is
+    /// closed, which keeps the page aside. `isClosed` is what this device
+    /// knows: another one may have closed or reopened the link since.
+    static func current(_ pageKey: String, isClosed: Bool, provider: any StorageBackend, visit: Visit = Self.visit) async throws -> (page: GalleryPage?, isClosed: Bool) {
+        let asideKey = SharePages.closedKey(of: pageKey)
+        if isClosed, case .gallery(let page) = try await find(asideKey, provider: provider, visit: visit) { return (page, true) }
+        switch try await find(pageKey, provider: provider, visit: visit) {
+        case .gallery(let page): return (page, false)
+        case .nothing: return (nil, isClosed)
+        case .closed:
+            if !isClosed, case .gallery(let page) = try await find(asideKey, provider: provider, visit: visit) { return (page, true) }
+            return (nil, true)
+        }
+    }
+
+    /// What a key holds.
+    private enum Found {
+        case nothing
+        /// The page Close Link leaves at the link.
+        case closed
+        case gallery(GalleryPage)
+
+        /// Nil for a page this version can't write again.
+        init?(html: String) {
+            guard let data = GalleryPage.data(in: html) else { return nil }
+            if data["v"] == .int(1), data.string("kind") == SharePage.Kind.closed.rawValue {
+                self = .closed
+            } else if let page = GalleryPage(data: data) {
+                self = .gallery(page)
+            } else {
+                return nil
+            }
+        }
+    }
+
+    enum ReadError: LocalizedError {
+        /// Neither the key nor the link opens the page.
+        case refused(name: String)
+        /// A page is there, but not one this version knows.
+        case unknown
+
+        var errorDescription: String? {
+            switch self {
+            case .refused(let name): String(localized: "Couldn\u{2019}t check: the key can\u{2019}t read \(name).")
+            case .unknown: String(localized: "This was shared from a newer version of Aktar. Update Aktar and try again.")
+            }
+        }
+    }
+
+    /// Written over, a page loses what only it knows, so an answer that
+    /// doesn't tell whether there is one is an error. A key that may only
+    /// upload can't read it: its link shows it then, as to a visitor.
+    private static func find(_ key: String, provider: any StorageBackend, visit: Visit) async throws -> Found {
+        do {
+            if let object = try await provider.getObject(key: key, maxBytes: maxBytes) {
+                guard let found = Found(html: String(decoding: object.data, as: UTF8.self)) else { throw ReadError.unknown }
+                return found
+            }
+            // FTP answers for a file it may not read as for one that isn't there.
+            guard (try? await provider.objectExists(key: key)) == true else { return .nothing }
+        } catch StorageError.accessDenied, StorageError.writeNotAllowed {}
+
+        let refused = ReadError.refused(name: (key as NSString).lastPathComponent)
+        guard let link = provider.publicURL(for: key), let (data, response) = try? await visit(link) else { throw refused }
+        if let status = (response as? HTTPURLResponse)?.statusCode, status == 404 || status == 410 { return .nothing }
+        // Not a sign-in page.
+        guard let found = Found(html: String(decoding: data, as: UTF8.self)) else { throw refused }
+        return found
+    }
+
+    /// As it is now, not as it was a moment ago.
+    static let visit: Visit = { link in
+        try await URLSession.shared.data(for: URLRequest(url: link, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
     }
 }
 

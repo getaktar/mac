@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-25
+
 ### Changed
 
 - Deleting an upload takes it off the gallery pages that show it. The page is
@@ -24,8 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A file deleted while the rest of its group was still uploading, or while a
   gallery page with it was being written, no longer ends up on that page.
-- A shared gallery emptied in Edit Gallery shows as closed in the Library and
-  keeps its name.
+- Edit Gallery keeps a step guide's title, step numbers and captions. Saving
+  used to turn the guide into a plain gallery. If the page can't be read,
+  saving now stops with an error and the page stays as it was.
+- Edit Gallery no longer opens a link again that was closed on another device.
+- A gallery named through the local API keeps its name in Edit Gallery, and a
+  shared gallery emptied there shows as closed in the Library.
 - Galleries made with Share as Gallery go along with Move and Keep Links:
   Edit Gallery and Close Link change the page on the new destination.
 - Closing a page's link twice in quick succession no longer loses the page,
