@@ -27,16 +27,17 @@ extension UploadManager {
         return destinationStore.destination(id: record.destinationID) != nil
     }
 
-    /// The gallery a record belongs to, its files in the page's order (read
-    /// back from the page; history's order when it can't be read).
-    func galleryEditTarget(for record: UploadRecord) async -> GalleryEditTarget? {
+    /// The gallery a record belongs to, its files as the page has them. Throws
+    /// when the page can't be read, as Save would: without it, the reused
+    /// uploads only the page knows of would be missing, and gone after Save.
+    func galleryEditTarget(for record: UploadRecord) async throws -> GalleryEditTarget? {
         guard isEditableGallery(record), let pageKey = record.sharePageKey,
               let destination = destinationStore.destination(id: record.destinationID) else { return nil }
         let owners = repository.records(sharePageKey: pageKey, destinationID: destination.id).sorted { $0.createdAt < $1.createdAt }
         var members = owners.map(\.id)
         let isClosed = pageWriteKey(pageKey, destinationID: destination.id) != pageKey
-        if let (_, provider) = try? galleryContext(destination.id),
-           let page = try? await GalleryPage.current(pageKey, isClosed: isClosed, provider: provider).page {
+        let (_, provider) = try galleryContext(destination.id)
+        if let page = try await GalleryPage.current(pageKey, isClosed: isClosed, provider: provider).page {
             // The page also lists files that kept their own link (a reused
             // upload), so every upload of the destination is a candidate.
             let candidates = repository.records(destinationID: destination.id).map { (id: $0.id, key: $0.objectKey) }

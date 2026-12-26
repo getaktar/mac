@@ -45,10 +45,12 @@ final class TrashModel {
             do {
                 let objects = try await appState.uploadManager.listTrash(destination)
                 var trashedAt: [String: Date] = [:]
-                for record in appState.uploadManager.repository.trashedRecords(destinationID: destination.id) {
+                var galleries: Set<String> = []
+                for record in appState.uploadManager.trashedUploads(on: destination) {
+                    if let gallery = record.ownGallery { galleries.insert(gallery.pageKey) }
                     if let key = record.trashKey, let date = record.trashedAt { trashedAt[key] = date }
                 }
-                let items = Trash.listed(objects).map {
+                let items = Trash.listed(objects, galleries: galleries).map {
                     Item(destinationID: destination.id, entry: $0.entry, size: $0.size, deletedAt: trashedAt[$0.entry.trashKey])
                 }
                 loaded.append(Group(destination: destination, items: items, allKeys: objects.map(\.key)))

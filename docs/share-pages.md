@@ -280,6 +280,12 @@ written stays as it was, and that's only logged.
   browser). A Share as Gallery page has no such upload, so its link is closed
   instead: a `closed` page at its key, its gallery marked closed (closed by
   hand before, `<pageKey>.closed` is deleted).
+- **Deleted for good from the trash:** the page there goes with the last
+  upload in the trash whose link opens it, not with the file it's named
+  after. Until then it stays, moved next to the one of those that was
+  deleted last when its own day's folder has none of them left, so a restore
+  finds it, and is written again without the files that leave. The Trash view doesn't list it as a file. When no history entry
+  tells whose it is (deleted on another device), it stays and is listed.
 - **While it's in the trash**, a file's history entry keeps, for each gallery
   it left, `galleryPlaces`: `{ gallery, index, entry, closed }`. `index` is
   its place among the files, the ones in the trash counted, so restores in
@@ -788,7 +794,8 @@ inline only up to that size (the Mac refuses more; the desktop app has a
 ### Edit a gallery (AKT-85)
 
 The Library's gallery (records that share one `.gallery.html` page key) gets
-**Edit Gallery…**: its files in order, with Move Up/Down (and drag where the
+**Edit Gallery…**: its files in order (read from the page, so with the
+uploads its group reused, whose link opens a page of their own), with Move Up/Down (and drag where the
 platform has it), Remove (takes the file off the page; the upload stays, its
 record loses the `sharePageKey`), **Add Uploads…** (other uploads of the
 same destination from the Library), and **Set as Cover** (moves that file

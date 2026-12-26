@@ -336,11 +336,7 @@ final class GalleryKeeper {
         guard var page, !page.isExpired() else { return }
 
         let old = page.entries
-        var files = GalleryFiles(shown: old, away: (away + back).compactMap { record in
-            guard let place = record.galleryPlace(in: id), let index = place.index,
-                  let entry = place.entry.flatMap(GalleryPage.Entry.init(json:)) else { return nil }
-            return .init(entry: entry, record: record.id, place: index)
-        })
+        var files = GalleryFiles(shown: old, away: places(of: away + back, in: id))
         for file in work.lost {
             files.take(file.addresses, into: file.trashedAt == nil ? nil : holder(of: file, in: id, shared: shared))
         }
@@ -440,6 +436,89 @@ final class GalleryKeeper {
             } else {
                 try? await host.provider.delete(objectKey: key)
             }
+        }
+    }
+
+    /// Whether an upload other than `leaving` still opens the gallery, one
+    /// in the trash included.
+    func isOpened(_ id: GalleryID, besides leaving: Set<UUID>) -> Bool {
+        (context.uploads(sharePageKey: id.pageKey, destinationID: id.destinationID) + context.trashedUploads(of: id))
+            .contains { $0.ownGallery == id && !leaving.contains($0.id) }
+    }
+
+    /// Uploads in the trash are about to be deleted for good: the keys of
+    /// the gallery pages there that go with them. A page goes with the last
+    /// upload whose link opens it. Until then it stays, next to the one of
+    /// those that was deleted last, where a restore looks for it, and
+    /// without these.
+    func pagesLeaving(with records: [UploadRecord], provider: any StorageBackend) async throws -> [String] {
+        let leaving = Set(records.map(\.id))
+        var pages: [String] = []
+        for id in Set(records.compactMap(\.ownGallery)) {
+            pages += try await exclusively(id) { () async throws -> [String] in
+                let inTrash = context.trashedUploads(of: id).filter { $0.ownGallery == id }
+                func folders(_ records: [UploadRecord]) -> Set<Date> {
+                    Set(records.compactMap { $0.trashKey.flatMap(Trash.entry(forTrashKey:))?.deletedOn })
+                }
+                let staying = folders(inTrash.filter { !leaving.contains($0.id) })
+                let isOpened = isOpened(id, besides: leaving)
+                var gone: [String] = []
+                for folder in folders(inTrash) {
+                    for key in [id.pageKey, SharePages.closedKey(of: id.pageKey)] {
+                        let trashed = Trash.key(for: key, deletedAt: folder)
+                        guard try await provider.objectExists(key: trashed) else { continue }
+                        guard isOpened else {
+                            gone.append(trashed)
+                            continue
+                        }
+                        guard let next = staying.contains(folder) ? folder : staying.max() else { continue }
+                        let target = Trash.key(for: key, deletedAt: next)
+                        let isWritten = try await write(id, from: trashed, to: target, without: leaving, provider: provider)
+                        if target == trashed { continue }
+                        if isWritten {
+                            try await provider.delete(objectKey: trashed)
+                        } else {
+                            try await provider.move(from: trashed, to: target)
+                        }
+                    }
+                }
+                return gone
+            }
+        }
+        return pages
+    }
+
+    /// A gallery's page in the trash, written to `target` without the files
+    /// that are there with it: they keep their places instead, as ones
+    /// deleted before the page went. False, with nothing written, when it
+    /// lists none of `leaving` or isn't a gallery (the one Close Link leaves
+    /// at the link).
+    private func write(_ id: GalleryID, from key: String, to target: String, without leaving: Set<UUID>, provider: any StorageBackend) async throws -> Bool {
+        guard let template = around.template, let object = try await provider.getObject(key: key, maxBytes: GalleryPage.maxBytes),
+              var page = GalleryPage(html: String(decoding: object.data, as: UTF8.self)) else { return false }
+        let away = context.trashedUploads(of: id)
+        var files = GalleryFiles(shown: page.entries, away: places(of: away, in: id))
+        guard away.contains(where: { leaving.contains($0.id) && files.shows(addresses(of: $0)) }) else { return false }
+        // The ones that stay first: a file can have several history entries.
+        for record in away.filter({ !leaving.contains($0.id) }) + away.filter({ leaving.contains($0.id) }) {
+            files.take(addresses(of: record), into: record.id)
+        }
+        page.entries = files.shown
+        try await SharePagePublisher.write(page, key: target, provider: provider, template: template)
+        for (index, item) in files.items.enumerated() where item.isAway {
+            guard let record = item.record.flatMap(context.upload(id:)) else { continue }
+            record.setGalleryPlace(GalleryPlace(gallery: id, index: index, entry: item.entry.json), in: id)
+        }
+        try? context.save()
+        return true
+    }
+
+    /// The places uploads keep in a gallery.
+    private func places(of records: [UploadRecord], in id: GalleryID) -> [GalleryFiles.Away] {
+        records.compactMap { record in
+            guard let place = record.galleryPlace(in: id), let index = place.index,
+                  let entry = place.entry.flatMap(GalleryPage.Entry.init(json:)) else { return nil }
+            return .init(entry: entry, record: record.id, place: index)
         }
     }
 

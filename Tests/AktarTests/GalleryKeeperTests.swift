@@ -564,6 +564,58 @@ final class GalleryKeeperTests: XCTestCase {
         XCTAssertEqual(all, ["a.png", "b.png", "c.png"])
     }
 
+    /// Delete for Good, the way the upload manager does it.
+    private func deleteForGood(_ records: [UploadRecord]) async throws {
+        let pages = try await keeper.pagesLeaving(with: records, provider: bucket)
+        for key in try records.map({ try XCTUnwrap($0.trashKey) }) + pages { try await bucket.delete(objectKey: key) }
+        keeper.closeGaps(leaving: records)
+        for record in records { container.mainContext.delete(record) }
+    }
+
+    func testAPageInTheTrashStaysUntilItsLastFileIsDeletedForGood() async throws {
+        let monday = Date(timeIntervalSince1970: 1_797_811_200), thursday = monday.addingTimeInterval(3 * 86_400)
+        // The page is named after the first file, and goes to the trash with
+        // the last one deleted: here both are the one that leaves first.
+        for days in [[monday, monday, monday], [thursday, monday, monday]] {
+            let page = "a.png.gallery.html"
+            let records = try await gallery(["a.png", "b.png", "c.png"])
+            for index in [1, 2, 0] { try await trash(records[index], at: days[index]) }
+            let first = GalleryID(destinationID: destination.id, pageKey: page)
+            XCTAssertTrue(keeper.isOpened(first, besides: [records[0].id]))
+            try await deleteForGood([records[0]])
+            let kept = try await names(Trash.key(for: page, deletedAt: monday))
+            XCTAssertEqual(kept, [], "it went there with a.png alone")
+            try await restore(records[2])
+            let one = try await names()
+            XCTAssertEqual(one, ["c.png"])
+            try await restore(records[1])
+            let both = try await names()
+            XCTAssertEqual(both, ["b.png", "c.png"])
+
+            for record in records[1...] { try await trash(record, at: monday) }
+            try await deleteForGood([records[1], records[2]])
+            for day in [monday, thursday] {
+                let isLeft = try await bucket.objectExists(key: Trash.key(for: page, deletedAt: day))
+                XCTAssertFalse(isLeft, "gone with the last of them")
+            }
+        }
+    }
+
+    /// History sync: an upload of another device has that device's id for
+    /// the same storage.
+    func testSyncedUploadsAreFoundOnTheirStorage() async throws {
+        let mine = try await record("a.png"), synced = try await record("a.png"), other = try await record("a.png")
+        let elsewhere = UUID()
+        synced.destinationID = elsewhere
+        other.destinationID = UUID()
+        let isThere = { [id = destination.id] in $0 == id || $0 == elsewhere }
+        let context = container.mainContext
+        XCTAssertEqual(Set(context.uploads(key: "a.png", where: isThere).map(\.id)), [mine.id, synced.id])
+        synced.trashedAt = .now
+        XCTAssertEqual(context.uploads(key: "a.png", where: isThere).map(\.id), [mine.id])
+        XCTAssertEqual(context.trashedUploads(where: isThere).map(\.id), [synced.id])
+    }
+
     func testARestoreUnderAnotherNameGetsItsNewLink() async throws {
         let records = try await gallery(["a.png", "b.png"])
         try await trash(records[1])

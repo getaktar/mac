@@ -59,7 +59,17 @@ final class TrashTests: XCTestCase {
             BucketObject(key: ".aktar-trash/odd/c.txt", size: 2, lastModified: nil),
         ]
         XCTAssertEqual(Trash.listed(objects).map(\.entry.originalKey), ["b.txt", "page.html", "a.png"])
-        XCTAssertTrue(Trash.isCompanion(".aktar-trash/x/a.png.gallery.html", of: ".aktar-trash/x/a.png"))
+        XCTAssertTrue(Trash.isCompanion(".aktar-trash/x/a.png.html", of: ".aktar-trash/x/a.png"))
+        XCTAssertFalse(Trash.isCompanion(".aktar-trash/x/a.png.gallery.html", of: ".aktar-trash/x/a.png"), "its whole group's")
+    }
+
+    /// The first file of a group is gone for good: the page the others open
+    /// isn't a file of its own.
+    func testListingHidesTheGalleriesOfFilesInTheTrash() {
+        let objects = ["b.png", "a.png.gallery.html", "a.png.gallery.html.closed", "c.png.gallery.html"].map {
+            BucketObject(key: ".aktar-trash/2026-12-01/" + $0, size: 1, lastModified: nil)
+        }
+        XCTAssertEqual(Trash.listed(objects, galleries: ["a.png.gallery.html"]).map(\.entry.originalKey), ["b.png", "c.png.gallery.html"])
     }
 
     func testLifecycleRule() {

@@ -105,13 +105,19 @@ Actions:
   without a record. Bucket thumbnails aren't made again in v1 (the Library
   keeps its local ones; the bucket browser shows the file without one).
 - **Delete for Good** (confirm: "Delete <n> files for good? This can't be
-  undone."): deletes the objects; their records are removed.
+  undone."): deletes the objects, with their own share pages and captions;
+  their records are removed. A gallery's page goes with the last of its
+  uploads (share-pages.md, "Deleted for good from the trash").
 - **Empty Trash** (same confirmation with the count): every object under
   `.aktar-trash/` of that destination.
 
 A record whose trash object is gone (the 30 days passed, or it was emptied on
 another device) is removed the next time the Trash view lists that
 destination.
+
+A record that came by history sync can have another device's id for the same
+storage (history-sync.md, "Destination references"). Deleting, listing and
+restoring go by the storage it resolves to, not by the id alone.
 
 ## Bucket browser and local API
 

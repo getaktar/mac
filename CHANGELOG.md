@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Deleting one file of a group for good from the Trash no longer deletes the
+  gallery page the group's other files share. It goes with the last of them.
+- With Trash on, deleting an upload that came from another device with History
+  Sync takes it out of the history. The file went to the trash, but its entry
+  stayed, and the Trash didn't restore it with its details.
+- When a gallery's page can't be read, Edit Gallery says so instead of opening
+  without the uploads the group reused from before, which saving then took off
+  the page.
+
 ## [0.37.0] - 2026-12-25
 
 ### Changed

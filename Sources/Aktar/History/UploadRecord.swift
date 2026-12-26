@@ -237,4 +237,19 @@ extension ModelContext {
         )
         return (try? fetch(descriptor)) ?? []
     }
+
+    /// Of the object at `key` on the storage that `isThere` tells by a
+    /// destination's id. One that came by history sync keeps the id its own
+    /// device has for that storage (docs/history-sync.md, "Destination
+    /// references"), so asking for this Mac's id alone misses it.
+    func uploads(key: String, where isThere: (UUID) -> Bool) -> [UploadRecord] {
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.objectKey == key && $0.trashedAt == nil })
+        return ((try? fetch(descriptor)) ?? []).filter { isThere($0.destinationID) }
+    }
+
+    /// In the trash of the storage that `isThere` tells, as above.
+    func trashedUploads(where isThere: (UUID) -> Bool) -> [UploadRecord] {
+        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.trashedAt != nil })
+        return ((try? fetch(descriptor)) ?? []).filter { isThere($0.destinationID) }
+    }
 }

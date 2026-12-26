@@ -3,6 +3,25 @@ import Foundation
 /// The bucket's trash (docs/trash.md): deletes that go there first, and
 /// what the Trash view does with them.
 extension UploadManager {
+    // MARK: - History entries
+
+    /// The history entries of the object at `key`, ones that came by history
+    /// sync from another device included.
+    private func uploads(ofKey key: String, on destination: DestinationConfig) -> [UploadRecord] {
+        repository.modelContext.uploads(key: key) { destinationStore.destination(id: $0)?.id == destination.id }
+    }
+
+    /// The ones in the destination's trash, synced ones included.
+    func trashedUploads(on destination: DestinationConfig) -> [UploadRecord] {
+        var isThere: [UUID: Bool] = [:]
+        return repository.modelContext.trashedUploads { id in
+            if let known = isThere[id] { return known }
+            let answer = destinationStore.destination(id: id)?.id == destination.id
+            isThere[id] = answer
+            return answer
+        }
+    }
+
     // MARK: - Moving to the trash
 
     /// An upload deleted with Trash on: its file (and its page, unless
@@ -30,7 +49,7 @@ extension UploadManager {
             try? await provider.move(from: vtt, to: Trash.key(for: vtt, deletedAt: now))
         }
         RemoteThumbnailLoader.shared.forget(destinationID: destination.id, key: key)
-        for entry in repository.records(key: key, destinationID: destination.id) {
+        for entry in uploads(ofKey: key, on: destination) {
             // Its limited copies close (docs/aktar-edge.md, E2).
             closeLimitedCopies(of: entry, destination: destination, provider: provider)
             entry.trashedAt = now
@@ -54,7 +73,7 @@ extension UploadManager {
             try await deleteLimitedObject(key: key, destination: destination, provider: provider)
             return
         }
-        if let newest = repository.records(key: key, destinationID: destination.id).max(by: { $0.createdAt < $1.createdAt }) {
+        if let newest = uploads(ofKey: key, on: destination).max(by: { $0.createdAt < $1.createdAt }) {
             try await moveToTrash(newest, destination: destination, provider: provider)
             return
         }
@@ -108,11 +127,11 @@ extension UploadManager {
             token = page.nextContinuationToken
         } while token != nil
         let keys = Set(objects.map(\.key))
-        let gone = repository.trashedRecords(destinationID: destination.id).filter { !keys.contains($0.trashKey ?? "") }
+        let gone = trashedUploads(on: destination).filter { !keys.contains($0.trashKey ?? "") }
         let going = Set(gone.map(\.id))
         galleries.closeGaps(leaving: gone)
         for record in gone {
-            forgetOnEdge(record, pageGone: pageGoesWith(record, alsoGoing: going), destination: destination, provider: provider)
+            forgetOnEdge(record, pageGone: pageLeavesTrash(with: record, alsoGoing: going), destination: destination, provider: provider)
             repository.delete(record)
         }
         return objects
@@ -136,7 +155,7 @@ extension UploadManager {
     func restoreFromTrash(_ entry: Trash.Entry, to key: String, destination: DestinationConfig) async throws {
         let provider = try trashProvider(destination)
         try await provider.move(from: entry.trashKey, to: key)
-        let records = repository.trashedRecords(destinationID: destination.id).filter { $0.trashKey == entry.trashKey }
+        let records = trashedUploads(on: destination).filter { $0.trashKey == entry.trashKey }
         // The page that went with it, at its own key (a renamed restore
         // keeps the page where the link points).
         let pageKeys = Set(records.compactMap(\.sharePageKey).filter { !SharePages.isGalleryKey($0) })
@@ -173,20 +192,29 @@ extension UploadManager {
         await galleries.update(restored: records.map { .init(recordID: $0.id, trashKey: entry.trashKey) })
     }
 
+    /// Whether a record's page is gone once the record is: a gallery's isn't
+    /// while another upload in the trash opens it.
+    private func pageLeavesTrash(with record: UploadRecord, alsoGoing: Set<UUID>) -> Bool {
+        if let gallery = record.ownGallery, galleries.isOpened(gallery, besides: alsoGoing) { return false }
+        return pageGoesWith(record, alsoGoing: alsoGoing)
+    }
+
     /// Delete for Good and Empty Trash: the objects (and the pages that
-    /// went with them) and their history entries.
+    /// went with them) and their history entries. A gallery's page goes with
+    /// the last of its uploads.
     func deleteFromTrash(_ keys: [String], destination: DestinationConfig) async throws {
         guard !keys.isEmpty else { return }
         let provider = try trashProvider(destination)
-        try await provider.delete(objectKeys: keys)
         let gone = Set(keys)
-        let records = repository.trashedRecords(destinationID: destination.id).filter { gone.contains($0.trashKey ?? "") }
+        let records = trashedUploads(on: destination).filter { gone.contains($0.trashKey ?? "") }
+        let pages = try await galleries.pagesLeaving(with: records, provider: provider)
+        try await provider.delete(objectKeys: keys + pages.filter { !gone.contains($0) })
         let going = Set(records.map(\.id))
         galleries.closeGaps(leaving: records)
         for record in records {
             shortLinks.cleanUpAfterFileDeleted(uploadID: record.id, destination: destination, filename: record.localFilename)
             // What Edge kept about it under its own key goes too.
-            forgetOnEdge(record, pageGone: pageGoesWith(record, alsoGoing: going), destination: destination, provider: provider)
+            forgetOnEdge(record, pageGone: pageLeavesTrash(with: record, alsoGoing: going), destination: destination, provider: provider)
             repository.delete(record)
         }
     }

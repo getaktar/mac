@@ -297,8 +297,14 @@ struct EditGalleryMenuItem: View {
                 let manager = appState.uploadManager
                 let appState = appState
                 Task {
-                    if let target = await manager.galleryEditTarget(for: record) {
+                    do {
+                        guard let target = try await manager.galleryEditTarget(for: record) else { return }
                         EditGalleryWindowController.shared.show(target, appState: appState)
+                    } catch {
+                        let alert = NSAlert()
+                        alert.messageText = String(localized: "Edit Gallery")
+                        alert.informativeText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                        alert.runModal()
                     }
                 }
             }

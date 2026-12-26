@@ -118,16 +118,21 @@ enum Trash {
     /// docs/local-transcripts.md).
     static let companionSuffixes = [".html", ".gallery.html", ".html.closed", ".gallery.html.closed", ".vtt"]
 
+    /// Whether `key` leaves the trash for good with the file at `fileKey`.
+    /// Not a gallery's page: that's its whole group's, whichever file it's
+    /// named after (`GalleryKeeper.pagesLeaving`).
     static func isCompanion(_ key: String, of fileKey: String) -> Bool {
-        companionSuffixes.contains { key == fileKey + $0 }
+        companionSuffixes.contains { !$0.hasPrefix(".gallery.") && key == fileKey + $0 }
     }
 
     /// What the Trash view lists: everything but the pages of files that
-    /// are listed too, newest delete first.
-    static func listed(_ objects: [BucketObject]) -> [(entry: Entry, size: Int64)] {
+    /// are listed too, newest delete first. `galleries`: the page keys of
+    /// the galleries that files in the trash open.
+    static func listed(_ objects: [BucketObject], galleries: Set<String> = []) -> [(entry: Entry, size: Int64)] {
         let keys = Set(objects.map(\.key))
         return objects.compactMap { object -> (Entry, Int64)? in
             guard let entry = entry(forTrashKey: object.key) else { return nil }
+            if galleries.contains(entry.originalKey) || galleries.contains(where: { SharePages.closedKey(of: $0) == entry.originalKey }) { return nil }
             for suffix in companionSuffixes where object.key.hasSuffix(suffix) {
                 if keys.contains(String(object.key.dropLast(suffix.count))) { return nil }
             }
