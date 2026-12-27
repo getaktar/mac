@@ -404,6 +404,7 @@ targets:
       - path: Sources/Aktar/Thumbnails/BucketThumbnails.swift
       - path: Sources/Aktar/Upload/NotificationService.swift
       - path: Sources/Aktar/Clipboard/ClipboardText.swift
+      - path: Sources/Aktar/Upload/NoteDraft.swift
       - path: Sources/Aktar/Clipboard/ClipboardSnapshot.swift
       - path: Sources/Aktar/Upload/RemoteDownload.swift
       - path: Sources/Aktar/Upload/UploadOutbox.swift

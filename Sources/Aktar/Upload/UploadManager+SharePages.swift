@@ -36,6 +36,7 @@ extension UploadManager {
         // A limited upload never gets one (docs/aktar-edge.md, E2).
         if job.input.edgeLimit != nil || job.input.objectKey.map(EdgeLimits.isLimited) == true { return false }
         if job.input.replacing != nil { return replacedPageKey(of: job) != nil }
+        if job.input.isNote { return destination.encryption == nil && destination.capabilities.sharePages }
         return destination.writesSharePages && job.input.watch == nil && job.input.group == nil
             && job.input.request == nil && job.input.objectKey == nil && job.input.folderKey == nil
             && !job.input.isUnattended && !job.isWaitedFor

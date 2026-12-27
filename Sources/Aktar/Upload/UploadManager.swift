@@ -2159,7 +2159,7 @@ extension UploadManager {
     /// Waits until the job succeeds, fails or is cancelled. One that ended
     /// without succeeding is dismissed: whoever waited reports it, and its
     /// staged file may be gone, so it couldn't be retried.
-    private func settle(_ job: UploadJob) async -> UploadWaitResult {
+    func settle(_ job: UploadJob) async -> UploadWaitResult {
         while true {
             switch job.state {
             case .succeeded:

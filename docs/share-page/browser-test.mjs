@@ -47,7 +47,24 @@ put('/data.csv', 'text/csv', 'name,size\n"a, b.png",12\nc.txt,3\n');
 put('/clip.mp4', 'video/mp4', readFileSync(join(dir, 'clip.mp4')));
 const created = new Date().toISOString();
 const md = '# Title\n\nSome **bold** and `code` and [a link](https://example.com) and [bad](javascript:alert(1)).\n\n| a | b |\n|---|---|\n| 1 | x\\|y |\n\n- one\n- [x] two\n\n```js\nlet x = 1;\n```\n\n<script>alert(1)</script>\n';
+// A report as an AI agent writes one: inline style and script, a link to its own heading, a link elsewhere,
+// and what must not work: reaching the page around it, its storage, a script from another address, a form.
+const reportHTML = (extra = '') => `<!doctype html><html><head><title>Report</title><style>h1{color:rgb(1,2,3)}</style></head><body>
+<h1>Q4 report</h1><p><a id="toc" href="#end">End</a> <a id="out" href="https://example.com/">Site</a></p><canvas id="c"></canvas><div style="height:3000px"></div><h2 id="end">End</h2>
+<script>
+var r = { ran: true, origin: self.origin, referrer: document.referrer };
+try { r.parent = parent.document.title; } catch (e) { r.parent = 'blocked'; }
+try { r.hash = parent.location.hash; } catch (e) { r.hash = 'blocked'; }
+try { localStorage.setItem('a', '1'); r.storage = 'open'; } catch (e) { r.storage = 'blocked'; }
+try { r.cookie = document.cookie; } catch (e) { r.cookie = 'blocked'; }
+try { top.location = 'about:blank'; r.top = 'open'; } catch (e) { r.top = 'blocked'; }
+window.result = r;
+</script><script src="${base}/evil.js"></script>${extra}</body></html>`;
+put('/evil.js', 'text/javascript', 'window.evil = true;');
+put('/big.html', 'text/html', reportHTML('<!--' + 'x'.repeat(3e6) + '-->'));
 const pages = {
+  'report.html': buildPage({ kind: 'text', lang: 'en', created, files: [{ name: 'q4.html', url: `${base}/q4.html`, size: 900, type: 'text/html' }], text: reportHTML(), syntax: 'html' }),
+  'report-big.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'big.html', url: `${base}/big.html`, size: 3000900, type: 'text/html' }] }),
   'file-audio.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'tone.wav', url: `${base}/tone.wav`, size: 16044, type: 'audio/wav' }] }),
   'file-video.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'clip.mp4', url: `${base}/clip.mp4`, size: 9000, type: 'video/mp4', thumb: `${base}/shot.png`, captions: [{ url: `${base}/subs.vtt`, lang: 'en', label: 'English' }], chapters: `${base}/chapters.vtt` }] }),
   'file-csv.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'data.csv', url: `${base}/data.csv`, size: 40, type: 'text/csv' }] }),
@@ -108,6 +125,41 @@ assert.equal(await page.$eval('.md input[type=checkbox]', (c) => c.checked), tru
 await page.click('xpath/.//button[text()="Source"]');
 assert.ok(await page.$('pre'));
 ok('Markdown renders safely and toggles to source');
+
+// An HTML file is shown as a page, cut off from the page around it.
+const errorsBefore = errors.length;
+for (const name of ['report.html#k=secret', 'report-big.html#k=secret']) {
+  await go(name);
+  const handle = await page.waitForSelector('iframe.report');
+  assert.equal(await handle.evaluate((f) => f.getAttribute('sandbox')), 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+  const frame = await handle.contentFrame();
+  await frame.waitForFunction(() => window.result);
+  assert.deepEqual(await frame.evaluate(() => window.result), { ran: true, origin: 'null', referrer: '', parent: 'blocked', hash: 'blocked', storage: 'blocked', cookie: 'blocked', top: 'blocked' });
+  assert.equal(await frame.evaluate(() => window.evil), undefined, 'no script from another address');
+  assert.equal(await frame.$eval('h1', (h) => getComputedStyle(h).color), 'rgb(1, 2, 3)');
+  assert.equal(await frame.evaluate(() => document.compatMode), 'CSS1Compat');
+  await frame.$eval('#toc', (a) => a.click());
+  await frame.waitForFunction(() => scrollY > 1000);
+  assert.ok((await handle.boundingBox()).width > 700, 'as wide as the window');
+  const opened = new Promise((r) => browser.once('targetcreated', r));
+  await frame.evaluate(() => scrollTo(0, 0));
+  await (await frame.$('#out')).click();
+  assert.equal((await opened).url(), 'https://example.com/');
+  await (await (await opened).page())?.close();
+  assert.equal(new URL(page.url()).pathname, '/' + name.split('#')[0], 'the page itself stays');
+}
+errors.length = errorsBefore; // the refusals above are logged as errors
+await go('report.html');
+assert.equal(await page.$eval('meta[name=description]', (m) => m.content), '900 B \u00b7 HTML');
+await page.click('xpath/.//button[text()="Source"]');
+assert.equal(await page.$('iframe'), null);
+assert.match(await page.$eval('pre', (p) => p.textContent), /^<!doctype html>/);
+await page.click('xpath/.//button[text()="Formatted"]');
+await page.waitForSelector('iframe.report');
+await go('report.html?embed=1');
+assert.equal(await page.$eval('iframe.report', (f) => Math.round(f.getBoundingClientRect().height)), await page.evaluate(() => innerHeight));
+errors.length = errorsBefore;
+ok('HTML report: shown as a page, sandboxed, its own links work, Source');
 
 await go('gallery.html');
 await page.click('a.tile');

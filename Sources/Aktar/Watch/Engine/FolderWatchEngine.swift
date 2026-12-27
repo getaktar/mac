@@ -316,6 +316,9 @@ final class FolderWatchEngine {
     /// guard once the window closes.
     @ObservationIgnored private var goneBatch: [String] = []
     @ObservationIgnored private var goneBatchDeadline: Date?
+    /// When uploads were deleted without asking, for as long as
+    /// `deletionSpan`: they count toward the large-deletion guard.
+    @ObservationIgnored private var unaskedDeletes: [Date] = []
     @ObservationIgnored private var deleteBatches: [UUID: DeleteBatch] = [:]
     @ObservationIgnored private var nextSafetyScan: Date?
     @ObservationIgnored private var nextNetworkPoll: Date?
@@ -876,8 +879,8 @@ final class FolderWatchEngine {
             dueDeletes = deleteDue.filter { $0.value <= now.addingTimeInterval(timing.batchWindow) }.map(\.key)
         }
         // The large-deletion guard always looks at deletions before any of
-        // them runs.
-        if let goneBatchDeadline, goneBatchDeadline <= now || dueDeletes.contains(where: goneBatch.contains) {
+        // them runs, the newest ones included.
+        if let goneBatchDeadline, goneBatchDeadline <= now || !dueDeletes.isEmpty {
             self.goneBatchDeadline = nil
             flushGoneBatch()
         }
@@ -1366,6 +1369,11 @@ final class FolderWatchEngine {
                     ? entry.handledAt.addingTimeInterval(timing.retryDelay(afterAttempts: entry.attempts))
                     : (entry.goneAt ?? now).addingTimeInterval(timing.deleteGrace)
                 deleteDue[entry.relativePath] = max(due, now)
+                // Aktar quit before the guard looked at it.
+                if entry.remoteDelete == .scheduled, entry.attempts == 0 {
+                    goneBatch.append(entry.relativePath)
+                    goneBatchDeadline = now
+                }
             case .awaitingConfirmation:
                 heldDeletes.insert(entry.relativePath)
             case .none:
@@ -1376,13 +1384,23 @@ final class FolderWatchEngine {
 
     /// The window for deletions found together closed. Too many at once (or
     /// most of the folder) look like a folder emptied by mistake or a disk
-    /// problem, so their uploads wait for the user.
+    /// problem, so their uploads wait for the user. Deletions rarely arrive
+    /// all together, so earlier ones count too: those still waiting out the
+    /// grace period, which are then held as well, and those already deleted
+    /// within `deletionSpan`.
     private func flushGoneBatch() {
-        let batch = goneBatch.filter { deleteDue[$0] != nil }
+        let found = goneBatch.contains { deleteDue[$0] != nil }
         goneBatch = []
+        guard found else { return }
+        let batch = ledger.entries(folderID: folder.id, state: .gone)
+            .filter { $0.remoteDelete == .scheduled && $0.attempts == 0 && deleteDue[$0.relativePath] != nil }
+            .map(\.relativePath)
         guard !batch.isEmpty else { return }
-        let uploaded = ledger.count(folderID: folder.id, state: .uploaded) + batch.count
-        let large = batch.count > timing.largeDeletion || (batch.count >= 10 && batch.count * 2 > uploaded)
+        let start = Date().addingTimeInterval(-timing.deletionSpan)
+        unaskedDeletes.removeAll { $0 < start }
+        let count = batch.count + unaskedDeletes.count
+        let uploaded = ledger.count(folderID: folder.id, state: .uploaded) + count
+        let large = count > timing.largeDeletion || (count >= 10 && count * 2 > uploaded)
         guard large || !heldDeletes.isEmpty else { return }
         for path in batch { deleteDue[path] = nil }
         heldDeletes.formUnion(batch)
@@ -1453,6 +1471,7 @@ final class FolderWatchEngine {
             deletesRunning.insert(path)
             let folderID = folder.id
             let firstTry = entry.attempts == 0
+            if firstTry, entry.remoteDelete == .scheduled { unaskedDeletes.append(Date()) }
             Task {
                 let outcome = await self.uploader.deleteUpload(key: key, destinationID: destinationID, folderID: folderID)
                 self.finishDelete(path, outcome: outcome, batchID: batchID, firstTry: firstTry)

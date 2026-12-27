@@ -25,6 +25,10 @@ struct WatchTiming: Sendable {
     var deleteGrace: TimeInterval = 3
     /// More deletions than this at once need a confirmation.
     var largeDeletion = 50
+    /// Deletions this close together count as one: a slow computer, a
+    /// network volume or an app deleting one file after another reports
+    /// them bit by bit.
+    var deletionSpan: TimeInterval = 60
     /// How long the ledger remembers a deleted file.
     var goneRetention: TimeInterval = 86_400
     /// Waits before retrying an upload that failed on the network.

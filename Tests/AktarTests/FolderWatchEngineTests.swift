@@ -493,7 +493,10 @@ final class FolderWatchEngineTests: XCTestCase {
     }
 
     func testLargeDeletionIsHeldForConfirmation() async throws {
-        let engine = makeEngine {
+        // A slow CI runner can report 12 deletions a second apart.
+        var timing = self.timing
+        timing.deleteGrace = 4
+        let engine = makeEngine(timing: timing) {
             $0.onDelete = .deleteRemote
             $0.confirmDelete = false
         }
@@ -509,6 +512,46 @@ final class FolderWatchEngineTests: XCTestCase {
         engine.confirmPendingDeletes()
         await waitUntil { self.uploader.deletedKeys.count == 12 }
         XCTAssertEqual(engine.awaitingDeleteConfirmation, 0)
+    }
+
+    /// Deletions reported in two parts: the first part alone isn't large.
+    func testLargeDeletionInTwoPartsIsHeldTogether() async throws {
+        var timing = self.timing
+        timing.deleteGrace = 4
+        let engine = makeEngine(timing: timing) {
+            $0.onDelete = .deleteRemote
+            $0.confirmDelete = false
+        }
+        engine.start()
+        for index in 0..<12 { try write("file-\(index).txt", "content \(index)") }
+        await waitUntil { self.recorder.uploads.count == 12 }
+        for index in 0..<4 { try remove("file-\(index).txt") }
+        await waitUntil { engine.deletingCount == 4 }
+        await settle(1)
+        XCTAssertEqual(engine.awaitingDeleteConfirmation, 0)
+        for index in 4..<12 { try remove("file-\(index).txt") }
+        await waitUntil { engine.awaitingDeleteConfirmation == 12 }
+        XCTAssertTrue(uploader.deletedKeys.isEmpty)
+    }
+
+    /// The first part is already deleted: it still counts, so the rest is
+    /// asked about.
+    func testDeletionsJustRunCountTowardALargeOne() async throws {
+        let engine = makeEngine {
+            $0.onDelete = .deleteRemote
+            $0.confirmDelete = false
+        }
+        engine.start()
+        for index in 0..<12 { try write("file-\(index).txt", "content \(index)") }
+        await waitUntil { self.recorder.uploads.count == 12 }
+        for index in 0..<4 { try remove("file-\(index).txt") }
+        await waitUntil { self.uploader.deletedKeys.count == 4 }
+        for index in 4..<12 { try remove("file-\(index).txt") }
+        await settle(2)
+        // 4 + 8 of 12: held, except what a slow event stream let through
+        // before there were ten.
+        XCTAssertLessThan(uploader.deletedKeys.count, 10)
+        XCTAssertEqual(engine.awaitingDeleteConfirmation, 12 - uploader.deletedKeys.count)
     }
 
     func testKeepingALargeDeletionDeletesNothing() async throws {

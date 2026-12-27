@@ -69,6 +69,9 @@ enum AktarScenes {
             // Aktar Edge's download limits (docs/aktar-edge.md, E2): shown
             // when a destination has Edge.
             CommandGroup(after: .newItem) {
+                Button("New Note\u{2026}") { NoteWindowController.shared.show(appState: appDelegate.appState) }
+                    .keyboardShortcut("n")
+                    .disabled(appDelegate.appState.destinationStore.destinations.isEmpty)
                 if appDelegate.appState.uploadManager.edgeLimitDestination != nil {
                     Button("Upload with a Download Limit\u{2026}") { EdgeLinkActions.uploadWithLimit(appState: appDelegate.appState) }
                 }

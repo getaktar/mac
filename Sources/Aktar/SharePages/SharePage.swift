@@ -294,7 +294,7 @@ enum SharePages {
         case .file, .text:
             let file = files.first
             title = file?.name ?? ""
-            if page.kind == .text, let text = page.text, !text.isEmpty {
+            if page.kind == .text, page.syntax != "html", let text = page.text, !text.isEmpty {
                 description = excerpt(text)
             } else {
                 description = [formatSize(file?.size ?? 0), extensionLabel(file?.name ?? "")]

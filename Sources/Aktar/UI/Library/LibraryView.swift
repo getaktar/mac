@@ -1655,6 +1655,13 @@ struct TextFilePreview: View {
     }
 }
 
+/// Markdown as the previews show it (New Note's preview too).
+struct MarkdownText: View {
+    let text: String
+
+    var body: some View { MarkdownBlocksView(blocks: MarkdownParser.parse(text)) }
+}
+
 /// A minimal Markdown renderer. Foundation's `AttributedString(markdown:)`
 /// parses inline styling (bold, links, code spans) fine, but flattening a
 /// whole document into one `Text` loses block structure entirely: headings

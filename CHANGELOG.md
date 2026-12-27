@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- New Note (the menu bar panel's More menu, File > New Note): write Markdown
+  with a live preview, or plain text, and share it as a page. The draft is
+  kept, and sharing it again updates the page at the same link.
+- An HTML file's share page shows it as a page instead of as its source: a
+  report from an AI agent, say, opens in the browser. It runs in a sandbox,
+  cut off from your bucket's other files; Source shows the code. Scripts and
+  styles have to be in the file itself.
+
+### Changed
+
+- Estimated costs in Statistics use Cloudflare R2's price from January 1,
+  2027 ($0.0185 per GB-month). Subscriptions from before that pay $0.015
+  until March 15, 2027.
+
+### Fixed
+
+- A watched folder that deletes uploads with their files asks about a large
+  deletion also when it comes in bit by bit: files deleted one after another
+  within a minute count as one. Some could be deleted from the bucket without
+  asking.
+- SFTP and SCP: about 1 in 256 ECDSA keys was refused with "The private key
+  can't be read."
+
 ## [0.37.1] - 2026-12-26
 
 ### Fixed

@@ -77,7 +77,7 @@ export function headFor(page) {
   } else {
     const [file] = page.files;
     title = file.name;
-    description = page.kind === 'text' && page.text
+    description = page.kind === 'text' && page.text && page.syntax !== 'html'
       ? excerpt(page.text)
       : [formatSize(file.size), extensionLabel(file.name)].filter(Boolean).join(' \u00b7 ');
     image = file.ogImage || null;

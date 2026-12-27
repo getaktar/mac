@@ -147,6 +147,9 @@ struct MenuBarView: View {
                 Button("Request Files\u{2026}") { RequestFilesWindowController.shared.show(appState: appState) }
             }
             Button("Requests") { openAppWindow("library") }
+            if !appState.destinationStore.destinations.isEmpty {
+                Button("New Note\u{2026}") { NoteWindowController.shared.show(appState: appState) }
+            }
             if !appState.uploadManager.shareOnceDestinations().isEmpty {
                 Button("Share Text Once\u{2026}") { ShareOnceWindowController.shared.show(appState: appState) }
             }

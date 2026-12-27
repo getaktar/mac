@@ -46,8 +46,9 @@ language (17 languages, built in), and has a strict CSP in a meta tag. It is
 uploaded with `Content-Type: text/html; charset=utf-8` and **no**
 `Content-Disposition` (it must open in the browser). This is the one place
 Aktar writes HTML that opens inline: files users upload keep their
-`attachment` rule (HTML, SVG, XML, JS), and the page never embeds those (no
-iframe, only a download button). The page must not be cached for long: send
+`attachment` rule (HTML, SVG, XML, JS), and the page never embeds those,
+except an HTML file, which it shows in a sandboxed frame ("HTML files as
+pages" in part 6). The page must not be cached for long: send
 `Cache-Control: public, max-age=60` (it's rewritten on Replace File).
 
 ### Data (`{{DATA}}`, version 1)
@@ -735,6 +736,34 @@ instead and doesn't burn.
   rule must allow `DELETE` from the page's origin (as Request Files does for
   `PUT`).
 
+### HTML files as pages (December 2026)
+
+An HTML file's link downloads it (its `attachment` rule), which is no use for
+a report an AI agent wrote. Its share page shows it as the page it is, with
+**Source** for the code. A text page with `syntax` `html` has the text in the
+data (up to 256 KB); a `file` page fetches it (up to 10 MB). The head's
+description is the size and type, as for a file: the first 200 characters of
+HTML say nothing.
+
+The frame is `<iframe sandbox="allow-scripts allow-popups
+allow-popups-to-escape-sandbox">` with a `blob:` address:
+
+- No `allow-same-origin`: the document has an origin of its own, so it can't
+  read the page around it, the page's address (an encrypted link's `#k=`
+  included), cookies or storage of the bucket's domain, or other files there.
+- No forms, no dialogs, no leaving the frame (`allow-top-navigation`).
+- A `blob:` document inherits the page's CSP: inline scripts and styles run
+  and `data:` fonts load, but scripts, styles and fonts from other sites
+  don't (images and media do). So a report has to be self-contained; the
+  MCP server's `upload_file` says so to agents. Opening the CSP to CDNs
+  would open it for the page's own script too, which is why it stays.
+- `blob:` rather than `srcdoc`, whose links to its own headings (`#end`)
+  resolve against the page around it. A short script added at the end opens
+  the document's other links in a new tab, since most sites refuse frames.
+
+`aktar upload report.html --page` and the MCP server's `upload_file` with
+`sharePage: true` upload the file, make its page and return the page's link.
+
 ## 7. App side of part 6 (December 2026)
 
 What the apps write so the page features above show up. Same rules on Mac,
@@ -895,6 +924,34 @@ Chrome (heading and `<title>`, numbers in the accent colour, notes as text
 with their line breaks, lightbox number and note) and that an older
 gallery has no numbers or notes. The template stays one file with the
 same bytes on every platform.
+
+## 9. New Note (December 2026)
+
+A window (a screen on phones) to write Markdown or plain text and share it
+as a text page, for what would otherwise be pasted from another app. In the
+panel's More menu, the Mac's File menu (Command-N) and the phones' More menu.
+
+- Name, Markdown or Plain Text, the text, and for Markdown a live preview
+  (the previews' own renderer: no tables; the page shows them).
+- One draft, kept on the device as it's typed (Mac:
+  `Application Support/Aktar/note-draft.json`, desktop: the window's
+  `localStorage`, phones: the key-value store) until **New Note** starts
+  another; it asks first when there's something not shared yet.
+- **File name**: the typed name, or the first line that has words, without a
+  leading `#`, list or quote mark; `/ \ : * ? " < > |`, backticks and control
+  characters become spaces, spaces are joined, dots and spaces at the ends go,
+  60 characters at most; `note` when nothing's left. A typed extension that a
+  text page knows stays (`deploy.sh`); otherwise `.md` or `.txt` is added.
+  The three apps' tests share one table.
+- **Create Link** is a normal upload (path template, Delete after, short
+  links, history, the sensitive info check, the password prompt) that gets a
+  share page whatever the destination's Share Page says, when the destination
+  can hold pages and doesn't encrypt; an encrypted destination makes its own
+  page. The page's link is copied.
+- **Update**, once it's shared: Replace File with the new text, so the file
+  and its page are written again at the same link (the page is cached for a
+  minute). The name, format and destination are fixed then. When the upload
+  was deleted, or is encrypted, sharing makes a new one.
 
 ## Testing
 

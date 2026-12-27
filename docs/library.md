@@ -498,7 +498,7 @@ Values (list prices read on 2026-12-06; cheapest standard/hot tier):
 
 | Preset / service | currency | perGBMonth | free / included / minimum | Source |
 |---|---|---|---|---|
-| `cloudflareR2` | USD | 0.015 | freeGB 10; egress free | developers.cloudflare.com/r2/pricing/ |
+| `cloudflareR2` | USD | 0.0185 (read 2026-12-27; from 2027-01-01, existing subscriptions 0.015 until 2027-03-15) | freeGB 10; egress free; note says so | developers.cloudflare.com/r2/pricing/ |
 | `amazonS3` | USD | 0.023 | none (S3 Standard, us-east-1, first 50 TB; other regions differ); egress about 0.09/GB after 100 GB free | aws.amazon.com/s3/pricing/ and AWS's price JSON (b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/s3/USD/current/s3.json) |
 | `backblazeB2` | USD | 0.00695 | freeGB 10; egress free up to 3x stored | backblaze.com/cloud-storage/pricing |
 | `digitalOceanSpaces` | USD, GiB | 0.02 | baseMonthly 5, includedGB 250; 1 TiB egress included | digitalocean.com/pricing/spaces-object-storage |

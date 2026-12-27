@@ -88,6 +88,9 @@ struct UploadInput: Sendable {
     /// notification, short link, share page or Delete After), with the
     /// service's date as the record's.
     var imported: ImportedUpload? = nil
+    /// Written in New Note (docs/share-pages.md, part 9): gets a share page
+    /// whatever the destination's Share Page says, when it can hold one.
+    var isNote = false
 
     /// Collected rather than shared: a file request's file, or one
     /// imported from another service. Nothing is copied or announced.
@@ -113,6 +116,7 @@ struct UploadInput: Sendable {
         copy.movingFrom = movingFrom
         copy.edgeLimit = edgeLimit
         copy.imported = imported
+        copy.isNote = isNote
         return copy
     }
 }
