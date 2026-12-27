@@ -14,8 +14,8 @@ it is.
 
 ## Setting
 
-Mac: General > Capture tool > "Capture with". Windows and Linux: General >
-Capture. A menu of the tools this platform supports, Aktar's own first. Aktar's
+Mac: Screenshots > Capture tool > "Capture with". Windows and Linux:
+Screenshots > "Capture with". A menu of the tools this platform supports, Aktar's own first. Aktar's
 own is the default for new installs; an install from before it keeps the
 system tool unless it picked another (Mac: an install whose history store
 already exists at launch counts as existing; see docs/capture-editor.md,

@@ -6,13 +6,15 @@
 
 <p align="center"><strong>Your files. Your storage. One shortcut away.</strong></p>
 
-A macOS menu bar app for uploading files to your own S3-compatible storage.
-Drag a file, paste from the clipboard, or drop it anywhere in the app, and
-get a public link back on your clipboard.
+A macOS menu bar app that uploads files to storage you own and copies the
+link. Drag a file, paste from the clipboard, capture or record the screen, and
+the link is on your clipboard. More on [getaktar.com](https://getaktar.com),
+with [setup guides](https://getaktar.com/guides/).
 
 ## Features
 
-- Lives in the menu bar (`LSUIElement`, no Dock icon)
+- Lives in the menu bar; the Dock icon only shows while a window is open, and
+  can be turned off
 - Drag & drop, clipboard paste, or file picker to upload; text on the
   clipboard uploads as a file, and a copied link's file is downloaded and
   re-hosted in your bucket
@@ -29,6 +31,9 @@ get a public link back on your clipboard.
 - Scrolling capture (stitched while you scroll, or with Auto-scroll) and
   step-by-step guides: numbered captures with captions, uploaded as one
   page or copied as Markdown
+- Screen recording as MP4 or GIF with sound and a webcam bubble, uploaded
+  while you record, and a trim editor
+- Copy text from the screen and read QR codes, on your Mac
 - A check for API keys, tokens, private keys, emails, card numbers, IBANs
   and phone numbers before an upload, on your Mac, with Blur and Upload
   or Mask and Upload
@@ -39,26 +44,40 @@ get a public link back on your clipboard.
 - Undo for 10 seconds after an upload: deletes the file and its short link
   and puts back what was on the clipboard
 - Bring your own storage: Amazon S3, Cloudflare R2, Backblaze B2,
-  DigitalOcean Spaces, MinIO, or any other S3-compatible endpoint
-- Multiple destinations, switchable per upload
-- Upload history with search, thumbnails, and previews (images, PDFs, text,
-  Markdown)
+  DigitalOcean Spaces, MinIO, Google Cloud Storage or any other S3-compatible
+  service; WebDAV, Nextcloud, SFTP, SCP, FTP and FTPS servers; pCloud, a
+  GitHub repository, Immich, Imgur, custom uploaders or a folder on your Mac
+- Multiple destinations, switchable per upload or picked by file type
+  (Use For), with copies to other destinations
+- Share pages next to your files: a preview and a download button, galleries,
+  notes, and HTML files shown as pages
+- Encrypted links (a key in the link or a password), texts that can be read
+  once, and Request Files: a link where others upload into your bucket
+- Short links on your own domain or through your own shortener
+- [Aktar Edge](https://github.com/getaktar/edge), an optional Worker in your
+  own Cloudflare account: view counts, download limits, comments
+- A Library with search (also for text in images), stars, tags, notes,
+  collections, thumbnails and previews, and a Trash with Restore
+- History Sync between your devices, end-to-end encrypted, through your own
+  storage
 - Captions for videos and audio, made on your Mac with Apple's on-device
   speech (off by default): uploaded as WebVTT next to the file, shown on its
   share page, and searchable in the Library
 - Copy the link as a plain URL, Markdown, HTML, or a custom template
-- Delete the remote file straight from the history view
+- Replace a file at the same link, or delete it from the Library
 - Watched Folders: files that land in a folder you pick (your screenshots
   folder, for one) are uploaded on their own, each folder with its own
   destination, path, filters and what happens to the original afterwards
-- Expiring uploads: "Delete after" 1, 7, 14, or 30 days, deleted by the
+- Expiring uploads: "Delete after" 1 day up to a year, deleted by the
   bucket's own lifecycle rules even when Aktar isn't running
 - Browse each bucket folder by folder, including files uploaded elsewhere:
   search the whole bucket, preview, copy links or temporary links, upload into a folder, create
   folders, rename, move, and delete
-- [Raycast extension](https://www.raycast.com/merttopuz/aktar): upload,
-  search history, and browse buckets from Raycast (opt-in, see Settings >
-  Integrations)
+- Works with the [Raycast extension](https://www.raycast.com/merttopuz/aktar),
+  the [`aktar` command and MCP server](https://github.com/getaktar/cli) and
+  editor plugins, through a local API that's off until you turn it on in
+  Settings > Integrations
+- In 17 languages
 - Launch at login
 
 ## Install
@@ -75,11 +94,18 @@ Aktar updates itself, so there's no need to run `brew upgrade` for it.
 ## Privacy & security
 
 Your storage credentials are kept in the macOS Keychain and never leave your
-Mac except in direct requests to the S3-compatible endpoint you configure.
-Aktar has no backend, no telemetry, and no account system. The only other
-request it makes is the update check ([Sparkle](https://sparkle-project.org)),
-which downloads `appcast.xml` from this repository's latest GitHub release and
-sends no information about you or your Mac; you can turn it off in Settings.
+Mac except in direct requests to the storage you configure (or, encrypted, when
+you move a destination to another device yourself). Aktar has no backend, no
+telemetry, and no account system. Besides your storage it contacts:
+
+- this repository's latest GitHub release, for the update check
+  ([Sparkle](https://sparkle-project.org) downloads `appcast.xml`, which sends
+  no information about you or your Mac; you can turn it off in Settings)
+- the links you've shared, to check that they still work (once a day, can be
+  turned off)
+- services you set up yourself, such as a link shortener, webhooks, Aktar Edge
+  or VirusTotal
+
 When you upload a link you copied, Aktar downloads that file (no cookies, no
 cache) to upload it to your storage.
 Capture needs the Screen Recording permission (Aktar's overlay takes a still
@@ -101,7 +127,7 @@ proof is the lowercase hex HMAC-SHA256 of `aktar-hello-v1:<nonce>` keyed with
 the token (an invalid or missing nonce gets 400). When an app other
 than Finder asks Aktar to upload files (through the Services menu or the
 Share menu), Aktar asks you first.
-If you turn on Settings > General > Transcribe videos on this device (off by
+If you turn on Settings > Library > Transcribe videos on this device (off by
 default), videos and audio you upload are transcribed on the Mac with Apple's
 on-device speech recognition (it asks for the Speech Recognition permission);
 the captions go to your own storage next to the file, and nothing is sent to a
@@ -115,6 +141,8 @@ See [SECURITY.md](SECURITY.md) for the disclosure policy.
 - macOS 14+
 - [Xcode](https://developer.apple.com/xcode/)
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+- [Rust](https://rustup.rs) with both Mac targets, for the SFTP core that Xcode
+  builds along with the app
 
 ## Building
 
@@ -123,6 +151,7 @@ the repo, so generate it after cloning:
 
 ```bash
 brew install xcodegen
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
 xcodegen generate
 open Aktar.xcodeproj
 ```
@@ -130,7 +159,7 @@ open Aktar.xcodeproj
 Select your own Team under Signing & Capabilities, then build and run
 (`Cmd+R`).
 
-The unit tests (the Watched Folders engine) run with `Cmd+U`, or:
+The unit tests run with `Cmd+U`, or:
 
 ```bash
 xcodebuild test -scheme Aktar CODE_SIGNING_ALLOWED=NO
@@ -147,5 +176,6 @@ Changes are tracked in [CHANGELOG.md](CHANGELOG.md).
 
 ## Other platforms
 
-Windows, iOS, and Android clients are in progress - see the
-[getaktar organization](https://github.com/getaktar) for other repos.
+- Windows and Linux: [getaktar/desktop](https://github.com/getaktar/desktop)
+- iPhone, iPad and Android: [App Store and Google Play](https://getaktar.com/#platforms)
+- Terminal, editors and more: the [getaktar organization](https://github.com/getaktar)

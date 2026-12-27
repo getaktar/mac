@@ -3624,102 +3624,102 @@
         }
       }
     },
-    "%@ didn’t open. Check that it’s set up as Settings > General > Capture tool describes, or pick another tool there." : {
+    "%@ didn’t open. Check that it’s set up as Settings > Screenshots > Capture tool describes, or pick another tool there." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ wurde nicht geöffnet. Prüfe, ob es wie unter Einstellungen > Allgemein > Aufnahmewerkzeug beschrieben eingerichtet ist, oder wähle dort ein anderes Werkzeug."
+            "value" : "%@ wurde nicht geöffnet. Prüfe, ob es wie unter Einstellungen > Bildschirmfotos > Aufnahmewerkzeug beschrieben eingerichtet ist, oder wähle dort ein anderes Werkzeug."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ no se abrió. Comprueba que está configurado como indica Ajustes > General > Herramienta de captura, o elige otra herramienta allí."
+            "value" : "%@ no se abrió. Comprueba que está configurado como indica Ajustes > Capturas de pantalla > Herramienta de captura, o elige otra herramienta allí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ne s’est pas ouvert. Vérifiez qu’il est configuré comme l’indique Réglages > Général > Outil de capture, ou choisissez-y un autre outil."
+            "value" : "%@ ne s’est pas ouvert. Vérifiez qu’il est configuré comme l’indique Réglages > Captures d’écran > Outil de capture, ou choisissez-y un autre outil."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ tidak terbuka. Pastikan sudah diatur seperti yang dijelaskan di Pengaturan > Umum > Alat tangkap layar, atau pilih alat lain di sana."
+            "value" : "%@ tidak terbuka. Pastikan sudah diatur seperti yang dijelaskan di Pengaturan > Jepretan Layar > Alat tangkap layar, atau pilih alat lain di sana."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ non si è aperto. Controlla che sia configurato come descritto in Impostazioni > Generali > Strumento di acquisizione, oppure scegli lì un altro strumento."
+            "value" : "%@ non si è aperto. Controlla che sia configurato come descritto in Impostazioni > Istantanee schermo > Strumento di acquisizione, oppure scegli lì un altro strumento."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@が開きませんでした。「設定」>「一般」>「取り込みツール」の説明どおりに設定されているか確認するか、そこで別のツールを選んでください。"
+            "value" : "%@が開きませんでした。「設定」>「スクリーンショット」>「取り込みツール」の説明どおりに設定されているか確認するか、そこで別のツールを選んでください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@이(가) 열리지 않았습니다. 설정 > 일반 > 캡처 도구의 안내대로 설정되었는지 확인하거나 그곳에서 다른 도구를 선택하세요."
+            "value" : "%@이(가) 열리지 않았습니다. 설정 > 스크린샷 > 캡처 도구의 안내대로 설정되었는지 확인하거나 그곳에서 다른 도구를 선택하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is niet geopend. Controleer of het is ingesteld zoals Instellingen > Algemeen > Hulpmiddel voor vastleggen beschrijft, of kies daar een ander hulpmiddel."
+            "value" : "%@ is niet geopend. Controleer of het is ingesteld zoals Instellingen > Schermafbeeldingen > Hulpmiddel voor vastleggen beschrijft, of kies daar een ander hulpmiddel."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nie udało się otworzyć %@. Sprawdź, czy jest skonfigurowany tak, jak opisano w Ustawienia > Ogólne > Narzędzie do przechwytywania, albo wybierz tam inne narzędzie."
+            "value" : "Nie udało się otworzyć %@. Sprawdź, czy jest skonfigurowany tak, jak opisano w Ustawienia > Zrzuty ekranu > Narzędzie do przechwytywania, albo wybierz tam inne narzędzie."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O %@ não abriu. Verifique se está configurado como descrito em Ajustes > Geral > Ferramenta de captura, ou escolha outra ferramenta lá."
+            "value" : "O %@ não abriu. Verifique se está configurado como descrito em Ajustes > Capturas de tela > Ferramenta de captura, ou escolha outra ferramenta lá."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ не открылся. Проверьте, что он настроен, как описано в Настройки > Основные > Инструмент для снимков, или выберите там другой инструмент."
+            "value" : "%@ не открылся. Проверьте, что он настроен, как описано в Настройки > Снимки экрана > Инструмент для снимков, или выберите там другой инструмент."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ açılmadı. Ayarlar > Genel > Yakalama aracı’da anlatıldığı gibi kurulduğundan emin ol ya da oradan başka bir araç seç."
+            "value" : "%@ açılmadı. Ayarlar > Ekran Görüntüleri > Yakalama aracı’da anlatıldığı gibi kurulduğundan emin ol ya da oradan başka bir araç seç."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ не відкрився. Перевірте, чи його налаштовано, як описано в Параметри > Загальні > Інструмент для знімків, або виберіть там інший інструмент."
+            "value" : "%@ не відкрився. Перевірте, чи його налаштовано, як описано в Параметри > Знімки екрана > Інструмент для знімків, або виберіть там інший інструмент."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ không mở được. Hãy kiểm tra đã thiết lập như mô tả trong Cài đặt > Cài đặt chung > Công cụ chụp, hoặc chọn công cụ khác ở đó."
+            "value" : "%@ không mở được. Hãy kiểm tra đã thiết lập như mô tả trong Cài đặt > Ảnh chụp màn hình > Công cụ chụp, hoặc chọn công cụ khác ở đó."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 没有打开。请确认已按“设置”>“通用”>“截取工具”中的说明设置好，或在那里选择其他工具。"
+            "value" : "%@ 没有打开。请确认已按“设置”>“截屏”>“截取工具”中的说明设置好，或在那里选择其他工具。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 沒有打開。請確認已按「設定」>「一般」>「擷取工具」中的說明設定好，或在那裡選擇其他工具。"
+            "value" : "%@ 沒有打開。請確認已按「設定」>「截圖」>「擷取工具」中的說明設定好，或在那裡選擇其他工具。"
           }
         }
       }
@@ -53746,102 +53746,102 @@
         }
       }
     },
-    "Capture is set to use %@. Install it, or pick another tool in Settings > General > Capture tool." : {
+    "Capture is set to use %@. Install it, or pick another tool in Settings > Screenshots > Capture tool." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für Aufnahmen ist %@ eingestellt. Installiere es oder wähle unter Einstellungen > Allgemein > Aufnahmewerkzeug ein anderes Werkzeug."
+            "value" : "Für Aufnahmen ist %@ eingestellt. Installiere es oder wähle unter Einstellungen > Bildschirmfotos > Aufnahmewerkzeug ein anderes Werkzeug."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La captura está configurada para usar %@. Instálalo o elige otra herramienta en Ajustes > General > Herramienta de captura."
+            "value" : "La captura está configurada para usar %@. Instálalo o elige otra herramienta en Ajustes > Capturas de pantalla > Herramienta de captura."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La capture est réglée pour utiliser %@. Installez-le, ou choisissez un autre outil dans Réglages > Général > Outil de capture."
+            "value" : "La capture est réglée pour utiliser %@. Installez-le, ou choisissez un autre outil dans Réglages > Captures d’écran > Outil de capture."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tangkap Layar diatur untuk memakai %@. Pasang aplikasinya, atau pilih alat lain di Pengaturan > Umum > Alat tangkap layar."
+            "value" : "Tangkap Layar diatur untuk memakai %@. Pasang aplikasinya, atau pilih alat lain di Pengaturan > Jepretan Layar > Alat tangkap layar."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’acquisizione è impostata per usare %@. Installalo, oppure scegli un altro strumento in Impostazioni > Generali > Strumento di acquisizione."
+            "value" : "L’acquisizione è impostata per usare %@. Installalo, oppure scegli un altro strumento in Impostazioni > Istantanee schermo > Strumento di acquisizione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取り込みには%@を使う設定になっています。インストールするか、「設定」>「一般」>「取り込みツール」で別のツールを選んでください。"
+            "value" : "取り込みには%@を使う設定になっています。インストールするか、「設定」>「スクリーンショット」>「取り込みツール」で別のツールを選んでください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "캡처가 %@을(를) 사용하도록 설정되어 있습니다. 설치하거나 설정 > 일반 > 캡처 도구에서 다른 도구를 선택하세요."
+            "value" : "캡처가 %@을(를) 사용하도록 설정되어 있습니다. 설치하거나 설정 > 스크린샷 > 캡처 도구에서 다른 도구를 선택하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vastleggen is ingesteld op %@. Installeer het, of kies een ander hulpmiddel in Instellingen > Algemeen > Hulpmiddel voor vastleggen."
+            "value" : "Vastleggen is ingesteld op %@. Installeer het, of kies een ander hulpmiddel in Instellingen > Schermafbeeldingen > Hulpmiddel voor vastleggen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przechwytywanie jest ustawione na %@. Zainstaluj go albo wybierz inne narzędzie w Ustawienia > Ogólne > Narzędzie do przechwytywania."
+            "value" : "Przechwytywanie jest ustawione na %@. Zainstaluj go albo wybierz inne narzędzie w Ustawienia > Zrzuty ekranu > Narzędzie do przechwytywania."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A captura está configurada para usar o %@. Instale-o ou escolha outra ferramenta em Ajustes > Geral > Ferramenta de captura."
+            "value" : "A captura está configurada para usar o %@. Instale-o ou escolha outra ferramenta em Ajustes > Capturas de tela > Ferramenta de captura."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для снимков выбран %@. Установите его или выберите другой инструмент в Настройки > Основные > Инструмент для снимков."
+            "value" : "Для снимков выбран %@. Установите его или выберите другой инструмент в Настройки > Снимки экрана > Инструмент для снимков."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yakalama için %@ seçili. Yükle ya da Ayarlar > Genel > Yakalama aracı’dan başka bir araç seç."
+            "value" : "Yakalama için %@ seçili. Yükle ya da Ayarlar > Ekran Görüntüleri > Yakalama aracı’dan başka bir araç seç."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для знімків вибрано %@. Установіть його або виберіть інший інструмент у Параметри > Загальні > Інструмент для знімків."
+            "value" : "Для знімків вибрано %@. Установіть його або виберіть інший інструмент у Параметри > Знімки екрана > Інструмент для знімків."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chụp đang được đặt để dùng %@. Hãy cài đặt nó, hoặc chọn công cụ khác trong Cài đặt > Cài đặt chung > Công cụ chụp."
+            "value" : "Chụp đang được đặt để dùng %@. Hãy cài đặt nó, hoặc chọn công cụ khác trong Cài đặt > Ảnh chụp màn hình > Công cụ chụp."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "截取已设置为使用 %@。请安装它，或在“设置”>“通用”>“截取工具”中选择其他工具。"
+            "value" : "截取已设置为使用 %@。请安装它，或在“设置”>“截屏”>“截取工具”中选择其他工具。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "擷取已設定為使用 %@。請安裝它，或在「設定」>「一般」>「擷取工具」中選擇其他工具。"
+            "value" : "擷取已設定為使用 %@。請安裝它，或在「設定」>「截圖」>「擷取工具」中選擇其他工具。"
           }
         }
       }

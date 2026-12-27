@@ -18,7 +18,7 @@ enum CaptureTool: String, CaseIterable, Identifiable, Sendable {
 
     static let settingKey = "captureTool"
 
-    /// The tool picked in Settings > General > Capture. An unknown value
+    /// The tool picked in Settings > Screenshots. An unknown value
     /// (a tool of a newer version) reads as macOS's own tool; so does no
     /// value at all, which `settleDefault` replaces at launch.
     static var current: CaptureTool {

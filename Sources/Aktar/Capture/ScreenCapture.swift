@@ -124,7 +124,7 @@ enum ScreenCapture {
                 }
             }
             guard opened else {
-                showFailure(String(localized: "\(tool.name) didn\u{2019}t open. Check that it\u{2019}s set up as Settings > General > Capture tool describes, or pick another tool there."))
+                showFailure(String(localized: "\(tool.name) didn\u{2019}t open. Check that it\u{2019}s set up as Settings > Screenshots > Capture tool describes, or pick another tool there."))
                 return nil
             }
         case .process:
@@ -232,7 +232,7 @@ enum ScreenCapture {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = String(localized: "\(tool.name) isn\u{2019}t installed")
-        alert.informativeText = String(localized: "Capture is set to use \(tool.name). Install it, or pick another tool in Settings > General > Capture tool.")
+        alert.informativeText = String(localized: "Capture is set to use \(tool.name). Install it, or pick another tool in Settings > Screenshots > Capture tool.")
         alert.addButton(withTitle: String(localized: "Get \(tool.name)"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if alert.runModal() == .alertFirstButtonReturn, let website = tool.website {
