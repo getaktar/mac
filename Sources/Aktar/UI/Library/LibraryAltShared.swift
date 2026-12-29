@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// What every other Library layout gets from the window: the uploads it
 /// shows, the shared selection and the actions the standard layout has.
 struct LibraryAltContext {
-    let records: [UploadRecord]
+    let list: LibraryList
     let selection: Binding<Set<UUID>>
     let actions: LibraryActions
     let deleting: Set<UUID>
@@ -15,20 +15,25 @@ struct LibraryAltContext {
     let upload: () -> Void
     let menu: (UploadRecord) -> AnyView
 
-    var selected: [UploadRecord] { records.filter { selection.wrappedValue.contains($0.id) } }
+    var rows: [LibraryRow] { list.rows }
+
+    var selected: [UploadRecord] {
+        let ids = selection.wrappedValue
+        return ids.isEmpty ? [] : rows.filter { ids.contains($0.id) }.map(\.record)
+    }
 
     /// A click: only this one; ⌘ adds or removes it; ⇧ extends the range.
-    func click(_ record: UploadRecord) {
+    func click(_ row: LibraryRow) {
         let flags = NSEvent.modifierFlags
         var current = selection.wrappedValue
         if flags.contains(.command) {
-            if current.contains(record.id) { current.remove(record.id) } else { current.insert(record.id) }
-        } else if flags.contains(.shift), let anchor = records.firstIndex(where: { current.contains($0.id) }),
-                  let target = records.firstIndex(where: { $0.id == record.id }) {
+            if current.contains(row.id) { current.remove(row.id) } else { current.insert(row.id) }
+        } else if flags.contains(.shift), let anchor = rows.firstIndex(where: { current.contains($0.id) }),
+                  let target = rows.firstIndex(where: { $0.id == row.id }) {
             let range = anchor <= target ? anchor...target : target...anchor
-            current.formUnion(records[range].map(\.id))
+            current.formUnion(rows[range].map(\.id))
         } else {
-            current = [record.id]
+            current = [row.id]
         }
         selection.wrappedValue = current
     }
@@ -40,10 +45,10 @@ struct LibraryAltContext {
     }
 
     /// Selected ids, in list order, for a drag onto a collection.
-    func dragPayload(for record: UploadRecord) -> String {
+    func dragPayload(for row: LibraryRow) -> String {
         let ids = selection.wrappedValue
-        guard ids.contains(record.id), ids.count > 1 else { return record.id.uuidString }
-        return records.filter { ids.contains($0.id) }.map(\.id.uuidString).joined(separator: "\n")
+        guard ids.contains(row.id), ids.count > 1 else { return row.id.uuidString }
+        return rows.filter { ids.contains($0.id) }.map(\.id.uuidString).joined(separator: "\n")
     }
 }
 
@@ -88,10 +93,18 @@ enum LibraryViewKind: String, CaseIterable, Identifiable {
     }
 
     static func of(_ record: UploadRecord) -> LibraryViewKind {
-        let mime = record.mimeType.lowercased()
+        of(mimeType: record.mimeType, filename: record.localFilename)
+    }
+
+    static func of(_ row: LibraryRow) -> LibraryViewKind {
+        of(mimeType: row.mimeType, filename: row.filename)
+    }
+
+    private static func of(mimeType: String, filename: String) -> LibraryViewKind {
+        let mime = mimeType.lowercased()
         if mime.hasPrefix("image/") { return .image }
         if mime.hasPrefix("video/") { return .video }
-        let ext = (record.localFilename as NSString).pathExtension.lowercased()
+        let ext = (filename as NSString).pathExtension.lowercased()
         if ["zip", "gz", "tgz", "7z", "rar", "tar", "xz", "bz2", "dmg", "sxb"].contains(ext) { return .archive }
         if mime.hasPrefix("text/") || mime == "application/pdf" || mime.contains("document") || mime.contains("msword")
             || mime.contains("spreadsheet") || mime.contains("presentation") || mime == "application/json"
@@ -118,16 +131,23 @@ struct LibraryFillThumbnail: View {
     @Environment(AppState.self) private var appState: AppState?
     let record: UploadRecord
     var contentMode: ContentMode = .fill
+    /// The longer side of the frame it's shown in, about.
+    var side: CGFloat = 256
 
     var body: some View {
-        ZStack {
-            if let thumb = ThumbnailStore.shared.image(for: record.id) {
-                Color.secondary.opacity(0.08)
-                Image(nsImage: thumb)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-            } else {
-                KindTile(filename: record.localFilename)
+        StoredThumbnail(id: record.id, size: ThumbnailSize(side: side, fills: contentMode == .fill)) { phase in
+            ZStack {
+                switch phase {
+                case .image(let image):
+                    Color.secondary.opacity(0.08)
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                case .loading:
+                    Color.secondary.opacity(0.08)
+                case .none:
+                    KindTile(filename: record.localFilename)
+                }
             }
         }
         .clipped()
@@ -143,8 +163,7 @@ struct LibraryFillThumbnail: View {
 
     /// Width over height of the thumbnail, once there is one.
     static func aspect(_ record: UploadRecord) -> CGFloat? {
-        guard let size = ThumbnailStore.shared.image(for: record.id)?.size, size.height > 0 else { return nil }
-        return size.width / size.height
+        ThumbnailStore.shared.aspect(for: record.id)
     }
 }
 
@@ -204,9 +223,10 @@ struct LibrarySelectionBar: View {
     }
 
     var body: some View {
+        let selected = context.selected
         ViewThatFits(in: .horizontal) {
             ForEach(Array((0...optional).reversed()), id: \.self) { titled in
-                bar(titled: titled)
+                bar(selected, titled: titled)
             }
         }
         .padding(.horizontal, 12)
@@ -214,8 +234,7 @@ struct LibrarySelectionBar: View {
     }
 
     /// `titled`: how many of the buttons after Copy Links keep a title.
-    private func bar(titled: Int) -> some View {
-        let selected = context.selected
+    private func bar(_ selected: [UploadRecord], titled: Int) -> some View {
         var index = 0
         func next() -> Bool {
             index += 1
@@ -231,7 +250,7 @@ struct LibrarySelectionBar: View {
             if showsTagAndCollection {
                 Button { context.actions.sheet = .addTags(selected.map(\.id)) } label: { label("Tag", "tag", titled: tagTitled) }
                 Menu {
-                    LibraryBulkMenu(actions: context.actions, ids: selected.map(\.id))
+                    LibraryBulkMenu(actions: context.actions, records: selected)
                         .environment(context.actions.appState)
                 } label: {
                     label("More", "ellipsis.circle", titled: moreTitled)

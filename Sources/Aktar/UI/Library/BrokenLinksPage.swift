@@ -3,7 +3,7 @@ import SwiftUI
 /// Broken Links in the Library sidebar: what doesn't open, why, and one
 /// fix per reason; links set aside sit in their own group.
 struct BrokenLinksPage: View {
-    let records: [UploadRecord]
+    let rows: [LibraryRow]
     let zoom: (UploadRecord) -> Void
     let menu: (UploadRecord) -> AnyView
     @Environment(AppState.self) private var appState
@@ -13,14 +13,14 @@ struct BrokenLinksPage: View {
 
     private var monitor: LinkHealthMonitor { appState.linkHealth }
 
-    private var broken: [UploadRecord] {
+    private var broken: [LibraryRow] {
         let ids = monitor.brokenIDs
-        return records.filter { ids.contains($0.id) }
+        return ids.isEmpty ? [] : rows.filter { ids.contains($0.id) }
     }
 
-    private var ignored: [UploadRecord] {
+    private var ignored: [LibraryRow] {
         let ids = monitor.ignoredBrokenIDs
-        return records.filter { ids.contains($0.id) }
+        return ids.isEmpty ? [] : rows.filter { ids.contains($0.id) }
     }
 
     static func subtitle(count: Int, lastRun: Date?) -> String {
@@ -91,11 +91,14 @@ struct BrokenLinksPage: View {
         }
     }
 
-    private func card(_ list: [UploadRecord], ignoredGroup: Bool) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(list.enumerated()), id: \.element.id) { index, record in
-                if index > 0 { Divider() }
-                row(record, ignoredGroup: ignoredGroup)
+    private func card(_ list: [LibraryRow], ignoredGroup: Bool) -> some View {
+        // Lazy: a bucket that stopped being public breaks every link in it.
+        LazyVStack(spacing: 0) {
+            ForEach(Array(list.enumerated()), id: \.element.id) { index, row in
+                VStack(spacing: 0) {
+                    if index > 0 { Divider() }
+                    self.row(row.record, ignoredGroup: ignoredGroup)
+                }
             }
         }
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: AktarRadius.card))
@@ -105,7 +108,7 @@ struct BrokenLinksPage: View {
     private func row(_ record: UploadRecord, ignoredGroup: Bool) -> some View {
         let entry = monitor.entry(for: record.id)
         return HStack(spacing: 14) {
-            LibraryFillThumbnail(record: record)
+            LibraryFillThumbnail(record: record, side: 44)
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 3) {

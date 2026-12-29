@@ -54,11 +54,8 @@ enum ClipboardService {
             return UploadInput(fileURL: fileURL, originalFilename: fileURL.lastPathComponent, source: .clipboard)
         }
 
-        let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff]
-        for type in imageTypes {
-            if let data = pasteboard.data(forType: type), let image = NSImage(data: data) {
-                return writeTemporaryImage(image)
-            }
+        if let png = PasteboardImage.png(on: pasteboard) {
+            return writeTemporaryImage(png)
         }
 
         let text = pasteboard.string(forType: .string) ?? ""
@@ -103,11 +100,7 @@ enum ClipboardService {
         }
     }
 
-    private static func writeTemporaryImage(_ image: NSImage) -> UploadInput? {
-        guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let pngData = rep.representation(using: .png, properties: [:]) else { return nil }
-
+    private static func writeTemporaryImage(_ pngData: Data) -> UploadInput? {
         // A folder of its own, so two images copied within the same second
         // never share a file; it's deleted once the upload is done with it
         // (see `TempFiles`).

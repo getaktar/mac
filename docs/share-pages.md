@@ -678,8 +678,8 @@ script in "Testing".
 
 ### Text and media previews (AKT-86)
 
-- Audio: a waveform drawn from the file (Web Audio, files up to 50 MB),
-  played part highlighted, click to seek; the normal player stays.
+- Audio: a waveform drawn from the file (Web Audio, files up to 20 MB and
+  5 minutes: decoded sound takes about 23 MB of memory a minute), played part highlighted, click to seek; the normal player stays.
 - Text pages with `syntax` `markdown`, `csv`, `tsv` or `json`, and file
   pages for text files up to 2 MB (by type or extension: .md, .csv, .tsv,
   .json, text/*), show a formatted view with **Source** to switch:

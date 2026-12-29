@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ImageIO
 import Observation
 
 /// History is metadata-first: the original uploaded file is never copied
@@ -18,10 +19,28 @@ final class ThumbnailStore {
     private(set) var revision = 0
 
     @ObservationIgnored private let directory: URL
-    @ObservationIgnored private let images = NSCache<NSUUID, NSImage>()
+    /// Opened, and decoded once something draws them: about a megabyte each.
+    @ObservationIgnored private let images: NSCache<NSUUID, NSImage> = {
+        let cache = NSCache<NSUUID, NSImage>()
+        cache.countLimit = 32
+        return cache
+    }()
+    /// Decoded in the background (`StoredThumbnail`), by the size they were
+    /// decoded at.
+    @ObservationIgnored private let decoded = Dictionary(uniqueKeysWithValues: ThumbnailSize.allCases.map { size in
+        let cache = NSCache<NSUUID, NSImage>()
+        cache.totalCostLimit = size.cacheLimit
+        return (size, cache)
+    })
+    /// How often each thumbnail, and how often all of them, changed since
+    /// launch.
+    @ObservationIgnored private var changes: [UUID: Int] = [:]
+    @ObservationIgnored private var clears = 0
     /// IDs looked up on disk with nothing there, so rows that show icons
     /// don't touch the disk on every redraw.
     @ObservationIgnored private var missing: Set<UUID> = []
+    /// Width over height of the thumbnails asked about so far.
+    @ObservationIgnored private var aspects: [UUID: CGFloat] = [:]
 
     private init() {
         let manager = FileManager.default
@@ -32,6 +51,8 @@ final class ThumbnailStore {
         Self.moveOldThumbnails(to: directory)
     }
 
+    /// The thumbnail itself. It's decoded when it's first drawn: where many
+    /// are on screen, `StoredThumbnail` does that in the background.
     func image(for id: UUID) -> NSImage? {
         _ = revision
         if let image = images.object(forKey: id as NSUUID) { return image }
@@ -42,6 +63,103 @@ final class ThumbnailStore {
         }
         images.setObject(image, forKey: id as NSUUID)
         return image
+    }
+
+    /// Whether there is one, without opening it.
+    func hasThumbnail(_ id: UUID) -> Bool {
+        _ = revision
+        if images.object(forKey: id as NSUUID) != nil { return true }
+        guard !missing.contains(id) else { return false }
+        if Self.isThere(fileURLs(for: id)) { return true }
+        missing.insert(id)
+        return false
+    }
+
+    /// Goes up when the upload's own thumbnail changes.
+    func version(of id: UUID) -> Int {
+        _ = revision
+        return clears + (changes[id] ?? 0)
+    }
+
+    /// One that was decoded before, at this size.
+    func decoded(_ id: UUID, size: ThumbnailSize) -> NSImage? {
+        decoded[size]?.object(forKey: id as NSUUID)
+    }
+
+    /// Decodes the thumbnail off the main thread. Nil without one, or when
+    /// it changed meanwhile: whoever asked is asking again.
+    func decode(_ id: UUID, size: ThumbnailSize) async -> NSImage? {
+        if let image = decoded(id, size: size) { return image }
+        guard !missing.contains(id) else { return nil }
+        let version = version(of: id)
+        guard let image = await ThumbnailDecoder.image(at: fileURLs(for: id), pixels: size.rawValue), version == self.version(of: id) else { return nil }
+        let result = NSImage(cgImage: image, size: .zero)
+        decoded[size]?.setObject(result, forKey: id as NSUUID, cost: image.bytesPerRow * image.height)
+        return result
+    }
+
+    /// The Library was closed: nothing shows them any more.
+    func releaseDecoded() {
+        images.removeAllObjects()
+        decoded.values.forEach { $0.removeAllObjects() }
+    }
+
+    private func forget(_ id: UUID) {
+        images.removeObject(forKey: id as NSUUID)
+        decoded.values.forEach { $0.removeObject(forKey: id as NSUUID) }
+        aspects[id] = nil
+        changes[id, default: 0] += 1
+    }
+
+    /// Width over height of a thumbnail, from its file's header: the
+    /// picture itself isn't opened. Nil without one, or, unless
+    /// `readingFile`, when it hasn't been asked about before.
+    func aspect(for id: UUID, readingFile: Bool = true) -> CGFloat? {
+        _ = revision
+        if let aspect = aspects[id] { return aspect }
+        guard readingFile, !missing.contains(id), let aspect = Self.aspect(of: fileURLs(for: id)) else { return nil }
+        aspects[id] = aspect
+        return aspect
+    }
+
+    /// Finds out `aspect` for these ahead of time, off the main thread.
+    /// Whether it learned anything new.
+    func readAspects(of ids: [UUID]) async -> Bool {
+        let unknown = ids.filter { aspects[$0] == nil && !missing.contains($0) }.map { (id: $0, files: fileURLs(for: $0)) }
+        guard !unknown.isEmpty else { return false }
+        let revision = revision
+        let (read, none) = await Task.detached(priority: .userInitiated) {
+            var read: [UUID: CGFloat] = [:]
+            var none: Set<UUID> = []
+            for entry in unknown {
+                if let aspect = Self.aspect(of: entry.files) {
+                    read[entry.id] = aspect
+                } else if !Self.isThere(entry.files) {
+                    none.insert(entry.id)
+                }
+            }
+            return (read, none)
+        }.value
+        // Changed meanwhile: whoever asked is asking again.
+        guard revision == self.revision else { return false }
+        missing.formUnion(none)
+        aspects.merge(read) { _, new in new }
+        return !read.isEmpty
+    }
+
+    private nonisolated static func isThere(_ files: [URL]) -> Bool {
+        files.contains { Darwin.access($0.path, F_OK) == 0 }
+    }
+
+    private nonisolated static func aspect(of files: [URL]) -> CGFloat? {
+        for file in files {
+            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+                  let height = properties[kCGImagePropertyPixelHeight] as? CGFloat, height > 0 else { continue }
+            return width / height
+        }
+        return nil
     }
 
     /// WebP, or PNG (made by versions before 0.13, or when WebP couldn't
@@ -56,7 +174,7 @@ final class ThumbnailStore {
         }
         try? FileManager.default.removeItem(at: isWebP ? fileURLs(for: id)[1] : fileURLs(for: id)[0])
         try? FileManager.default.removeItem(at: unavailableURL(for: id))
-        images.removeObject(forKey: id as NSUUID)
+        forget(id)
         missing.remove(id)
         revision += 1
     }
@@ -71,7 +189,7 @@ final class ThumbnailStore {
             for url in fileURLs(for: id) + [unavailableURL(for: id)] {
                 try? FileManager.default.removeItem(at: url)
             }
-            images.removeObject(forKey: id as NSUUID)
+            forget(id)
             missing.insert(id)
         }
         revision += 1
@@ -84,8 +202,10 @@ final class ThumbnailStore {
         for name in (try? manager.contentsOfDirectory(atPath: directory.path)) ?? [] {
             try? manager.removeItem(at: directory.appendingPathComponent(name))
         }
-        images.removeAllObjects()
+        releaseDecoded()
+        aspects = [:]
         missing = []
+        clears += 1
         revision += 1
     }
 

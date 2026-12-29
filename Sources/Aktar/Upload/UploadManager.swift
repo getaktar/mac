@@ -1905,8 +1905,12 @@ final class UploadManager {
     /// upload with a share page gives its page (images, videos and audio
     /// embed the file); an encrypted one always its plain link with the key.
     func formattedLink(for record: UploadRecord, mode: OutputMode? = nil) -> String {
+        formattedLink(for: record, mode: mode, short: shortLinks.active(for: record.id)?.url)
+    }
+
+    /// With the short link already looked up.
+    func formattedLink(for record: UploadRecord, mode: OutputMode?, short: URL?) -> String {
         guard let url = record.sharePageURL ?? record.publicURL else { return record.publicURLString }
-        let short = shortLinks.active(for: record.id)?.url
         if record.isEncrypted {
             return UploadRecord.appendingFragment(record.encryptionFragment, to: short ?? url).absoluteString
         }
@@ -2174,7 +2178,10 @@ extension UploadManager {
                 dismiss(job)
                 return .cancelled
             case .waiting, .uploading:
-                try? await Task.sleep(for: .milliseconds(150))
+                // Asking again and again made each of a script's uploads wait.
+                await withCheckedContinuation { continuation in
+                    withObservationTracking { _ = job.state } onChange: { continuation.resume() }
+                }
             }
         }
     }

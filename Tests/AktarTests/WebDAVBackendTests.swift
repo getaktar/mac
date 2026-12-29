@@ -119,6 +119,40 @@ final class WebDAVBackendTests: XCTestCase {
         XCTAssertTrue(result.writable)
     }
 
+    // MARK: - Folders
+
+    func testAKnownFolderIsMadeOnceAndAgainWhenItsGone() async throws {
+        let backend = Self.stubbedBackend(put: (201, [:]))
+        func put(_ key: String) async throws { try await backend.putObject(data: Data("x".utf8), objectKey: key, contentType: "text/plain", cacheControl: nil) }
+        StubDAVProtocol.answers.clearLog()
+        try await put("2026/12/a.txt")
+        try await put("2026/12/b.txt")
+        XCTAssertEqual(StubDAVProtocol.answers.log, ["MKCOL", "MKCOL", "PUT", "PUT"])
+
+        // Somebody deleted it on the server.
+        StubDAVProtocol.answers.clearLog()
+        StubDAVProtocol.answers.next("PUT", 409)
+        try await put("2026/12/c.txt")
+        XCTAssertEqual(StubDAVProtocol.answers.log, ["PUT", "MKCOL", "MKCOL", "PUT"])
+
+        // A new folder in one that's gone.
+        StubDAVProtocol.answers.clearLog()
+        StubDAVProtocol.answers.next("MKCOL", 409)
+        try await put("2026/12/new/a.txt")
+        XCTAssertEqual(StubDAVProtocol.answers.log, ["MKCOL", "MKCOL", "MKCOL", "MKCOL", "PUT"])
+
+        // Making it doesn't help: the server's answer is reported.
+        StubDAVProtocol.answers.next("PUT", 409)
+        StubDAVProtocol.answers.next("PUT", 409)
+        do {
+            try await put("2026/12/d.txt")
+            XCTFail("409 twice")
+        } catch {
+            guard case .unknown(let message)? = error as? StorageError else { return XCTFail("\(error)") }
+            XCTAssertTrue(message.contains("409"), message)
+        }
+    }
+
     // MARK: - PROPFIND replies
 
     /// Nextcloud: absolute paths, the `d:` prefix, encoded names, a 404
@@ -259,7 +293,20 @@ private final class StubDAVProtocol: URLProtocol, @unchecked Sendable {
         private let lock = NSLock()
         private var answers: [String: (Int, [String: String])] = [:]
         func set(_ value: [String: (Int, [String: String])]) { lock.withLock { answers = value } }
-        func get(_ method: String) -> (Int, [String: String]) { lock.withLock { answers[method] ?? (204, [:]) } }
+        func get(_ method: String) -> (Int, [String: String]) {
+            lock.withLock {
+                asked.append(method)
+                if let index = once.firstIndex(where: { $0.0 == method }) { return (once.remove(at: index).1, [:]) }
+                return answers[method] ?? (204, [:])
+            }
+        }
+
+        private var asked: [String] = []
+        private var once: [(String, Int)] = []
+        var log: [String] { lock.withLock { asked } }
+        func clearLog() { lock.withLock { asked = [] } }
+        /// The next answer to `method`, once.
+        func next(_ method: String, _ status: Int) { lock.withLock { once.append((method, status)) } }
     }
 
     static let answers = Answers()

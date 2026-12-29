@@ -57,7 +57,7 @@ final class LibraryStore {
 
     private func changed(_ change: LibraryChange) {
         try? modelContext.save()
-        cachedSnapshot = nil
+        if change.regroups { cachedSnapshot = nil }
         revision += 1
         onChange?(change)
     }
@@ -212,8 +212,10 @@ final class LibraryStore {
         var result = AddResult()
         var collectionCount = kind == .collection ? snapshot.memberships(.collection, groupID: groupID).count : 0
         var tagCounts: [UUID: Int] = [:]
+        var rows = membershipRows(kind, groupID: groupID, uploadIDs: uploadIDs)
         for uploadID in uploadIDs {
-            if let existing = membershipRow(kind, groupID: groupID, uploadID: uploadID), existing.removedAt == nil {
+            let existing = rows[uploadID]
+            if let existing, existing.removedAt == nil {
                 result.unchanged.append(uploadID)
                 continue
             }
@@ -228,14 +230,14 @@ final class LibraryStore {
                     collectionCount += 1
                 }
             }
-            if let existing = membershipRow(kind, groupID: groupID, uploadID: uploadID) {
+            if let existing {
                 existing.removedAt = nil
                 existing.addedAt = now
                 existing.updatedAt = now
             } else {
-                modelContext.insert(LibraryMembership(kind: kind, groupID: groupID, uploadID: uploadID, now: now))
-                // Visible to the next `membershipRow` before a save.
-                try? modelContext.save()
+                let row = LibraryMembership(kind: kind, groupID: groupID, uploadID: uploadID, now: now)
+                modelContext.insert(row)
+                rows[uploadID] = row
             }
             result.added.append(uploadID)
         }
@@ -248,8 +250,9 @@ final class LibraryStore {
     @discardableResult
     func removeMembership(_ kind: LibraryGroupKind, groupID: UUID, uploadIDs: [UUID], now: Date = .now) -> [UUID] {
         var removed: [UUID] = []
+        let rows = membershipRows(kind, groupID: groupID, uploadIDs: uploadIDs)
         for uploadID in uploadIDs {
-            guard let row = membershipRow(kind, groupID: groupID, uploadID: uploadID), row.removedAt == nil else { continue }
+            guard let row = rows[uploadID], row.removedAt == nil else { continue }
             row.removedAt = now
             row.updatedAt = now
             removed.append(uploadID)
@@ -262,12 +265,22 @@ final class LibraryStore {
     /// there ever be two (a crash between the fetch and the insert), the
     /// oldest is the one used.
     func membershipRow(_ kind: LibraryGroupKind, groupID: UUID, uploadID: UUID) -> LibraryMembership? {
+        membershipRows(kind, groupID: groupID, uploadIDs: [uploadID])[uploadID]
+    }
+
+    /// The same for many uploads, by upload: the table has no index on
+    /// these columns, so asking for one at a time reads all of it each time.
+    private func membershipRows(_ kind: LibraryGroupKind, groupID: UUID, uploadIDs: [UUID]) -> [UUID: LibraryMembership] {
         let kindRaw = kind.rawValue
-        let descriptor = FetchDescriptor<LibraryMembership>(
-            predicate: #Predicate { $0.kind == kindRaw && $0.groupID == groupID && $0.uploadID == uploadID },
-            sortBy: [SortDescriptor(\.addedAt)]
-        )
-        return try? modelContext.fetch(descriptor).first
+        var rows: [UUID: LibraryMembership] = [:]
+        for ids in uploadIDs.chunked(by: ModelContext.idsPerFetch) {
+            let descriptor = FetchDescriptor<LibraryMembership>(
+                predicate: #Predicate { $0.kind == kindRaw && $0.groupID == groupID && ids.contains($0.uploadID) },
+                sortBy: [SortDescriptor(\.addedAt)]
+            )
+            for row in (try? modelContext.fetch(descriptor)) ?? [] where rows[row.uploadID] == nil { rows[row.uploadID] = row }
+        }
+        return rows
     }
 
     /// Adds tags by name to uploads, making the ones that don't exist.
@@ -392,6 +405,15 @@ enum LibraryChange: Equatable {
     case recordRemoved(UUID)
     case gallery(UUID)
     case purged
+
+    /// Whether tags, collections or what's in them changed, which is all
+    /// that `LibrarySnapshot` holds.
+    var regroups: Bool {
+        switch self {
+        case .star, .note, .gallery: false
+        case .group, .memberships, .recordRemoved, .purged: true
+        }
+    }
 }
 
 /// The Library's data at one revision, indexed for the lists.
@@ -401,49 +423,61 @@ struct LibrarySnapshot {
     private let tagsByUpload: [UUID: [UUID]]
     private let collectionsByUpload: [UUID: [UUID]]
     /// Members per group, newest added first.
-    private let membersByGroup: [String: [UUID]]
+    private let membersByGroup: [Group: [UUID]]
     private let tagsByID: [UUID: LibraryTag]
     private let collectionsByID: [UUID: LibraryCollection]
+    /// Folded, by the tag's or collection's id.
+    private let foldedNames: [UUID: String]
+
+    private struct Group: Hashable {
+        let kind: LibraryGroupKind
+        let id: UUID
+    }
 
     init(tags: [LibraryTag], collections: [LibraryCollection], memberships: [LibraryMembership]) {
         self.tags = tags
         self.collections = collections
         let tagsByID = Dictionary(tags.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let collectionsByID = Dictionary(collections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let foldedNames = Dictionary(tags.map { ($0.id, $0.foldedName) } + collections.map { ($0.id, $0.foldedName) }, uniquingKeysWith: { first, _ in first })
         var tagsByUpload: [UUID: [UUID]] = [:]
         var collectionsByUpload: [UUID: [UUID]] = [:]
-        var members: [String: [(UUID, Date)]] = [:]
-        var seen: Set<String> = []
+        var members: [Group: [(id: UUID, addedAt: Date)]] = [:]
+        var seen: [Group: Set<UUID>] = [:]
         for row in memberships {
-            let key = "\(row.kind):\(row.groupID.uuidString):\(row.uploadID.uuidString)"
-            guard seen.insert(key).inserted else { continue }
-            switch LibraryGroupKind(rawValue: row.kind) {
-            case .tag where tagsByID[row.groupID] != nil:
-                tagsByUpload[row.uploadID, default: []].append(row.groupID)
-            case .collection where collectionsByID[row.groupID] != nil:
-                collectionsByUpload[row.uploadID, default: []].append(row.groupID)
-            default:
-                continue
+            guard let kind = LibraryGroupKind(rawValue: row.kind) else { continue }
+            let group = Group(kind: kind, id: row.groupID)
+            guard kind == .tag ? tagsByID[group.id] != nil : collectionsByID[group.id] != nil else { continue }
+            let uploadID = row.uploadID
+            guard seen[group, default: []].insert(uploadID).inserted else { continue }
+            switch kind {
+            case .tag: tagsByUpload[uploadID, default: []].append(group.id)
+            case .collection: collectionsByUpload[uploadID, default: []].append(group.id)
             }
-            members["\(row.kind):\(row.groupID.uuidString)", default: []].append((row.uploadID, row.addedAt))
+            members[group, default: []].append((uploadID, row.addedAt))
         }
         self.tagsByID = tagsByID
         self.collectionsByID = collectionsByID
+        self.foldedNames = foldedNames
         // Chips in name order.
-        self.tagsByUpload = tagsByUpload.mapValues { ids in ids.sorted { (tagsByID[$0]?.foldedName ?? "") < (tagsByID[$1]?.foldedName ?? "") } }
-        self.collectionsByUpload = collectionsByUpload.mapValues { ids in ids.sorted { (collectionsByID[$0]?.foldedName ?? "") < (collectionsByID[$1]?.foldedName ?? "") } }
-        self.membersByGroup = members.mapValues { $0.sorted { $0.1 > $1.1 }.map(\.0) }
+        let byName: (UUID, UUID) -> Bool = { (foldedNames[$0] ?? "") < (foldedNames[$1] ?? "") }
+        self.tagsByUpload = tagsByUpload.mapValues { $0.count > 1 ? $0.sorted(by: byName) : $0 }
+        self.collectionsByUpload = collectionsByUpload.mapValues { $0.count > 1 ? $0.sorted(by: byName) : $0 }
+        self.membersByGroup = members.mapValues { $0.sorted { $0.addedAt > $1.addedAt }.map(\.id) }
     }
 
     func tagIDs(of uploadID: UUID) -> [UUID] { tagsByUpload[uploadID] ?? [] }
     func collectionIDs(of uploadID: UUID) -> [UUID] { collectionsByUpload[uploadID] ?? [] }
     func tags(of uploadID: UUID) -> [LibraryTag] { tagIDs(of: uploadID).compactMap { tagsByID[$0] } }
     func collections(of uploadID: UUID) -> [LibraryCollection] { collectionIDs(of: uploadID).compactMap { collectionsByID[$0] } }
+    /// Folded, as the search compares them.
+    func tagNames(of uploadID: UUID) -> [String] { tagIDs(of: uploadID).compactMap { foldedNames[$0] } }
+    func collectionNames(of uploadID: UUID) -> [String] { collectionIDs(of: uploadID).compactMap { foldedNames[$0] } }
     func tag(_ id: UUID) -> LibraryTag? { tagsByID[id] }
     func collection(_ id: UUID) -> LibraryCollection? { collectionsByID[id] }
 
     func memberships(_ kind: LibraryGroupKind, groupID: UUID) -> [UUID] {
-        membersByGroup["\(kind.rawValue):\(groupID.uuidString)"] ?? []
+        membersByGroup[Group(kind: kind, id: groupID)] ?? []
     }
 
     /// Counts leave out uploads that aren't in `visible` (trashed, deleted,

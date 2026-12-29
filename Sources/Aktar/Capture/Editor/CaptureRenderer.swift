@@ -73,6 +73,28 @@ enum CaptureImageIO {
         return data as Data
     }
 
+    /// A PNG that `data` made at some scale, without the chunks that say the
+    /// scale (`pHYs`, and the resolution again in `eXIf`). The pixels and
+    /// their color space stay. Nil when it isn't a PNG.
+    static func pngWithoutScale(_ png: Data) -> Data? {
+        let signature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let png = Data(png)
+        guard png.starts(with: signature) else { return nil }
+        var result = signature
+        result.reserveCapacity(png.count)
+        var at = 8
+        while at + 12 <= png.count {
+            let length = png[at..<at + 4].reduce(0) { $0 << 8 | Int($1) }
+            let end = at + 12 + length
+            guard end <= png.count else { return nil }
+            let kind = String(decoding: png[at + 4..<at + 8], as: UTF8.self)
+            if kind != "pHYs", kind != "eXIf" { result.append(png[at..<end]) }
+            if kind == "IEND" { return result }
+            at = end
+        }
+        return nil
+    }
+
     static func write(_ image: CGImage, to url: URL, type: UTType = .png, scale: Double = 1) throws {
         guard let data = data(image, type: type, scale: scale) else { throw CocoaError(.fileWriteUnknown) }
         try data.write(to: url, options: .atomic)
@@ -96,6 +118,15 @@ enum CaptureImageIO {
             kCGImageSourceCreateThumbnailWithTransform: true,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    /// The image with its longest side at most `maxPixels`.
+    static func scaled(_ image: CGImage, maxPixels: Int) -> CGImage? {
+        let factor = min(1, Double(maxPixels) / Double(max(image.width, image.height, 1)))
+        guard let context = context(width: Int((Double(image.width) * factor).rounded()), height: Int((Double(image.height) * factor).rounded())) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        return context.makeImage()
     }
 
     /// An sRGB, 8-bit RGBA context (premultiplied), top row first in memory.
@@ -126,6 +157,62 @@ enum CaptureImageIO {
 /// over (not blended), on whole pixels covering the item's box, so the
 /// export never holds the original pixels there.
 enum CaptureRenderer {
+    /// Everything around the content, for the editor's view: the backdrop
+    /// with the frame's shadow and outside border. It stays the same while
+    /// an item is drawn or moved, so the view keeps it and only the content
+    /// is drawn again.
+    struct Surround {
+        fileprivate let canvas: CaptureDocument.Canvas
+        fileprivate let backdrop: Backdrop?
+        fileprivate let border: CaptureBorder?
+        fileprivate let shadow: CaptureShadow?
+        fileprivate let scale: Double
+        fileprivate let picture: CGImage
+        /// What the blurred backdrop was made from (it's made of the
+        /// content): the document and the item left out. Nil for the others.
+        fileprivate let blurredFrom: (document: CaptureDocument, skipping: String?)?
+
+        fileprivate func fits(_ document: CaptureDocument, scale: Double) -> Bool {
+            canvas == document.canvas && backdrop == document.backdrop && border == document.border && shadow == document.shadow && self.scale == scale
+        }
+
+        /// Whether it looks as if made for this very document.
+        func isExact(for document: CaptureDocument, skipping skippedID: String?) -> Bool {
+            guard let blurredFrom else { return true }
+            return blurredFrom.document == document && blurredFrom.skipping == skippedID
+        }
+    }
+
+    /// `render` for the editor's view, with the surround kept in
+    /// `surround`. While `dragging`, a blurred backdrop stays as it was
+    /// before the drag.
+    static func renderView(_ document: CaptureDocument, image: CGImage, scale: Double, skipping skippedID: String?, layers: [String: CGImage],
+                           dragging: Bool, surround: inout Surround?) -> CGImage? {
+        guard document.backdrop != nil || document.border != nil || document.shadow != nil else {
+            surround = nil
+            return render(document, image: image, scale: scale, skipping: skippedID, layers: layers)
+        }
+        guard let content = renderContent(document, image: image, scale: scale, skipping: skippedID, layers: layers) else { return nil }
+        let frame = Frame(document, content: content, scale: scale)
+        if let kept = surround, kept.fits(document, scale: scale), dragging || kept.isExact(for: document, skipping: skippedID) {
+            // Kept from the last time.
+        } else {
+            guard let context = CaptureImageIO.context(width: frame.width, height: frame.height) else { return nil }
+            frame.drawSurround(content, in: context)
+            guard let picture = context.makeImage() else { return nil }
+            surround = Surround(canvas: document.canvas, backdrop: document.backdrop, border: document.border, shadow: document.shadow, scale: scale,
+                                picture: picture, blurredFrom: document.backdrop?.kind == .blurred ? (document, skippedID) : nil)
+        }
+        guard let surround, let context = CaptureImageIO.context(width: frame.width, height: frame.height) else { return nil }
+        context.saveGState()
+        context.setBlendMode(.copy)
+        context.interpolationQuality = .none
+        context.draw(surround.picture, in: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
+        context.restoreGState()
+        frame.drawContent(content, in: context)
+        return context.makeImage()
+    }
+
     /// Gaussian radius and block size, in image pixels.
     static let blurRadius: Double = 12
     static let pixelBlock: Double = 12
@@ -139,11 +226,12 @@ enum CaptureRenderer {
     /// `layers`: the images of `image` items by their `src` (Combine).
     static func render(_ document: CaptureDocument, image: CGImage, scale: Double = 1, skipping skippedID: String? = nil, layers: [String: CGImage] = [:]) -> CGImage? {
         guard let content = renderContent(document, image: image, scale: scale, skipping: skippedID, layers: layers) else { return nil }
-        if let backdrop = document.backdrop {
-            return renderBackdrop(backdrop, canvas: document.canvas, content: content, scale: scale, border: document.border)
-        }
-        guard document.border != nil || document.shadow != nil else { return content }
-        return renderFrame(canvas: document.canvas, content: content, scale: scale, border: document.border, shadow: document.shadow)
+        guard document.backdrop != nil || document.border != nil || document.shadow != nil else { return content }
+        let frame = Frame(document, content: content, scale: scale)
+        guard let context = CaptureImageIO.context(width: frame.width, height: frame.height) else { return nil }
+        frame.drawSurround(content, in: context)
+        frame.drawContent(content, in: context)
+        return context.makeImage()
     }
 
     /// The crop with the items on it, without the backdrop.
@@ -421,102 +509,119 @@ enum CaptureRenderer {
 
     // MARK: - Backdrop
 
-    static func renderBackdrop(_ backdrop: Backdrop, canvas: CaptureDocument.Canvas, content: CGImage, scale: Double, border: CaptureBorder? = nil) -> CGImage? {
-        let width = Int((Double(canvas.width) * scale).rounded()), height = Int((Double(canvas.height) * scale).rounded())
-        guard let context = CaptureImageIO.context(width: width, height: height) else { return nil }
-        let full = CGRect(x: 0, y: 0, width: width, height: height)
-        let contentRect = CGRect(
-            x: Double(canvas.contentX) * scale,
-            y: Double(height) - (Double(canvas.contentY) * scale) - Double(content.height),
-            width: Double(content.width), height: Double(content.height)
-        )
-        // Bottom left origin from here on (device pixels).
-        switch backdrop.kind {
-        case .solid:
-            context.setFillColor(CaptureColor.cgColor(backdrop.colors.first) ?? CGColor(gray: 0.95, alpha: 1))
-            context.fill(full)
-        case .gradient:
-            let colors = backdrop.colors.compactMap { CaptureColor.cgColor($0) }
-            let stops = colors.count >= 2 ? colors : colors + [CGColor(gray: 0.2, alpha: 1)] + (colors.isEmpty ? [CGColor(gray: 0.6, alpha: 1)] : [])
-            if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: stops as CFArray, locations: nil) {
-                let (start, end) = gradientLine(angle: backdrop.angle, size: full.size)
-                context.drawLinearGradient(gradient, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-            }
-        case .blurred:
-            // The content scaled to fill the canvas, blurred hard.
-            let fill = max(full.width / CGFloat(content.width), full.height / CGFloat(content.height))
-            let size = CGSize(width: CGFloat(content.width) * fill, height: CGFloat(content.height) * fill)
-            if let small = CaptureImageIO.context(width: width, height: height) {
-                small.interpolationQuality = .medium
-                small.draw(content, in: CGRect(x: (full.width - size.width) / 2, y: (full.height - size.height) / 2, width: size.width, height: size.height))
-                if let filled = small.makeImage(), let blurred = blurred(filled, radius: 40 * scale) {
-                    context.draw(blurred, in: full)
-                }
+    /// The content in its canvas: a backdrop, or (docs/checks-and-extras.md,
+    /// part 4) a border and/or a shadow alone on a transparent canvas.
+    /// Device space, bottom left origin.
+    private struct Frame {
+        let width: Int
+        let height: Int
+        let backdrop: Backdrop?
+        let border: CaptureBorder?
+        let shadow: (offset: CGSize, blur: Double, opacity: Double)?
+        let contentRect: CGRect
+        let radius: Double
+        let outside: Double
+        let scale: Double
+
+        init(_ document: CaptureDocument, content: CGImage, scale: Double) {
+            let canvas = document.canvas
+            self.scale = scale
+            backdrop = document.backdrop
+            border = document.border
+            width = Int((Double(canvas.width) * scale).rounded())
+            height = Int((Double(canvas.height) * scale).rounded())
+            contentRect = CGRect(
+                x: Double(canvas.contentX) * scale,
+                y: Double(height) - (Double(canvas.contentY) * scale) - Double(content.height),
+                width: Double(content.width), height: Double(content.height)
+            )
+            outside = Double(canvas.outsideBorder) * scale
+            if let backdrop {
+                shadow = backdrop.shadow ? (offset: CGSize(width: 0, height: -12 * scale), blur: 40 * scale, opacity: 0.4) : nil
+                radius = Double(backdrop.cornerRadius) * scale
+            } else {
+                // The document's offsets are y down; device space is y up.
+                shadow = document.shadow.map { (offset: CGSize(width: $0.offsetX * scale, height: -$0.offsetY * scale), blur: $0.blur * scale, opacity: $0.opacity) }
+                radius = (document.border?.cornerRadius ?? 0) * scale
             }
         }
-        let shadow = backdrop.shadow ? (offset: CGSize(width: 0, height: -12 * scale), blur: 40 * scale, opacity: 0.4) : nil
-        drawFramed(content, in: contentRect, context: context, scale: scale, radius: Double(backdrop.cornerRadius) * scale,
-                   outside: Double(canvas.outsideBorder) * scale, border: border, shadow: shadow)
-        return context.makeImage()
-    }
 
-    /// docs/checks-and-extras.md, part 4: the content with a border and/or
-    /// a shadow and no backdrop, on a transparent canvas.
-    static func renderFrame(canvas: CaptureDocument.Canvas, content: CGImage, scale: Double, border: CaptureBorder?, shadow: CaptureShadow?) -> CGImage? {
-        let width = Int((Double(canvas.width) * scale).rounded()), height = Int((Double(canvas.height) * scale).rounded())
-        guard let context = CaptureImageIO.context(width: width, height: height) else { return nil }
-        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        let contentRect = CGRect(
-            x: Double(canvas.contentX) * scale,
-            y: Double(height) - (Double(canvas.contentY) * scale) - Double(content.height),
-            width: Double(content.width), height: Double(content.height)
-        )
-        // The document's offsets are y down; device space is y up.
-        let drop = shadow.map { (offset: CGSize(width: $0.offsetX * scale, height: -$0.offsetY * scale), blur: $0.blur * scale, opacity: $0.opacity) }
-        drawFramed(content, in: contentRect, context: context, scale: scale, radius: (border?.cornerRadius ?? 0) * scale,
-                   outside: Double(canvas.outsideBorder) * scale, border: border, shadow: drop)
-        return context.makeImage()
-    }
-
-    /// The frame (the content, grown by an outside border) with its
-    /// shadow, the border, then the content clipped to its corners.
-    private static func drawFramed(_ content: CGImage, in contentRect: CGRect, context: CGContext, scale: Double, radius: Double,
-                                   outside: Double, border: CaptureBorder?, shadow: (offset: CGSize, blur: Double, opacity: Double)?) {
-        let frameRect = contentRect.insetBy(dx: -outside, dy: -outside)
-        func rounded(_ rect: CGRect, _ r: Double) -> CGPath {
+        private func rounded(_ rect: CGRect, _ r: Double) -> CGPath {
             let r = max(min(r, rect.width / 2, rect.height / 2), 0)
             return CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
         }
-        let framePath = rounded(frameRect, radius)
-        if let shadow {
-            context.saveGState()
-            context.setShadow(offset: shadow.offset, blur: shadow.blur, color: CGColor(gray: 0, alpha: shadow.opacity))
-            context.addPath(framePath)
-            context.setFillColor(CGColor(gray: 0, alpha: 1))
-            context.fillPath()
-            context.restoreGState()
+
+        private var framePath: CGPath { rounded(contentRect.insetBy(dx: -outside, dy: -outside), radius) }
+        private var color: CGColor { border.flatMap { CaptureColor.cgColor($0.color) } ?? CGColor(gray: 0, alpha: 1) }
+
+        /// What's around the content: the backdrop, then the frame (the
+        /// content, grown by an outside border) with its shadow.
+        func drawSurround(_ content: CGImage, in context: CGContext) {
+            if let backdrop {
+                drawBackdrop(backdrop, content: content, in: context)
+            } else {
+                context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            if let shadow {
+                context.saveGState()
+                context.setShadow(offset: shadow.offset, blur: shadow.blur, color: CGColor(gray: 0, alpha: shadow.opacity))
+                context.addPath(framePath)
+                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                context.fillPath()
+                context.restoreGState()
+            }
+            if outside > 0 {
+                context.saveGState()
+                context.addPath(framePath)
+                context.setFillColor(color)
+                context.fillPath()
+                context.restoreGState()
+            }
         }
-        let color = border.flatMap { CaptureColor.cgColor($0.color) } ?? CGColor(gray: 0, alpha: 1)
-        if outside > 0 {
-            context.saveGState()
-            context.addPath(framePath)
-            context.setFillColor(color)
-            context.fillPath()
-            context.restoreGState()
+
+        private func drawBackdrop(_ backdrop: Backdrop, content: CGImage, in context: CGContext) {
+            let full = CGRect(x: 0, y: 0, width: width, height: height)
+            switch backdrop.kind {
+            case .solid:
+                context.setFillColor(CaptureColor.cgColor(backdrop.colors.first) ?? CGColor(gray: 0.95, alpha: 1))
+                context.fill(full)
+            case .gradient:
+                let colors = backdrop.colors.compactMap { CaptureColor.cgColor($0) }
+                let stops = colors.count >= 2 ? colors : colors + [CGColor(gray: 0.2, alpha: 1)] + (colors.isEmpty ? [CGColor(gray: 0.6, alpha: 1)] : [])
+                if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: stops as CFArray, locations: nil) {
+                    let (start, end) = gradientLine(angle: backdrop.angle, size: full.size)
+                    context.drawLinearGradient(gradient, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                }
+            case .blurred:
+                // The content scaled to fill the canvas, blurred hard.
+                let fill = max(full.width / CGFloat(content.width), full.height / CGFloat(content.height))
+                let size = CGSize(width: CGFloat(content.width) * fill, height: CGFloat(content.height) * fill)
+                if let small = CaptureImageIO.context(width: width, height: height) {
+                    small.interpolationQuality = .medium
+                    small.draw(content, in: CGRect(x: (full.width - size.width) / 2, y: (full.height - size.height) / 2, width: size.width, height: size.height))
+                    if let filled = small.makeImage(), let blurred = blurred(filled, radius: 40 * scale) {
+                        context.draw(blurred, in: full)
+                    }
+                }
+            }
         }
-        let contentPath = outside > 0 ? rounded(contentRect, radius - outside) : framePath
-        context.saveGState()
-        context.addPath(contentPath)
-        context.clip()
-        context.draw(content, in: contentRect)
-        if let border, border.position == .inside {
-            // Twice the width, clipped: the inner half shows.
+
+        /// The content clipped to its corners, and an inside border.
+        func drawContent(_ content: CGImage, in context: CGContext) {
+            let contentPath = outside > 0 ? rounded(contentRect, radius - outside) : framePath
+            context.saveGState()
             context.addPath(contentPath)
-            context.setStrokeColor(color)
-            context.setLineWidth(Double(border.pixels) * 2 * scale)
-            context.strokePath()
+            context.clip()
+            context.draw(content, in: contentRect)
+            if let border, border.position == .inside {
+                // Twice the width, clipped: the inner half shows.
+                context.addPath(contentPath)
+                context.setStrokeColor(color)
+                context.setLineWidth(Double(border.pixels) * 2 * scale)
+                context.strokePath()
+            }
+            context.restoreGState()
         }
-        context.restoreGState()
     }
 
     /// CSS angles: 0 points up, 90 right, 135 to the bottom right; the line

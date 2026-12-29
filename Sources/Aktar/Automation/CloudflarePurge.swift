@@ -27,9 +27,10 @@ enum CloudflarePurge {
     }()
 
     /// Whether `destination` clears Cloudflare's cache: a zone ID and a token.
-    static func isSetUp(_ destination: DestinationConfig, credentials: StorageCredentials?) -> Bool {
+    /// `credentials` are only read (from the Keychain) when there's a zone.
+    static func isSetUp(_ destination: DestinationConfig, credentials: @autoclosure () -> StorageCredentials?) -> Bool {
         !(destination.cloudflareZoneId ?? "").trimmingCharacters(in: .whitespaces).isEmpty
-            && !(credentials?.cloudflareToken ?? "").isEmpty
+            && !(credentials()?.cloudflareToken ?? "").isEmpty
     }
 
     static func purge(urls: [URL], zoneID: String, token: String) async throws {

@@ -24,3 +24,14 @@ debug = false
 # "debuginfo" here) breaks proc-macro libraries with the strip of Xcode 27,
 # whose metadata rustc then can't read. Xcode strips the app itself.
 strip = "none"
+
+# GIFs are made pixel by pixel: 2 to 3 times faster like this, for about
+# 30 KB more.
+[profile.release.package.aktar-gif-core]
+opt-level = 3
+[profile.release.package.quantette]
+opt-level = 3
+[profile.release.package.gif]
+opt-level = 3
+[profile.release.package.weezl]
+opt-level = 3

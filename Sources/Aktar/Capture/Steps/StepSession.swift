@@ -300,12 +300,12 @@ private struct StepRow: View {
         }
         .padding(.vertical, 4)
         .onAppear { caption = step.caption }
-        .task(id: step.revision) { loadThumbnail() }
+        .task(id: step.revision) { await loadThumbnail() }
     }
 
-    private func loadThumbnail() {
+    private func loadThumbnail() async {
         guard let capture = CaptureCenter.shared.capture(step.captureID),
-              let image = CaptureImageIO.thumbnail(capture.currentImageURL, maxPixels: 240) else { return }
+              let image = await CaptureCenter.shared.thumbnail(capture), !Task.isCancelled else { return }
         thumbnail = NSImage(cgImage: image, size: .zero)
     }
 }

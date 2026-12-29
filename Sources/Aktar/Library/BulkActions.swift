@@ -162,6 +162,18 @@ enum BulkEligibility {
         return split
     }
 
+    /// Whether any of `items` can be part of `action`, and when none can,
+    /// the most common reason: what a menu item shows. `split` without the
+    /// lists, for a menu that asks about every action at once.
+    static func availability(_ items: some Sequence<BulkItem>, for action: BulkAction) -> (isAvailable: Bool, mainReason: BulkReason?) {
+        var reasons = BulkSplit<Void>()
+        for item in items {
+            guard let reason = reason(item, for: action) else { return (true, nil) }
+            reasons.ineligible.append(((), reason))
+        }
+        return (false, reasons.mainReason)
+    }
+
     /// Why `item` can't be part of `action`, or nil when it can.
     static func reason(_ item: BulkItem, for action: BulkAction) -> BulkReason? {
         // Never eligible for a remote action (they can still be tagged and

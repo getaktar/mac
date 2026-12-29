@@ -56,16 +56,31 @@ private final class BucketBrowserCache {
     }
 }
 
+/// The Library window.
 struct LibraryView: View {
+    var body: some View {
+        HistoryReader(withoutTrash: true) { LibraryWindow(records: $0) }
+            .onDisappear {
+                // Closed (ReleasedWhenClosed).
+                ThumbnailStore.shared.releaseDecoded()
+                PreviewImages.release()
+            }
+    }
+}
+
+private struct LibraryWindow: View {
+    /// The history, without the ones in the trash.
+    let records: [UploadRecord]
+
     @Environment(AppState.self) private var appState
-    /// Not the ones in the trash (docs/trash.md).
-    @Query(filter: #Predicate<UploadRecord> { $0.trashedAt == nil }, sort: \UploadRecord.createdAt, order: .reverse) private var records: [UploadRecord]
     @State private var searchText = ""
-    @State private var selectedIDs: Set<UUID> = []
+    /// Read here only by what a click or a menu runs: the views that show
+    /// the selection (the list, the details, ⌘C) read it themselves.
+    @State private var selection = LibrarySelection()
     @State private var destinationFilter: UUID?
     /// History sync: only records whose destination is on this Mac.
     @State private var onlyHere = false
-    @State private var sourceFilter: SourceFilter?
+    @State private var sourceFilter: LibraryFilter.Folder?
     @State private var recordsPendingDeletion: [UploadRecord] = []
     @State private var deletionInFlight: Set<UUID> = []
     @State private var deletionErrors: [UUID: String] = [:]
@@ -78,6 +93,8 @@ struct LibraryView: View {
     @FocusState private var isSearchFocused: Bool
     @State private var actions = LibraryActions()
     @State private var searchCache = SearchCache()
+    @State private var rowCache = LibraryRows()
+    @State private var lists = ListCache()
     @State private var tagsExpanded = true
     @State private var showsSearchHelp = false
     /// Rename, merge and delete of a tag or collection.
@@ -271,8 +288,8 @@ struct LibraryView: View {
 
     private var alternateContext: LibraryAltContext {
         LibraryAltContext(
-            records: layout.followsSource ? filteredRecords : searchedRecords,
-            selection: $selectedIDs,
+            list: layout.followsSource ? shownList : searchedList,
+            selection: Bindable(selection).ids,
             actions: actions,
             deleting: deletionInFlight,
             copy: { record in
@@ -283,17 +300,13 @@ struct LibraryView: View {
             trash: { list in actions.deleteRemote(list.map(\.id)) },
             zoom: { record in zoomedRecord = record },
             upload: { chooseAndUpload() },
-            menu: { record in AnyView(contextMenuContent(for: record)) }
+            menu: { record in AnyView(OnOpenMenu { contextMenuContent(for: record) }) }
         )
     }
 
     /// All uploads matching the search, whatever the sidebar shows.
-    private var searchedRecords: [UploadRecord] {
-        let query = parsedQuery
-        guard !query.isEmpty else { return records }
-        let snapshot = appState.repository.library.snapshot
-        let text = textMatches
-        return records.filter { LibrarySearch.matches(LibrarySearchItem(record: $0, snapshot: snapshot), query: query, text: text) }
+    private var searchedList: LibraryList {
+        shown(LibraryFilter(query: parsedQuery), with: lists.searched)
     }
 
     private var alternateInspector: AnyView {
@@ -304,10 +317,10 @@ struct LibraryView: View {
     private var alternateContent: some View {
         let context = alternateContext
         if source == .brokenLinks {
-            BrokenLinksPage(records: records, zoom: { zoomedRecord = $0 }, menu: { AnyView(contextMenuContent(for: $0)) })
+            BrokenLinksPage(rows: allList.rows, zoom: { zoomedRecord = $0 }, menu: { record in AnyView(OnOpenMenu { contextMenuContent(for: record) }) })
         } else if layout.followsSource, records.isEmpty, !hasActiveJobs {
             LibraryAltEmptyView(title: "No uploads yet", message: "Drop files on this window, or upload them from the menu bar.", actionTitle: "Upload Files\u{2026}") { chooseAndUpload() }
-        } else if layout.followsSource, context.records.isEmpty {
+        } else if layout.followsSource, context.rows.isEmpty {
             LibraryAltEmptyView(title: "Nothing to show", message: searchText.isEmpty ? LocalizedStringKey(emptyFilterText) : "No uploads match the search.", actionTitle: searchText.isEmpty ? nil : "Clear Search") { searchText = "" }
         } else {
             switch layout {
@@ -379,7 +392,7 @@ struct LibraryView: View {
         case .overview: return Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))
         case .storage: return String(localized: "Where the space goes")
         default:
-            let count = filteredRecords.count
+            let count = shownList.rows.count
             return count == 1 ? String(localized: "1 upload") : String(localized: "\(count) uploads")
         }
     }
@@ -389,19 +402,21 @@ struct LibraryView: View {
     /// Broken links still in the list.
     private var brokenCount: Int {
         let broken = appState.linkHealth.brokenIDs
-        return records.filter { broken.contains($0.id) }.count
+        guard !broken.isEmpty else { return 0 }
+        return allList.rows.count { broken.contains($0.id) }
     }
 
     private var sourceList: some View {
         let library = appState.repository.library
         let snapshot = library.snapshot
-        let visible = visibleIDs
+        let facts = facts
+        let visible = facts.visibleIDs
         return List(selection: $source) {
             Section("Library") {
                 Label("History", systemImage: "clock")
                     .tag(LibrarySource.history)
                 Label("Starred", systemImage: "star")
-                    .badge(records.filter(\.isStarred).count)
+                    .badge(facts.starred)
                     .tag(LibrarySource.starred)
                 Label("Broken Links", systemImage: "link.badge.plus")
                     .badge(brokenCount)
@@ -509,13 +524,8 @@ struct LibraryView: View {
         }
         .onChange(of: source) { _, new in
             // Another filter: the selection starts over.
-            if new?.showsHistory == true { selectedIDs = selectedIDs.filter { id in filteredRecords.contains { $0.id == id } } }
+            if new?.showsHistory == true { selectedIDs.formIntersection(shownList.rows.map(\.id)) }
         }
-    }
-
-    /// Uploads that count: not trashed (the query), not deleted.
-    private var visibleIDs: Set<UUID> {
-        Set(records.lazy.filter { $0.remoteDeletedAt == nil }.map(\.id))
     }
 
     private struct RenameBox: Identifiable {
@@ -555,7 +565,7 @@ struct LibraryView: View {
 
     private var groupDeletionMessage: String {
         guard let deletion = pendingGroupDeletion else { return "" }
-        let count = appState.repository.library.snapshot.count(deletion.kind, groupID: deletion.id, visible: visibleIDs)
+        let count = appState.repository.library.snapshot.count(deletion.kind, groupID: deletion.id, visible: facts.visibleIDs)
         return deletion.kind == .tag
             ? String(localized: "It\u{2019}s removed from \(count) uploads. The uploads themselves stay.")
             : String(localized: "The \(count) uploads in it stay in your history and storage.")
@@ -567,7 +577,7 @@ struct LibraryView: View {
         searchText = ""
         destinationFilter = nil
         sourceFilter = nil
-        selectedIDs = Set(ids.filter { id in records.contains { $0.id == id } })
+        selectedIDs = Set(ids).intersection(allList.rows.map(\.id))
     }
 
     private var currentBrowser: BucketBrowserModel? {
@@ -607,7 +617,7 @@ struct LibraryView: View {
             .searchable(text: $searchText, placement: .sidebar, prompt: "Search uploads")
             .searchSuggestions { searchSuggestions }
             .onAppear { selectFirstIfNeeded() }
-            .onChange(of: records.map(\.id)) { selectFirstIfNeeded() }
+            .onChange(of: allList.version) { selectFirstIfNeeded() }
 
         if #available(macOS 15, *) {
             list.searchFocused($isSearchFocused)
@@ -617,14 +627,14 @@ struct LibraryView: View {
     }
 
     private var listBody: some View {
-        List(selection: $selectedIDs) {
+        List(selection: Bindable(selection).ids) {
             ActiveUploadRows()
             if let chip = filterChip {
                 chip.selectionDisabled()
             }
             filterRow
                 .selectionDisabled()
-            if filteredRecords.isEmpty {
+            if shownList.rows.isEmpty {
                 if let unknown = unknownTag {
                     Text("No tag named \u{201C}\(unknown)\u{201D}.")
                         .foregroundStyle(.secondary)
@@ -644,10 +654,10 @@ struct LibraryView: View {
             } else {
                 ForEach(groupedSections) { section in
                     if section.title.isEmpty {
-                        ForEach(section.records) { record in row(for: record) }
+                        ForEach(section.records) { row in historyRow(row) }
                     } else {
                         Section(section.title) {
-                            ForEach(section.records) { record in row(for: record) }
+                            ForEach(section.records) { row in historyRow(row) }
                         }
                     }
                 }
@@ -658,6 +668,7 @@ struct LibraryView: View {
         // default single-line height, clipping the thumbnail and subtitle.
         // Rows here are all 48pt, so make that the floor.
         .environment(\.defaultMinListRowHeight, 48)
+        .selectsAll(count: { selectedIDs.count }) { selectedIDs = Set(shownList.rows.map(\.id)) }
         // S stars the selection while the list has focus (not while
         // typing in a field).
         .onKeyPress(characters: CharacterSet(charactersIn: "sS")) { press in
@@ -667,26 +678,21 @@ struct LibraryView: View {
         }
     }
 
-    private func row(for record: UploadRecord) -> some View {
-        let snapshot = appState.repository.library.snapshot
-        return LibraryRowView(
-            record: record,
-            isDeleting: deletionInFlight.contains(record.id),
-            subtitle: rowSubtitle(record),
-            tags: snapshot.tags(of: record.id),
-            snippet: textSnippet(for: record),
-            notHere: isNotHere(record),
-            linkHealth: appState.linkHealth.entry(for: record.id)
-        )
-        .contextMenu { contextMenuContent(for: record) }
-        // Drag to a collection in the sidebar: the selection when the row
-        // is part of it.
-        .draggable(dragPayload(for: record))
+    /// Selecting everything makes the list ask for every row, so nothing is
+    /// worked out here: the row does that itself once it's on screen, and
+    /// its menu when it opens.
+    private func historyRow(_ row: LibraryRow) -> some View {
+        let snippet: ((LibraryRow) -> AttributedString?)? = parsedQuery.positiveWords.isEmpty ? nil : { textSnippet(for: $0) }
+        return HistoryRowView(row: row, isDeleting: deletionInFlight.contains(row.id), snippet: snippet)
+            .contextMenu { OnOpenMenu { contextMenuContent(for: row.record) } }
+            // Drag to a collection in the sidebar: the selection when the row
+            // is part of it.
+            .draggable(dragPayload(for: row))
     }
 
-    private func dragPayload(for record: UploadRecord) -> String {
-        guard selectedIDs.contains(record.id), selectedIDs.count > 1 else { return record.id.uuidString }
-        return filteredRecords.filter { selectedIDs.contains($0.id) }.map(\.id.uuidString).joined(separator: "\n")
+    private func dragPayload(for row: LibraryRow) -> String {
+        guard selectedIDs.contains(row.id), selectedIDs.count > 1 else { return row.id.uuidString }
+        return selectedRecords.map(\.id.uuidString).joined(separator: "\n")
     }
 
     /// "Tag: Bug Report" above a filtered list, with an x back to History.
@@ -727,7 +733,9 @@ struct LibraryView: View {
     }
 
     private var filterRow: some View {
-        HStack(spacing: 12) {
+        let folders = facts.watchedFolders
+        let destinations = facts.destinations
+        return HStack(spacing: 12) {
             Button {
                 showsSearchHelp.toggle()
             } label: {
@@ -752,13 +760,13 @@ struct LibraryView: View {
                 .disabled(appState.linkHealth.isRunning)
                 .font(.caption)
             }
-            if !availableWatchedFolders.isEmpty {
+            if !folders.isEmpty {
                 Menu(sourceFilterLabel) {
                     Button("All Sources") { sourceFilter = nil }
-                    Button("Watched Folders") { sourceFilter = .watched }
+                    Button("Watched Folders") { sourceFilter = .any }
                     Divider()
-                    ForEach(availableWatchedFolders, id: \.id) { folder in
-                        Button(folder.name) { sourceFilter = .folder(folder.id) }
+                    ForEach(folders, id: \.id) { folder in
+                        Button(folder.name) { sourceFilter = .one(folder.id) }
                     }
                 }
                 .menuStyle(.borderlessButton)
@@ -774,11 +782,11 @@ struct LibraryView: View {
                 .font(.caption)
                 .fixedSize()
             }
-            if availableDestinations.count > 1 {
+            if destinations.count > 1 {
                 Menu(destinationFilterLabel) {
                     Button("All Destinations") { destinationFilter = nil }
                     Divider()
-                    ForEach(availableDestinations, id: \.id) { destination in
+                    ForEach(destinations, id: \.id) { destination in
                         Button(destination.name) { destinationFilter = destination.id }
                     }
                 }
@@ -790,38 +798,21 @@ struct LibraryView: View {
         .listRowSeparator(.hidden)
     }
 
-    /// Uploads from watched folders, all or one.
-    private enum SourceFilter: Equatable {
-        case watched
-        case folder(UUID)
-    }
-
     private var sourceFilterLabel: String {
         switch sourceFilter {
         case nil:
             return String(localized: "Source: All")
-        case .watched:
+        case .any:
             return String(localized: "Source: Watched Folders")
-        case .folder(let id):
-            let name = availableWatchedFolders.first { $0.id == id }?.name ?? ""
+        case .one(let id):
+            let name = facts.watchedFolders.first { $0.id == id }?.name ?? ""
             return String(localized: "Source: \(name)")
         }
     }
 
-    private var availableWatchedFolders: [(id: UUID, name: String)] {
-        var seen = Set<UUID>()
-        var result: [(id: UUID, name: String)] = []
-        for record in records {
-            guard let id = record.watchedFolderID, !seen.contains(id) else { continue }
-            seen.insert(id)
-            result.append((id, record.watchedFolderName ?? ""))
-        }
-        return result
-    }
-
     private var destinationFilterLabel: String {
         guard let destinationFilter,
-              let match = availableDestinations.first(where: { $0.id == destinationFilter }) else {
+              let match = facts.destinations.first(where: { $0.id == destinationFilter }) else {
             return String(localized: "Destination: All")
         }
         return String(localized: "Destination: \(match.name)")
@@ -844,7 +835,7 @@ struct LibraryView: View {
                 }
             }
             Divider()
-            LibraryBulkMenu(actions: actions, ids: targets.map(\.id), collectionFilter: collectionFilter)
+            LibraryBulkMenu(actions: actions, records: targets, collectionFilter: collectionFilter)
         } else {
             if let health = appState.linkHealth.entry(for: record.id), health.isBroken {
                 Section(LinkHealth.label(health.state, reason: health.reason)) {
@@ -899,7 +890,7 @@ struct LibraryView: View {
             }
             Divider()
             Menu("Library") {
-                LibraryBulkMenu(actions: actions, ids: [record.id], collectionFilter: collectionFilter)
+                LibraryBulkMenu(actions: actions, records: [record], collectionFilter: collectionFilter)
             }
             Divider()
             if isNotHere(record) {
@@ -923,8 +914,19 @@ struct LibraryView: View {
     /// acts on the whole selection; a right-click elsewhere acts on just
     /// that row.
     private func selectionTargets(for record: UploadRecord) -> [UploadRecord] {
-        guard selectedIDs.contains(record.id), selectedIDs.count > 1 else { return [record] }
-        return filteredRecords.filter { selectedIDs.contains($0.id) }
+        guard selectedIDs.count > 1, selectedIDs.contains(record.id) else { return [record] }
+        return selectedRecords
+    }
+
+    /// The selection, in the list's order.
+    private var selectedRecords: [UploadRecord] {
+        let ids = selectedIDs
+        return shownList.rows.filter { ids.contains($0.id) }.map(\.record)
+    }
+
+    private var selectedIDs: Set<UUID> {
+        get { selection.ids }
+        nonmutating set { selection.ids = newValue }
     }
 
     private func markdown(for record: UploadRecord) -> String {
@@ -941,91 +943,86 @@ struct LibraryView: View {
 
     // MARK: - Detail
 
-    @ViewBuilder
     private var detail: some View {
-        let selectedRecords = records.filter { selectedIDs.contains($0.id) }
-        if selectedRecords.count > 1 {
-            MultiSelectionDetailView(records: selectedRecords, actions: actions, collectionFilter: collectionFilter) {
-                actions.deleteRemote(selectedRecords.map(\.id))
-            }
-        } else if let record = selectedRecords.first {
-            UploadDetailView(
-                record: record,
-                isDeleting: deletionInFlight.contains(record.id),
-                deletionError: deletionErrors[record.id],
-                requestZoom: { zoomedRecord = record },
-                requestRemoteDeletion: { recordsPendingDeletion = [record] },
-                retryDeletion: { Task { await deleteRemote([record]) } },
-                removeFromHistory: {
-                    appState.uploadManager.removeFromHistory(record)
-                    selectedIDs.remove(record.id)
+        SelectionDetail(list: allList, selection: selection) { selected in
+            if selected.count > 1 {
+                MultiSelectionDetailView(rows: selected, actions: actions, collectionFilter: collectionFilter) {
+                    actions.deleteRemote(selected.map(\.id))
                 }
-            )
-            .id(record.id)
-        } else if records.isEmpty {
-            EmptyLibraryView { chooseAndUpload() }
-        } else {
-            NoSelectionView()
+            } else if let record = selected.first?.record {
+                UploadDetailView(
+                    record: record,
+                    isDeleting: deletionInFlight.contains(record.id),
+                    deletionError: deletionErrors[record.id],
+                    requestZoom: { zoomedRecord = record },
+                    requestRemoteDeletion: { recordsPendingDeletion = [record] },
+                    retryDeletion: { Task { await deleteRemote([record]) } },
+                    removeFromHistory: {
+                        appState.uploadManager.removeFromHistory(record)
+                        selectedIDs.remove(record.id)
+                    }
+                )
+                .id(record.id)
+            } else if records.isEmpty {
+                EmptyLibraryView { chooseAndUpload() }
+            } else {
+                NoSelectionView()
+            }
         }
     }
 
     // MARK: - Data
 
-    /// Runs on every update of the list, over the whole history: nothing here
-    /// may format a date per record.
-    private var groupedSections: [LibraryDaySection] {
-        let source = filteredRecords
-        guard source.count > 1 else {
-            return source.map { LibraryDaySection(id: "all", date: $0.createdAt, title: "", records: source) }
-        }
-        return LibraryDaySection.sections(source)
-    }
+    /// The whole history.
+    private var allList: LibraryList { rowCache.list(of: records) }
 
-    private var availableDestinations: [(id: UUID, name: String)] {
-        var seen = Set<UUID>()
-        var result: [(id: UUID, name: String)] = []
-        for record in records where !seen.contains(record.destinationID) {
-            seen.insert(record.destinationID)
-            result.append((record.destinationID, record.destinationName))
-        }
-        return result
-    }
-
-    private var filteredRecords: [UploadRecord] {
+    /// What the sidebar's pick, the filter menus and the search leave.
+    private var shownList: LibraryList {
+        var filter = LibraryFilter(destination: destinationFilter, folder: sourceFilter, query: parsedQuery)
         let snapshot = appState.repository.library.snapshot
-        var result = records
         switch source {
-        case .starred:
-            result = result.filter(\.isStarred)
-        case .brokenLinks:
-            let broken = appState.linkHealth.brokenIDs
-            result = result.filter { broken.contains($0.id) }
-        case .tag(let id):
-            let members = Set(snapshot.memberships(.tag, groupID: id))
-            result = result.filter { members.contains($0.id) }
-        case .collection(let id):
-            // Newest added first.
-            let order = snapshot.memberships(.collection, groupID: id)
-            let byID = Dictionary(result.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            result = order.compactMap { byID[$0] }
-        default:
-            break
-        }
-        if let destinationFilter {
-            result = result.filter { $0.destinationID == destinationFilter }
+        case .starred: filter.scope = .starred
+        case .brokenLinks: filter.scope = .only(appState.linkHealth.brokenIDs)
+        case .tag(let id): filter.scope = .only(Set(snapshot.memberships(.tag, groupID: id)))
+        case .collection(let id): filter.scope = .ordered(snapshot.memberships(.collection, groupID: id))
+        default: break
         }
         if onlyHere, appState.sync.isEnabled {
-            result = result.filter { !isNotHere($0) }
+            _ = appState.sync.directoryRevision
+            filter.destinations = Set(facts.destinations.map(\.id).filter { appState.destinationStore.destination(id: $0) != nil })
         }
-        switch sourceFilter {
-        case .watched: result = result.filter { $0.watchedFolderID != nil }
-        case .folder(let id): result = result.filter { $0.watchedFolderID == id }
-        case nil: break
+        return shown(filter, with: lists.shown)
+    }
+
+    /// `filter` over the history, worked out again only when either changed.
+    private func shown(_ filter: LibraryFilter, with memo: ListCache.Lists) -> LibraryList {
+        let all = allList
+        guard !filter.isEmpty else { return all }
+        let library = appState.repository.library
+        var filter = filter
+        var text = LibraryTextMatches.none
+        if !filter.query.isEmpty {
+            text = textMatches
+            filter.names = library.revision
+            filter.imageText = appState.textIndex.revision
         }
-        let query = parsedQuery
-        guard !query.isEmpty else { return result }
-        let text = textMatches
-        return result.filter { LibrarySearch.matches(LibrarySearchItem(record: $0, snapshot: snapshot), query: query, text: text) }
+        return memo.value(for: .init(list: all.version, filter: filter)) {
+            LibraryList(filter.apply(to: all.rows, snapshot: library.snapshot, text: text))
+        }
+    }
+
+    private var groupedSections: [LibraryDaySection<LibraryRow>] {
+        let list = shownList
+        guard list.rows.count > 1 else {
+            return list.rows.map { LibraryDaySection(id: "all", date: $0.createdAt, title: "", records: list.rows) }
+        }
+        return lists.days.sections(of: list)
+    }
+
+    /// What the sidebar and the filter menus show of the history.
+    private var facts: HistoryFacts {
+        let all = allList
+        return lists.facts.value(for: all.version) { HistoryFacts(all.rows) }
     }
 
     private var parsedQuery: LibraryQuery { searchCache.query(searchText) }
@@ -1041,13 +1038,11 @@ struct LibraryView: View {
     }
 
     /// The matching line under a row that matched only by its image text.
-    private func textSnippet(for record: UploadRecord) -> AttributedString? {
+    private func textSnippet(for row: LibraryRow) -> AttributedString? {
         let query = parsedQuery
-        guard !query.positiveWords.isEmpty else { return nil }
-        let snapshot = appState.repository.library.snapshot
-        let item = LibrarySearchItem(record: record, snapshot: snapshot)
+        let item = LibrarySearchItem(row, snapshot: appState.repository.library.snapshot)
         guard LibrarySearch.matchedByTextOnly(item, query: query, text: textMatches),
-              let text = appState.textIndex.index.text(record.id) else { return nil }
+              let text = appState.textIndex.index.text(row.id) else { return nil }
         return LibrarySearch.snippet(text: text, words: query.positiveWords)
     }
 
@@ -1072,25 +1067,8 @@ struct LibraryView: View {
         appState.uploadManager.jobs.contains(where: \.isListedInLibrary)
     }
 
-    private func rowSubtitle(_ record: UploadRecord) -> String {
-        let time = record.createdAt.formatted(date: .omitted, time: .shortened)
-        let calendar = Calendar.current
-        let day: String
-        if calendar.isDateInToday(record.createdAt) {
-            day = String(localized: "Today")
-        } else if calendar.isDateInYesterday(record.createdAt) {
-            day = String(localized: "Yesterday")
-        } else {
-            day = record.createdAt.formatted(.dateTime.month(.abbreviated).day())
-        }
-        if let source = record.sourceLabel {
-            return "\(record.destinationName) \u{00B7} \(source) \u{00B7} \(day), \(time)"
-        }
-        return "\(record.destinationName) \u{00B7} \(day), \(time)"
-    }
-
     private func selectFirstIfNeeded() {
-        guard selectedIDs.isEmpty, let first = filteredRecords.first else { return }
+        guard selectedIDs.isEmpty, let first = shownList.rows.first else { return }
         selectedIDs = [first.id]
     }
 
@@ -1104,13 +1082,11 @@ struct LibraryView: View {
                 Button("") { sceneLayout = option.rawValue }
                     .keyboardShortcut(KeyEquivalent(option.shortcutKey!), modifiers: [.command])
             }
-            Button("") {
-                if let record = records.first(where: { selectedIDs == [$0.id] }), !EdgeOwnLimitState.shared.isUsedUp(record) {
+            CopySelectedShortcut(selection: selection, isOff: isSearchFocused) { id in
+                if let record = allList.rows.first(where: { $0.id == id })?.record, !EdgeOwnLimitState.shared.isUsedUp(record) {
                     ClipboardService.copy(appState.uploadManager.copyText(for: record))
                 }
             }
-            .keyboardShortcut("c", modifiers: [.command])
-            .disabled(isSearchFocused || selectedIDs.count != 1)
         }
         .hidden()
         .frame(width: 0, height: 0)
@@ -1194,7 +1170,7 @@ struct LibraryView: View {
     }
 
     private func deleteRemote(_ recordsToDelete: [UploadRecord], deleteCopies: Bool = false) async {
-        let preDeletionList = filteredRecords
+        let preDeletionList = shownList.rows
         let anchorIndex = recordsToDelete.count == 1
             ? preDeletionList.firstIndex(where: { $0.id == recordsToDelete[0].id })
             : nil
@@ -1223,19 +1199,19 @@ struct LibraryView: View {
 
 // MARK: - Sidebar rows
 
-private struct LibraryRowView: View {
-    let record: UploadRecord
+private struct HistoryRowView: View {
+    let row: LibraryRow
     let isDeleting: Bool
-    let subtitle: String
-    var tags: [LibraryTag] = []
-    /// The image text line that matched the search.
-    var snippet: AttributedString?
-    /// Synced from a destination that isn't on this Mac.
-    var notHere = false
-    /// Its link's last check (docs/checks-and-extras.md, part 2).
-    var linkHealth: LinkHealthMonitor.Entry? = nil
+    /// Finds the image text line that matched the search, while there is one.
+    let snippet: ((LibraryRow) -> AttributedString?)?
+    @Environment(AppState.self) private var appState
 
     var body: some View {
+        let record = row.record
+        let tags = appState.repository.library.snapshot.tags(of: row.id)
+        // Its link's last check (docs/checks-and-extras.md, part 2).
+        let linkHealth = appState.linkHealth.entry(for: row.id)
+        let notHere = notHere
         HStack(spacing: 10) {
             LibraryThumbnail(record: record, size: 44)
                 .saturation(notHere ? 0 : 1)
@@ -1267,7 +1243,7 @@ private struct LibraryRowView: View {
                         Text(verbatim: "+\(tags.count - 3)").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                if let snippet {
+                if let snippet = snippet?(row) {
                     Text(snippet).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 HStack(spacing: 6) {
@@ -1305,6 +1281,38 @@ private struct LibraryRowView: View {
         .opacity(isDeleting || notHere ? 0.6 : 1)
         .padding(.vertical, 2)
     }
+
+    /// Synced from a destination that isn't on this Mac.
+    private var notHere: Bool {
+        _ = appState.sync.directoryRevision
+        return appState.sync.isEnabled && !appState.destinationStore.isAvailable(row.record)
+    }
+
+    private var subtitle: String {
+        let time = row.createdAt.formatted(date: .omitted, time: .shortened)
+        let calendar = Calendar.current
+        let day: String
+        if calendar.isDateInToday(row.createdAt) {
+            day = String(localized: "Today")
+        } else if calendar.isDateInYesterday(row.createdAt) {
+            day = String(localized: "Yesterday")
+        } else {
+            day = row.createdAt.formatted(.dateTime.month(.abbreviated).day())
+        }
+        if let source = row.record.sourceLabel {
+            return "\(row.destinationName) \u{00B7} \(source) \u{00B7} \(day), \(time)"
+        }
+        return "\(row.destinationName) \u{00B7} \(day), \(time)"
+    }
+}
+
+/// A context menu's items, worked out when the menu opens. What's handed to
+/// `contextMenu` is made right away, for every row and again on every
+/// change; a view's body only runs when it's needed.
+struct OnOpenMenu<Items: View>: View {
+    @ViewBuilder let items: () -> Items
+
+    var body: some View { items() }
 }
 
 /// The uploads in progress, above the history. A view of its own: a job's
@@ -1429,17 +1437,22 @@ private struct LibraryThumbnail: View {
     let size: CGFloat
 
     var body: some View {
-        ZStack {
-            if let thumb = ThumbnailStore.shared.image(for: record.id) {
-                CheckerboardBackground()
-                Image(nsImage: thumb)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-            } else {
-                Color.secondary.opacity(0.08)
-                Image(systemName: FileKindIcon.symbolName(for: record.localFilename))
-                    .font(.system(size: size * 0.36))
-                    .foregroundStyle(.secondary)
+        StoredThumbnail(id: record.id, size: ThumbnailSize(side: size, fills: false)) { phase in
+            ZStack {
+                switch phase {
+                case .image(let image):
+                    CheckerboardBackground()
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                case .loading:
+                    CheckerboardBackground()
+                case .none:
+                    Color.secondary.opacity(0.08)
+                    Image(systemName: FileKindIcon.symbolName(for: record.localFilename))
+                        .font(.system(size: size * 0.36))
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .frame(width: size, height: size)
@@ -1457,8 +1470,8 @@ private struct LibraryThumbnail: View {
 
 /// A drop-in replacement for `AsyncImage` with an explicit request timeout,
 /// so a stalled connection resolves to `.failure` instead of spinning
-/// forever, and `URLCache.shared` reuse so a preview already loaded
-/// elsewhere in the app shows up instantly here too.
+/// forever. The picture is decoded in the background, and one shown before
+/// is there at once (`PreviewImages`).
 enum RemoteImagePhase {
     case empty
     case success(Image)
@@ -1469,44 +1482,56 @@ struct RemoteImage<Content: View>: View {
     let url: URL?
     /// The link is still being made (a presigned one): stays `.empty`.
     var pending = false
+    /// Names the file and its version, to find it again.
+    let key: String
+    /// The longer side it's decoded at.
+    var pixels = PreviewImages.detailPixels
     @ViewBuilder let content: (RemoteImagePhase) -> Content
 
     @State private var phase: RemoteImagePhase = .empty
 
     var body: some View {
-        content(phase)
-            .task(id: [url?.absoluteString ?? "", pending ? "pending" : ""]) { await load() }
+        content(known ?? phase)
+            .task(id: [url?.absoluteString ?? "", pending ? "pending" : "", key, String(pixels)]) { await load() }
+    }
+
+    private var known: RemoteImagePhase? {
+        PreviewImages.cached(key, pixels: pixels).map { .success(Image(nsImage: $0)) }
     }
 
     private func load() async {
+        if let known {
+            phase = known
+            return
+        }
         phase = .empty
         if pending { return }
         guard let url else { phase = .failure; return }
         var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad)
         request.timeoutInterval = 15
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                phase = .failure
-                return
-            }
-            // A photo too large to decode safely isn't previewed.
-            if let source = CGImageSourceCreateWithData(data as CFData, nil),
-               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-               let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
-               let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
-               ImagePixelLimit.isTooLarge(width: width, height: height) {
-                phase = .failure
-                return
-            }
-            guard let nsImage = NSImage(data: data) else {
-                phase = .failure
-                return
-            }
-            phase = .success(Image(nsImage: nsImage))
-        } catch {
-            phase = .failure
-        }
+        let image = await picture(request)
+        // Something else is shown by now, and loads on its own.
+        guard !Task.isCancelled else { return }
+        if let image { PreviewImages.keep(image, for: key, pixels: pixels) }
+        phase = image.map { .success(Image(nsImage: $0)) } ?? .failure
+    }
+
+    private func picture(_ request: URLRequest) async -> NSImage? {
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+        guard !Task.isCancelled else { return nil }
+        return await PreviewImages.decode(data, pixels: pixels)
+    }
+}
+
+extension UploadRecord {
+    /// The upload's file in `PreviewImages`; another one after a replace.
+    var previewKey: String { "\(id.uuidString) \(writtenAt.timeIntervalSince1970)" }
+}
+
+extension BucketObject {
+    func previewKey(in destination: DestinationConfig) -> String {
+        "\(destination.id.uuidString) \(key) \(size) \(lastModified?.timeIntervalSince1970 ?? 0)"
     }
 }
 
@@ -1560,54 +1585,9 @@ struct RemoteFileLoader<Content: View>: View {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.timeoutInterval = 15
         do {
-            let (bytes, response) = try await PreviewDownload.session.bytes(for: request, delegate: PreviewDownload.SameHostRedirects())
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                phase = .failure
-                return
-            }
-            if response.expectedContentLength > Self.maxBytes {
-                phase = .tooLarge
-                return
-            }
-            var data = Data()
-            data.reserveCapacity(Int(max(0, min(response.expectedContentLength, Self.maxBytes))))
-            for try await byte in bytes {
-                data.append(byte)
-                if data.count > Self.maxBytes {
-                    phase = .tooLarge
-                    return
-                }
-            }
-            phase = .success(data)
+            phase = try await PreviewDownload.data(for: request, maxBytes: Self.maxBytes).map(RemoteFilePhase.success) ?? .tooLarge
         } catch {
             phase = .failure
-        }
-    }
-}
-
-/// The connection previews download through: nothing cached, in memory or
-/// on disk.
-enum PreviewDownload {
-    static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.timeoutIntervalForResource = 120
-        return URLSession(configuration: configuration)
-    }()
-
-    /// Follows a redirect only to the same host.
-    final class SameHostRedirects: NSObject, URLSessionTaskDelegate {
-        func urlSession(
-            _ session: URLSession,
-            task: URLSessionTask,
-            willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest,
-            completionHandler: @escaping @Sendable (URLRequest?) -> Void
-        ) {
-            let from = task.originalRequest?.url?.host?.lowercased()
-            let to = request.url?.host?.lowercased()
-            completionHandler(from != nil && from == to ? request : nil)
         }
     }
 }
@@ -1615,15 +1595,29 @@ enum PreviewDownload {
 struct PDFKitView: NSViewRepresentable {
     let data: Data
 
+    /// The file the view shows.
+    final class Coordinator {
+        var data: Data?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
-        view.document = PDFDocument(data: data)
+        show(in: view, context: context)
         return view
     }
 
     func updateNSView(_ nsView: PDFView, context: Context) {
-        nsView.document = PDFDocument(data: data)
+        show(in: nsView, context: context)
+    }
+
+    /// Reading the same file again would go back to its first page too.
+    private func show(in view: PDFView, context: Context) {
+        guard context.coordinator.data != data else { return }
+        context.coordinator.data = data
+        view.document = PDFDocument(data: data)
     }
 }
 
@@ -1631,27 +1625,97 @@ struct TextFilePreview: View {
     let data: Data
     let renderMarkdown: Bool
 
+    private enum Content: Sendable {
+        case markdown([MarkdownBlock])
+        case plain(String)
+        case unavailable
+    }
+
+    @State private var content: Content?
+
     var body: some View {
-        ScrollView {
-            content
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+            switch content {
+            case .markdown(let blocks):
+                ScrollView {
+                    MarkdownBlocksView(blocks: blocks)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            case .plain(let text):
+                PlainTextView(text: text)
+            case .unavailable:
+                Text("Preview unavailable").foregroundStyle(.secondary)
+            case nil:
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: data) {
+            content = nil
+            let (data, markdown) = (data, renderMarkdown)
+            let read = await Task.detached(priority: .userInitiated) { Self.read(data, markdown: markdown) }.value
+            if !Task.isCancelled { content = read }
         }
     }
 
-    @ViewBuilder
-    private var content: some View {
-        if let text = String(data: data, encoding: .utf8) {
-            if renderMarkdown {
-                MarkdownBlocksView(blocks: MarkdownParser.parse(text))
-            } else {
-                Text(text)
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-        } else {
-            Text("Preview unavailable").foregroundStyle(.secondary)
-        }
+    /// Long Markdown is shown as it was written: each block is one `Text`,
+    /// which takes a second for every 150 KB.
+    private nonisolated static func read(_ data: Data, markdown: Bool) -> Content {
+        guard let text = String(data: data, encoding: .utf8) else { return .unavailable }
+        guard markdown, data.count <= 500_000 else { return .plain(text) }
+        let blocks = MarkdownParser.parse(text)
+        return blocks.contains { $0.length > 20_000 } ? .plain(text) : .markdown(blocks)
+    }
+}
+
+/// A file's text in a native text view, which lays out what's on screen:
+/// one `Text` with a log of 1 MB held the app up for seven seconds.
+private struct PlainTextView: NSViewRepresentable {
+    let text: String
+
+    /// The text the view shows: asking the view itself makes a copy.
+    final class Coordinator {
+        var text = ""
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        // TextKit 1: TextKit 2 lays out a line at a time, and a JSON file is
+        // often a single one, which took seconds per megabyte to scroll.
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.layoutManager?.allowsNonContiguousLayout = true
+        view.isEditable = false
+        view.isSelectable = true
+        view.isRichText = false
+        view.drawsBackground = false
+        view.font = .monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+        view.textColor = .labelColor
+        // 16 points from the edges with the line's own padding.
+        view.textContainerInset = NSSize(width: 16 - (view.textContainer?.lineFragmentPadding ?? 0), height: 16)
+        view.minSize = .zero
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = .width
+        view.textContainer?.widthTracksTextView = true
+        show(in: view, context: context)
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.documentView = view
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        if let view = scroll.documentView as? NSTextView { show(in: view, context: context) }
+    }
+
+    private func show(in view: NSTextView, context: Context) {
+        guard context.coordinator.text != text else { return }
+        context.coordinator.text = text
+        view.string = text
     }
 }
 
@@ -1669,20 +1733,17 @@ struct MarkdownText: View {
 /// source into blocks by blank lines first, then applies the inline parser
 /// within each block, so headings, paragraphs, lists, and code fences each
 /// get their own line/style.
-private enum MarkdownBlock: Identifiable {
+private enum MarkdownBlock: Sendable {
     case heading(level: Int, text: String)
     case paragraph(String)
     case listItem(String)
     case codeBlock(String)
     case rule
 
-    var id: String {
+    var length: Int {
         switch self {
-        case .heading(let level, let text): return "h\(level)-\(text)"
-        case .paragraph(let text): return "p-\(text)"
-        case .listItem(let text): return "l-\(text)"
-        case .codeBlock(let text): return "c-\(text)"
-        case .rule: return "r-\(UUID().uuidString)"
+        case .heading(_, let text), .paragraph(let text), .listItem(let text), .codeBlock(let text): text.utf8.count
+        case .rule: 0
         }
     }
 }
@@ -1754,8 +1815,9 @@ private struct MarkdownBlocksView: View {
     let blocks: [MarkdownBlock]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(blocks) { block in
+        // Lazy: a long document has thousands of blocks.
+        LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 blockView(block)
             }
         }
@@ -1856,6 +1918,34 @@ private struct NoSelectionView: View {
         Text("Select an upload to view its details")
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// What's selected, for the details. A view of its own, so a click updates
+/// this and not the whole window.
+private struct SelectionDetail<Content: View>: View {
+    let list: LibraryList
+    let selection: LibrarySelection
+    @ViewBuilder let content: ([LibraryRow]) -> Content
+
+    var body: some View {
+        let ids = selection.ids
+        content(ids.isEmpty ? [] : list.rows.filter { ids.contains($0.id) })
+    }
+}
+
+/// ⌘C with one upload selected.
+private struct CopySelectedShortcut: View {
+    let selection: LibrarySelection
+    let isOff: Bool
+    let copy: (UUID) -> Void
+
+    var body: some View {
+        Button("") {
+            if selection.ids.count == 1, let id = selection.ids.first { copy(id) }
+        }
+        .keyboardShortcut("c", modifiers: [.command])
+        .disabled(isOff || selection.ids.count != 1)
     }
 }
 
@@ -2028,7 +2118,7 @@ private struct UploadDetailView: View {
             Button(action: requestZoom) {
                 ZStack {
                     CheckerboardBackground()
-                    RemoteImage(url: previewSource) { phase in
+                    RemoteImage(url: previewSource, key: record.previewKey) { phase in
                         switch phase {
                         case .success(let image):
                             image.resizable().aspectRatio(contentMode: .fit)
@@ -2391,7 +2481,8 @@ private struct ZoomedPreviewView: View {
             // With Aktar Edge nothing loads before the presigned link is
             // there: the public one would count a view.
             let readsBucket = EdgeOwnReads.readsBucket(appState.destinationStore.destination(for: record))
-            RemoteImage(url: source ?? (readsBucket ? nil : record.loadableURL), pending: source == nil && readsBucket) { phase in
+            RemoteImage(url: source ?? (readsBucket ? nil : record.loadableURL), pending: source == nil && readsBucket,
+                        key: record.previewKey, pixels: PreviewImages.windowPixels) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().aspectRatio(contentMode: .fit)
@@ -2441,23 +2532,25 @@ private struct ZoomedPreviewView: View {
 // MARK: - Multi selection detail
 
 private struct MultiSelectionDetailView: View {
-    let records: [UploadRecord]
+    let rows: [LibraryRow]
     let actions: LibraryActions
     let collectionFilter: UUID?
     let requestRemoteDeletion: () -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 96, maximum: 96), spacing: 12)]
 
+    private var records: [UploadRecord] { rows.map(\.record) }
+
     var body: some View {
         VStack(spacing: 12) {
-            Text("\(records.count) items selected").font(.title3.bold())
+            Text("\(rows.count) items selected").font(.title3.bold())
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(records) { record in
+                    ForEach(rows) { row in
                         VStack(spacing: 4) {
-                            LibraryThumbnail(record: record, size: 96)
-                            Text(record.localFilename)
+                            LibraryThumbnail(record: row.record, size: 96)
+                            Text(row.filename)
                                 .font(.caption2)
                                 .lineLimit(1)
                                 .frame(width: 96)
@@ -2472,13 +2565,53 @@ private struct MultiSelectionDetailView: View {
                 Button("Copy URLs") { actions.copyLinks(records) }
                 Button("Copy Markdown") { actions.copyLinks(records, markdown: true) }
                 Menu("More") {
-                    LibraryBulkMenu(actions: actions, ids: records.map(\.id), collectionFilter: collectionFilter)
+                    LibraryBulkMenu(actions: actions, records: records, collectionFilter: collectionFilter)
                 }
                 .fixedSize()
                 Button("Delete Remote Files\u{2026}", role: .destructive, action: requestRemoteDeletion)
             }
         }
         .padding()
+    }
+}
+
+/// What the window worked out from its history, kept until what it came
+/// from changes: opening a menu or typing in a sheet updates the window
+/// too, and none of this has to be done again for that.
+@MainActor
+private final class ListCache {
+    struct Shown: Equatable {
+        let list: Int
+        let filter: LibraryFilter
+    }
+
+    typealias Lists = LibraryMemo<Shown, LibraryList>
+
+    let shown = Lists()
+    let searched = Lists()
+    let days = LibraryDays()
+    let facts = LibraryMemo<Int, HistoryFacts>()
+}
+
+/// What the sidebar and the filter menus show of the history.
+private struct HistoryFacts {
+    var starred = 0
+    /// Uploads that count: not trashed (the query), not deleted.
+    var visibleIDs: Set<UUID> = []
+    /// Each once, the one uploaded to last first.
+    var destinations: [(id: UUID, name: String)] = []
+    var watchedFolders: [(id: UUID, name: String)] = []
+
+    init(_ rows: [LibraryRow]) {
+        visibleIDs.reserveCapacity(rows.count)
+        var seenDestinations: Set<UUID> = []
+        var seenFolders: Set<UUID> = []
+        for row in rows {
+            if row.isStarred { starred += 1 }
+            if !row.isRemoteDeleted { visibleIDs.insert(row.id) }
+            if seenDestinations.insert(row.destinationID).inserted { destinations.append((row.destinationID, row.destinationName)) }
+            if let id = row.watchedFolderID, seenFolders.insert(id).inserted { watchedFolders.append((id, row.watchedFolderName ?? "")) }
+        }
     }
 }
 

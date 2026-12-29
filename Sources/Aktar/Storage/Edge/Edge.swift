@@ -296,7 +296,7 @@ enum EdgeJSON {
 enum EdgeBundle {
     /// `worker.version` and `worker.compatibilityDate` of the bundled
     /// copy; a test checks them against docs/edge/edge-vectors.json.
-    static let version = "1.0.0"
+    static let version = "1.0.1"
     static let compatibilityDate = "2026-12-01"
     static let moduleName = "aktar-edge.mjs"
 

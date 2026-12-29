@@ -31,6 +31,23 @@ final class BulkActionsTests: XCTestCase {
         }
     }
 
+    /// What a menu item asks: the same answer as the split's, without it.
+    func testAvailabilityIsWhatTheSplitSays() {
+        let r2 = destination(.cloudflareR2), http = destination(.customHTTP)
+        let lists: [[BulkItem]] = [
+            [], [item(r2)], [item(nil), item(r2)], [item(nil), item(http), item(http)],
+            [item(r2) { $0.isEncrypted = true }, item(r2) { $0.hasSharePage = true }, item(r2) { $0.hasSharePage = true }],
+        ]
+        for list in lists {
+            for action in [BulkAction.copyTemporaryLinks, .downloadZip, .shareGallery, .move, .deleteAfter(7), .deleteRemote, .copyTo] {
+                let split = BulkEligibility.split(list, for: action)
+                let answer = BulkEligibility.availability(list, for: action)
+                XCTAssertEqual(answer.isAvailable, !split.eligible.isEmpty)
+                if split.eligible.isEmpty { XCTAssertEqual(answer.mainReason, split.mainReason) }
+            }
+        }
+    }
+
     func testTemporaryLinksNeedS3AndNoEncryption() {
         XCTAssertNil(BulkEligibility.reason(item(destination(.amazonS3)), for: .copyTemporaryLinks))
         XCTAssertEqual(BulkEligibility.reason(item(destination(.webdav)), for: .copyTemporaryLinks), .notS3)

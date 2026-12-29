@@ -15,7 +15,8 @@ import ImageIO
 ///   last export (docs/recording-tools.md, part 3); `rendered.png` is
 ///   then the export's first frame;
 /// - `recording.gif`: a recording made with Format GIF (docs/recording-
-///   tools.md, part 1): what goes up; the MP4 stays as its source.
+///   tools.md, part 1): what goes up; the MP4 stays as its source;
+/// - `thumbnail.png`: a small copy of how it looks now, made when needed.
 ///
 /// Kept on this Mac only; the bucket only ever gets the flat image.
 struct CapturesFolder: Sendable {
@@ -26,6 +27,9 @@ struct CapturesFolder: Sendable {
     static let editsName = "edits.json"
     static let editedName = "edited.mp4"
     static let gifName = "recording.gif"
+    static let thumbnailName = "thumbnail.png"
+    /// Longest side: the quick access card, the biggest one shown.
+    static let thumbnailPixels = 480
 
     let root: URL
 
@@ -133,9 +137,68 @@ struct CapturesFolder: Sendable {
         return names.compactMap(UUID.init(uuidString:)).compactMap(capture).sorted { $0.createdAt > $1.createdAt }
     }
 
-    /// The last `limit` captures, for Recent Captures.
+    /// The last `limit` captures, for Recent Captures. Only the newest
+    /// folders are looked into: a capture is made as its folder is (a
+    /// recording when it starts), never later than a moment after it.
     func recent(limit: Int = 20) -> [Capture] {
-        Array(all().prefix(limit))
+        var newest: [Capture] = []
+        for (id, made) in folders() {
+            if newest.count >= limit, newest[limit - 1].createdAt > made.addingTimeInterval(Self.folderMargin) { break }
+            guard let capture = capture(id) else { continue }
+            let index = newest.firstIndex { $0.createdAt < capture.createdAt } ?? newest.endIndex
+            newest.insert(capture, at: index)
+        }
+        return Array(newest.prefix(limit))
+    }
+
+    /// How much later than its folder a capture's date may be.
+    private static let folderMargin: TimeInterval = 60
+
+    /// The captures' folders and when they were made, newest first, from
+    /// one read of the folder.
+    private func folders() -> [(id: UUID, made: Date)] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        return urls.compactMap { url in
+            // No date: looked into first, so nothing is missed.
+            UUID(uuidString: url.lastPathComponent).map { ($0, (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantFuture) }
+        }.sorted { $0.1 > $1.1 }
+    }
+
+    // MARK: - Thumbnails
+
+    /// The capture's small copy, longest side 480. Read from
+    /// `thumbnail.png` when that's of the image as it is now (it has the
+    /// same modification date); else, with `making`, made from the whole
+    /// image and kept, which takes a while for a big one: not on the main
+    /// thread.
+    func thumbnail(_ capture: Capture, making: Bool) -> CGImage? {
+        let source = capture.currentImageURL
+        let url = capture.folder.appendingPathComponent(Self.thumbnailName)
+        guard let changed = Self.modified(source) else { return nil }
+        if let made = Self.modified(url), abs(made.timeIntervalSince(changed)) < 0.001, let image = CaptureImageIO.load(url) { return image }
+        guard making, let image = CaptureImageIO.thumbnail(source, maxPixels: Self.thumbnailPixels) else { return nil }
+        // Written aside, so it never carries the wrong date.
+        let temporary = capture.folder.appendingPathComponent("making-\(UUID().uuidString).png")
+        do {
+            try CaptureImageIO.write(image, to: temporary)
+            try FileManager.default.setAttributes([.modificationDate: changed], ofItemAtPath: temporary.path)
+            guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+        }
+        return image
+    }
+
+    /// Makes the thumbnail if it's missing or of an older version.
+    func makeThumbnail(_ capture: Capture) {
+        guard let changed = Self.modified(capture.currentImageURL) else { return }
+        let made = Self.modified(capture.folder.appendingPathComponent(Self.thumbnailName))
+        if let made, abs(made.timeIntervalSince(changed)) < 0.001 { return }
+        _ = thumbnail(capture, making: true)
+    }
+
+    private static func modified(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
     func document(_ id: UUID) -> CaptureDocument? {

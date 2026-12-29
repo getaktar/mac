@@ -74,6 +74,27 @@ final class LibrarySearchTests: XCTestCase {
         LibrarySearch.matches(item, query: LibraryQuery.parse(text, calendar: calendar), text: matches)
     }
 
+    func testBytesOfAText() {
+        XCTAssertTrue("https://cdn.example.com/a.png".containsBytes(of: "example.com/a"))
+        XCTAssertTrue("abc".containsBytes(of: "abc"))
+        XCTAssertTrue("abc".containsBytes(of: ""))
+        XCTAssertTrue("".containsBytes(of: ""))
+        XCTAssertFalse("".containsBytes(of: "a"))
+        XCTAssertFalse("ab".containsBytes(of: "abc"))
+        XCTAssertTrue("fatura \u{e7}ok".containsBytes(of: "\u{e7}o"))
+        XCTAssertFalse("a\nb".containsBytes(of: "ab"))
+    }
+
+    /// A word is never found across two fields.
+    func testFieldsAreSeparate() {
+        let text = LibrarySearchText(filename: "report", url: "https://x/1", objectKey: "2026/1", note: "Final  Version")
+        XCTAssertTrue(text.contains("report"))
+        XCTAssertTrue(text.contains("final version"))
+        XCTAssertFalse(text.contains("reporthttps"))
+        XCTAssertFalse(text.contains("report https"))
+        XCTAssertFalse(LibrarySearchText(filename: "a", url: "b", objectKey: "c", note: nil).contains("version"))
+    }
+
     func testWordsMatchNotesTagsAndCollections() {
         let upload = item(note: "Fatura için", tags: ["Bug Report"], collections: ["Q4 Launch"])
         XCTAssertTrue(matches(upload, "screenshot"))

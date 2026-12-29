@@ -1,16 +1,23 @@
 import Foundation
 
+/// Something with the date it's listed under.
+protocol LibraryDated {
+    var createdAt: Date { get }
+}
+
+extension UploadRecord: LibraryDated {}
+
 /// Day groups: Today, Yesterday, then dates.
-struct LibraryDaySection: Identifiable {
+struct LibraryDaySection<Item: LibraryDated>: Identifiable {
     let id: String
     let date: Date
     let title: String
-    let records: [UploadRecord]
+    let records: [Item]
 
-    static func sections(_ records: [UploadRecord]) -> [LibraryDaySection] {
+    static func sections(_ records: [Item]) -> [LibraryDaySection] {
         let calendar = Calendar.current
         var order: [Date] = []
-        var buckets: [Date: [UploadRecord]] = [:]
+        var buckets: [Date: [Item]] = [:]
         // Newest first as a rule, so most records are of the last one's day.
         var last: DateInterval?
         for record in records {
@@ -31,7 +38,28 @@ struct LibraryDaySection: Identifiable {
     }
 }
 
+/// The day groups of a list, kept until the list or the day changes.
+@MainActor
+final class LibraryDays {
+    private struct Key: Equatable {
+        let list: Int
+        let today: Date
+    }
+
+    private let sections = LibraryMemo<Key, [LibraryDaySection<LibraryRow>]>()
+
+    func sections(of list: LibraryList) -> [LibraryDaySection<LibraryRow>] {
+        sections.value(for: Key(list: list.version, today: Calendar.current.startOfDay(for: .now))) { LibraryDaySection.sections(list.rows) }
+    }
+}
+
 enum LibraryDates {
+    /// Now, without the seconds: what "older than 90 days" counts from in
+    /// a list that's kept while nothing in it changes.
+    static var thisMinute: Date {
+        Date(timeIntervalSinceReferenceDate: (Date.now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+    }
+
     static func dayTitle(_ day: Date) -> String {
         let calendar = Calendar.current
         if calendar.isDateInToday(day) { return String(localized: "Today") }

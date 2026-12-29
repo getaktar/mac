@@ -23,7 +23,7 @@ struct FinderIndex: Codable, Equatable, Sendable {
         case pending
     }
 
-    struct Entry: Codable, Equatable, Sendable {
+    struct Entry: Codable, Hashable, Sendable {
         var path: String
         var state: State
         /// The record's ID (uploaded only).

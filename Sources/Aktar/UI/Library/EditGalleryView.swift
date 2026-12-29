@@ -194,10 +194,12 @@ private struct GalleryThumbnail: View {
     var body: some View {
         ZStack {
             Color.secondary.opacity(0.08)
-            if let image = ThumbnailStore.shared.image(for: id) {
-                Image(nsImage: image).resizable().aspectRatio(contentMode: side > 40 ? .fill : .fit)
-            } else {
-                Image(systemName: "doc").foregroundStyle(.secondary)
+            StoredThumbnail(id: id, size: ThumbnailSize(side: side, fills: side > 40)) { phase in
+                switch phase {
+                case .image(let image): image.resizable().aspectRatio(contentMode: side > 40 ? .fill : .fit)
+                case .loading: Color.clear
+                case .none: Image(systemName: "doc").foregroundStyle(.secondary)
+                }
             }
         }
         .frame(width: side, height: side)

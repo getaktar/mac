@@ -14,8 +14,9 @@ final class WebDAVBackend: StorageBackend, Sendable {
     let config: DestinationConfig
     private let credentials: StorageCredentials
     /// Folders known to be there already, so an upload into a folder that
-    /// earlier uploads made doesn't ask for it again.
-    private let knownFolders = FolderSet()
+    /// earlier uploads made doesn't ask for it again. Shared by all backends
+    /// of an account: each upload has one of its own.
+    private let knownFolders: FolderSet
 
     /// `sharedSession` but in tests, which answer from a stub.
     private let session: URLSession
@@ -24,6 +25,9 @@ final class WebDAVBackend: StorageBackend, Sendable {
         self.config = config
         self.credentials = credentials
         self.session = session
+        knownFolders = session === Self.sharedSession
+            ? FolderSet.shared(endpoint: config.endpoint, user: credentials.accessKeyId)
+            : FolderSet()
     }
 
     // MARK: - Test Connection
@@ -88,13 +92,14 @@ final class WebDAVBackend: StorageBackend, Sendable {
         }
         await progress?(0)
         let reporter = ProgressReporter(total: size, report: progress)
-        try await createParents(of: objectKey)
-        try await withRetries {
-            reporter.update(part: 0, sent: 0)
-            let request = try request("PUT", url: try self.fileURL(objectKey), headers: writeHeaders(contentType: contentType, cacheControl: nil))
-            let delegate = TaskDelegate(followsRedirects: false) { sent in reporter.update(part: 0, sent: sent) }
-            let (data, response) = try await session.upload(for: request, fromFile: fileURL, delegate: delegate)
-            try check(response, data: data)
+        try await inFolder(of: objectKey) {
+            try await withRetries {
+                reporter.update(part: 0, sent: 0)
+                let request = try request("PUT", url: try self.fileURL(objectKey), headers: writeHeaders(contentType: contentType, cacheControl: nil))
+                let delegate = TaskDelegate(followsRedirects: false) { sent in reporter.update(part: 0, sent: sent) }
+                let (data, response) = try await session.upload(for: request, fromFile: fileURL, delegate: delegate)
+                try checkWrite(response, data: data)
+            }
         }
         await progress?(1)
         return size
@@ -112,11 +117,12 @@ final class WebDAVBackend: StorageBackend, Sendable {
     }
 
     func putObject(data: Data, objectKey: String, contentType: String, cacheControl: String?) async throws {
-        try await createParents(of: objectKey)
-        try await withRetries {
-            let request = try request("PUT", url: try fileURL(objectKey), headers: writeHeaders(contentType: contentType, cacheControl: cacheControl))
-            let (body, response) = try await session.upload(for: request, from: data, delegate: TaskDelegate(followsRedirects: false))
-            try check(response, data: body)
+        try await inFolder(of: objectKey) {
+            try await withRetries {
+                let request = try request("PUT", url: try fileURL(objectKey), headers: writeHeaders(contentType: contentType, cacheControl: cacheControl))
+                let (body, response) = try await session.upload(for: request, from: data, delegate: TaskDelegate(followsRedirects: false))
+                try checkWrite(response, data: body)
+            }
         }
     }
 
@@ -149,11 +155,46 @@ final class WebDAVBackend: StorageBackend, Sendable {
         }
     }
 
+    /// Runs a write into the folder of `key`, made first where it isn't
+    /// known to be there. One that was known and is gone by now (deleted on
+    /// the server) is made again, and the write repeated once.
+    private func inFolder(of key: String, _ write: () async throws -> Void) async throws {
+        let isAssumed = Self.parentFolders(of: key).contains(where: knownFolders.contains)
+        do {
+            try await createParents(of: key)
+            try await write()
+        } catch let missing as MissingFolder {
+            // Also from MKCOL: a new folder in one that's gone.
+            knownFolders.removeAll()
+            guard isAssumed else { throw missing.error }
+            do {
+                try await createParents(of: key)
+                try await write()
+            } catch let missing as MissingFolder {
+                throw missing.error
+            }
+        } catch {
+            // Not every server says it clearly: ask again the next time.
+            knownFolders.removeAll()
+            throw error
+        }
+    }
+
+    /// `check` for a write that needs its folder: 409, or 404 from some.
+    private func checkWrite(_ response: URLResponse, data: Data) throws {
+        do {
+            try check(response, data: data)
+        } catch {
+            if let status = (response as? HTTPURLResponse)?.statusCode, status == 409 || status == 404 { throw MissingFolder(error: error) }
+            throw error
+        }
+    }
+
     private func makeFolder(_ folder: String) async throws {
         try await withRetries {
             let (data, response) = try await send(try request("MKCOL", url: try folderURL(folder)), followsRedirects: false)
             guard let http = response as? HTTPURLResponse else { throw Transient(message: String(localized: "The server didn\u{2019}t answer.")) }
-            if http.statusCode != 405 { try check(response, data: data) }
+            if http.statusCode != 405 { try checkWrite(response, data: data) }
         }
         knownFolders.insert(folder)
     }
@@ -309,24 +350,26 @@ final class WebDAVBackend: StorageBackend, Sendable {
 
     /// COPY on the server, after the target's folders are made.
     func copy(from sourceKey: String, to destinationKey: String) async throws {
-        try await createParents(of: destinationKey)
         let target = try fileURL(destinationKey)
-        try await withRetries {
-            let request = try request("COPY", url: try fileURL(sourceKey), headers: ["Destination": target.absoluteString, "Overwrite": "T"])
-            let (data, response) = try await send(request, followsRedirects: false)
-            try check(response, data: data)
+        try await inFolder(of: destinationKey) {
+            try await withRetries {
+                let request = try request("COPY", url: try fileURL(sourceKey), headers: ["Destination": target.absoluteString, "Overwrite": "T"])
+                let (data, response) = try await send(request, followsRedirects: false)
+                try checkWrite(response, data: data)
+            }
         }
     }
 
     /// MOVE on the server (Nextcloud keeps the file's id, and its shares),
     /// after the target's folders are made.
     func davMove(from sourceKey: String, to destinationKey: String) async throws {
-        try await createParents(of: destinationKey)
         let target = try fileURL(destinationKey)
-        try await withRetries {
-            let request = try request("MOVE", url: try fileURL(sourceKey), headers: ["Destination": target.absoluteString, "Overwrite": "T"])
-            let (data, response) = try await send(request, followsRedirects: false)
-            try check(response, data: data)
+        try await inFolder(of: destinationKey) {
+            try await withRetries {
+                let request = try request("MOVE", url: try fileURL(sourceKey), headers: ["Destination": target.absoluteString, "Overwrite": "T"])
+                let (data, response) = try await send(request, followsRedirects: false)
+                try checkWrite(response, data: data)
+            }
         }
     }
 
@@ -335,8 +378,11 @@ final class WebDAVBackend: StorageBackend, Sendable {
         var path = prefix
         while path.hasSuffix("/") { path.removeLast() }
         guard !path.isEmpty else { return }
-        for folder in Self.parentFolders(of: path + "/x") where !knownFolders.contains(folder) {
-            try await makeFolder(folder)
+        // Asked for by hand: it may have been deleted on the server.
+        do {
+            for folder in Self.parentFolders(of: path + "/x") { try await makeFolder(folder) }
+        } catch let missing as MissingFolder {
+            throw missing.error
         }
     }
 
@@ -545,6 +591,11 @@ final class WebDAVBackend: StorageBackend, Sendable {
 }
 
 /// A failure that may pass: a 5xx or 429.
+private struct MissingFolder: Error {
+    /// What it's reported as when making the folder doesn't help.
+    let error: Error
+}
+
 private struct Transient: Error {
     let message: String
 }
@@ -611,6 +662,19 @@ private final class TaskDelegate: NSObject, URLSessionTaskDelegate, @unchecked S
 
 /// Folder keys, thread-safe.
 private final class FolderSet: @unchecked Sendable {
+    private static let accountsLock = NSLock()
+    nonisolated(unsafe) private static var accounts: [String: FolderSet] = [:]
+
+    static func shared(endpoint: String, user: String) -> FolderSet {
+        accountsLock.withLock {
+            let account = user + "\n" + endpoint
+            if let set = accounts[account] { return set }
+            let set = FolderSet()
+            accounts[account] = set
+            return set
+        }
+    }
+
     private let lock = NSLock()
     private var folders: Set<String> = []
 
@@ -716,13 +780,19 @@ enum WebDAVListing {
     /// gets it wrong.
     static func date(_ string: String) -> Date? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let date = httpDate.date(from: trimmed) { return date }
+        return ISO8601DateFormatter().date(from: trimmed)
+    }
+
+    /// Kept: making one for each file of a listing took most of its time.
+    /// Formatters may be used from any thread.
+    private static let httpDate: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "GMT")
         formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-        if let date = formatter.date(from: trimmed) { return date }
-        return ISO8601DateFormatter().date(from: trimmed)
-    }
+        return formatter
+    }()
 
     private final class Reader: NSObject, XMLParserDelegate {
         struct Response {

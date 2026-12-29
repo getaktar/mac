@@ -175,7 +175,7 @@ final class LocalAPIRouter {
         let snapshot = appState.repository.library.snapshot
         let parsed = LibraryQuery.parse(query)
         let text = appState.textIndex.matches(for: parsed)
-        var results: [UploadDTO] = []
+        var found: [(record: UploadRecord, textMatch: Bool?)] = []
         for record in records {
             if let destinationID, record.destinationID != destinationID { continue }
             guard LibraryAPI.matchesFilters(record, snapshot: snapshot, tags: tags, collectionID: collectionID, starredOnly: starredOnly) else { continue }
@@ -185,10 +185,15 @@ final class LocalAPIRouter {
                 guard LibrarySearch.matches(item, query: parsed, text: text) else { continue }
                 if LibrarySearch.matchedByTextOnly(item, query: parsed, text: text) { textMatch = true }
             }
-            results.append(uploadDTO(record, reused: nil, textMatch: textMatch, snapshot: snapshot))
-            if results.count >= limit { break }
+            found.append((record, textMatch))
+            if found.count >= limit { break }
         }
-        return .json(200, ["uploads": results])
+        let shortLinks = appState.uploadManager.shortLinks.active(among: found.map(\.record.id))
+        return .json(200, ["uploads": found.map { item in
+            var dto = uploadDTO(item.record, reused: nil, snapshot: snapshot, short: shortLinks[item.record.id])
+            dto.textMatch = item.textMatch
+            return dto
+        }])
     }
 
     private func patchUpload(id: String, request: HTTPRequest) -> HTTPResponse {
@@ -989,23 +994,19 @@ final class LocalAPIRouter {
         )
     }
 
-    private func uploadDTO(_ record: UploadRecord) -> UploadDTO {
-        uploadDTO(record, reused: nil)
+    private func uploadDTO(_ record: UploadRecord, reused: Bool? = nil, shortLinkError: String? = nil) -> UploadDTO {
+        uploadDTO(record, reused: reused, shortLinkError: shortLinkError, snapshot: appState.repository.library.snapshot,
+                  short: appState.uploadManager.shortLinks.active(for: record.id))
     }
 
-    private func uploadDTO(_ record: UploadRecord, reused: Bool?, textMatch: Bool?, snapshot: LibrarySnapshot) -> UploadDTO {
-        var dto = uploadDTO(record, reused: reused, snapshot: snapshot)
-        dto.textMatch = textMatch
-        return dto
-    }
-
-    /// The formats use the upload's active short link, as copying does.
-    private func uploadDTO(_ record: UploadRecord, reused: Bool?, shortLinkError: String? = nil, snapshot: LibrarySnapshot? = nil) -> UploadDTO {
+    /// The formats use the upload's active short link (`short`), as copying
+    /// does.
+    private func uploadDTO(_ record: UploadRecord, reused: Bool?, shortLinkError: String? = nil, snapshot: LibrarySnapshot, short: ShortLink?) -> UploadDTO {
         // An encrypted upload's file is noise; its link is the page.
         let url = record.isEncrypted ? record.shareURL : record.publicURL
         let manager = appState.uploadManager
         func formatted(_ mode: OutputMode) -> String {
-            manager.formattedLink(for: record, mode: mode)
+            manager.formattedLink(for: record, mode: mode, short: short?.url)
         }
         return UploadDTO(
             id: record.id.uuidString,
@@ -1020,12 +1021,12 @@ final class LocalAPIRouter {
             expiresAt: record.expiresAt,
             replacedAt: record.replacedAt,
             formats: .init(url: formatted(.url), markdown: formatted(.markdown), html: formatted(.html), custom: formatted(.custom)),
-            shortUrl: manager.shortLinks.active(for: record.id)?.shortUrl,
+            shortUrl: short?.shortUrl,
             deletable: appState.destinationStore.destination(for: record).map { _ in appState.destinationStore.canDeleteRemotely(record) } ?? false,
             remote: record.remote,
             reused: reused,
             shortLinkError: shortLinkError,
-            library: LibraryAPI.fields(record, snapshot: snapshot ?? appState.repository.library.snapshot),
+            library: LibraryAPI.fields(record, snapshot: snapshot),
             origin: appState.sync.originName(record.origin),
             destinationAvailable: appState.destinationStore.isAvailable(record),
             fallbackFrom: record.fallbackFrom,

@@ -157,6 +157,20 @@ final class ShortLinkService {
         ShortLinkRules.active(links(for: uploadID))
     }
 
+    /// `active(for:)` for many uploads at once: one lookup each takes a
+    /// second for a few thousand.
+    func active(among uploadIDs: [UUID]) -> [UUID: ShortLink] {
+        guard ((try? modelContext.fetchCount(FetchDescriptor<ShortLink>())) ?? 0) > 0 else { return [:] }
+        var found: [UUID: ShortLink] = [:]
+        for ids in uploadIDs.chunked(by: ModelContext.idsPerFetch) {
+            let descriptor = FetchDescriptor<ShortLink>(predicate: #Predicate { ids.contains($0.uploadID) })
+            for (id, links) in Dictionary(grouping: (try? modelContext.fetch(descriptor)) ?? [], by: \.uploadID) {
+                found[id] = ShortLinkRules.active(links)
+            }
+        }
+        return found
+    }
+
     /// Whether the Library offers Create Short Link: the destination has a
     /// shortener, and the upload has no active link made with it (none
     /// yet, or the provider was switched since).

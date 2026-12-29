@@ -176,7 +176,7 @@ enum AktarCapture {
         case .edit:
             center.edit(id)
         case .copy:
-            CaptureCenter.copy(outcome.image)
+            CaptureCenter.copy(outcome.image, savedAt: capture.originalURL)
         case .save:
             CaptureCenter.saveAs(outcome.image, suggestedName: CaptureImageFiles.filename(for: capture.createdAt))
         case .pin:

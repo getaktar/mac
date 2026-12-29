@@ -34,6 +34,7 @@ final class ZipStreamWriter {
         var crc: UInt32 = 0
         var size: UInt64 = 0
         var zip64: Bool
+        var mode: UInt16
     }
 
     private let handle: FileHandle
@@ -42,8 +43,15 @@ final class ZipStreamWriter {
     private var current: Entry?
     private var isClosed = false
 
+    /// Sizes and CRC go into each file's header once they're known, instead
+    /// of a descriptor after it. Tools that read an archive from front to
+    /// back can't tell where a stored file ends without them.
+    private let sizesInHeader: Bool
+    private var flags: UInt16 { sizesInHeader ? 0x0800 : 0x0808 }
+
     /// Creates (or empties) the file at `url`.
-    init(url: URL) throws {
+    init(url: URL, sizesInHeader: Bool = false) throws {
+        self.sizesInHeader = sizesInHeader
         FileManager.default.createFile(atPath: url.path, contents: nil)
         handle = try FileHandle(forWritingTo: url)
         try handle.truncate(atOffset: 0)
@@ -58,20 +66,20 @@ final class ZipStreamWriter {
     /// Starts a file. `sizeHint` is its expected size (from history or the
     /// listing), which decides whether it needs ZIP64 up front; a file that
     /// turns out larger than 4 GB without it fails.
-    func beginEntry(name: String, modified: Date = .now, sizeHint: UInt64) throws {
+    func beginEntry(name: String, modified: Date = .now, sizeHint: UInt64, mode: UInt16 = 0o644) throws {
         guard !isClosed else { throw WriteError.closed }
         guard current == nil else { throw WriteError.entryOpen }
         let (time, date) = Self.dosDateTime(modified)
         let zip64 = sizeHint >= Self.zip64Threshold || offset >= Self.zip64Threshold
-        let entry = Entry(name: Data(name.utf8), dosTime: time, dosDate: date, offset: offset, zip64: zip64)
+        let entry = Entry(name: Data(name.utf8), dosTime: time, dosDate: date, offset: offset, zip64: zip64, mode: mode)
         var header = Data()
         header.appendLE(UInt32(0x0403_4B50))
         header.appendLE(UInt16(zip64 ? 45 : 20)) // version needed
-        header.appendLE(UInt16(0x0808)) // bit 3: data descriptor, bit 11: UTF-8
+        header.appendLE(flags) // bit 3: data descriptor, bit 11: UTF-8
         header.appendLE(UInt16(0)) // STORE
         header.appendLE(time)
         header.appendLE(date)
-        header.appendLE(UInt32(0)) // CRC in the descriptor
+        header.appendLE(UInt32(0)) // CRC: known at the end
         header.appendLE(UInt32(zip64 ? 0xFFFF_FFFF : 0))
         header.appendLE(UInt32(zip64 ? 0xFFFF_FFFF : 0))
         header.appendLE(UInt16(entry.name.count))
@@ -99,9 +107,15 @@ final class ZipStreamWriter {
         try write(chunk)
     }
 
-    /// Ends the file with its data descriptor.
+    /// Ends the file with its data descriptor, or completes its header.
     func finishEntry() throws {
         guard let entry = current else { throw WriteError.noEntry }
+        guard !sizesInHeader else {
+            try completeHeader(entry)
+            entries.append(entry)
+            current = nil
+            return
+        }
         var descriptor = Data()
         descriptor.appendLE(UInt32(0x0807_4B50))
         descriptor.appendLE(entry.crc)
@@ -115,6 +129,26 @@ final class ZipStreamWriter {
         try write(descriptor)
         entries.append(entry)
         current = nil
+    }
+
+    private func completeHeader(_ entry: Entry) throws {
+        var fields = Data()
+        fields.appendLE(entry.crc)
+        if !entry.zip64 {
+            fields.appendLE(UInt32(entry.size))
+            fields.appendLE(UInt32(entry.size))
+        }
+        try handle.seek(toOffset: entry.offset + 14)
+        try handle.write(contentsOf: fields)
+        if entry.zip64 {
+            var sizes = Data()
+            sizes.appendLE(entry.size)
+            sizes.appendLE(entry.size)
+            // After the header, the name and the extra field's own header.
+            try handle.seek(toOffset: entry.offset + 30 + UInt64(entry.name.count) + 4)
+            try handle.write(contentsOf: sizes)
+        }
+        try handle.seek(toOffset: offset)
     }
 
     /// Leaves the file being written out: the archive is cut back to where
@@ -153,7 +187,7 @@ final class ZipStreamWriter {
             record.appendLE(UInt32(0x0201_4B50))
             record.appendLE(UInt16(0x0314)) // made by: Unix, 2.0
             record.appendLE(UInt16(entry.zip64 || needsOffset ? 45 : 20))
-            record.appendLE(UInt16(0x0808))
+            record.appendLE(flags)
             record.appendLE(UInt16(0))
             record.appendLE(entry.dosTime)
             record.appendLE(entry.dosDate)
@@ -165,7 +199,7 @@ final class ZipStreamWriter {
             record.appendLE(UInt16(0)) // comment
             record.appendLE(UInt16(0)) // disk
             record.appendLE(UInt16(0)) // internal attributes
-            record.appendLE(UInt32(0o100644) << 16) // -rw-r--r--
+            record.appendLE((UInt32(0o100000) | UInt32(entry.mode)) << 16) // a file, -rw-r--r-- for most
             record.appendLE(UInt32(needsOffset ? 0xFFFF_FFFF : UInt32(entry.offset)))
             record.append(entry.name)
             record.append(extra)

@@ -38,13 +38,36 @@ final class CaptureCenter {
 
     func refresh() {
         recent = folder.recent(limit: 20)
+        // Thumbnails still missing, for the next time Recent Captures opens.
+        Task.detached(priority: .utility) { [folder, recent] in
+            for capture in recent { autoreleasepool { folder.makeThumbnail(capture) } }
+        }
+    }
+
+    /// The capture's thumbnail, made first when there's none yet.
+    func thumbnail(_ capture: CapturesFolder.Capture) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) { [folder] in folder.thumbnail(capture, making: true) }.value
     }
 
     /// "Keep captures for": older captures go, except ones behind a
     /// starred record.
     func sweep() {
+        Task { await removeOld() }
+    }
+
+    private func removeOld() async {
         let starred = appState?.repository.starredCaptureIDs() ?? []
-        folder.purge(days: CaptureSettings.retentionDays, starred: starred)
+        let days = CaptureSettings.retentionDays
+        guard days > 0 else { return }
+        // Looking at every capture takes a while; the old ones are looked
+        // at again here, where nothing can change them meanwhile.
+        let old = await Task.detached(priority: .utility) { [folder] in
+            CapturesFolder.expired(folder.all(), days: days, starred: starred, now: .now).map(\.id)
+        }.value
+        let starredNow = appState?.repository.starredCaptureIDs() ?? []
+        let gone = CapturesFolder.expired(old.compactMap(folder.capture), days: days, starred: starredNow, now: .now)
+        guard !gone.isEmpty else { return }
+        for capture in gone { folder.remove(capture.id) }
         refresh()
     }
 
@@ -133,12 +156,15 @@ final class CaptureCenter {
             pasteboard.writeObjects([capture.outputURL as NSURL])
             return
         }
-        guard let image = currentImage(id) else { return }
-        Self.copy(image)
+        guard let capture = folder.capture(id), let image = CaptureImageIO.load(capture.currentImageURL) else { return }
+        Self.copy(image, savedAt: capture.currentImageURL)
     }
 
-    static func copy(_ image: CGImage) {
-        guard let png = CaptureImageIO.data(image) else { return }
+    /// `savedAt`: a capture's PNG of this very image, whose pixels then
+    /// aren't compressed a second time.
+    static func copy(_ image: CGImage, savedAt url: URL? = nil) {
+        let saved = url.flatMap { try? Data(contentsOf: $0) }.flatMap(CaptureImageIO.pngWithoutScale)
+        guard let png = saved ?? CaptureImageIO.data(image) else { return }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setData(png, forType: .png)

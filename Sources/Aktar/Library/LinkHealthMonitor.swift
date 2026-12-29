@@ -133,7 +133,7 @@ final class LinkHealthMonitor {
         )
         descriptor.fetchLimit = LinkHealth.maxPerRun * 2
         let records = (try? repository.modelContext.fetch(descriptor)) ?? []
-        let shortLinks = (try? repository.modelContext.fetch(FetchDescriptor<ShortLink>())) ?? []
+        let shortLinks = Dictionary(grouping: (try? repository.modelContext.fetch(FetchDescriptor<ShortLink>())) ?? [], by: \.uploadID)
         var result: [Target] = []
         for record in records {
             guard let destination = destinations.destination(for: record),
@@ -149,8 +149,7 @@ final class LinkHealthMonitor {
             guard LinkHealth.isChecked(uploadedAt: record.createdAt, deleted: record.remoteDeletedAt != nil,
                                        link: link?.absoluteString, linkExpiresAt: nil, now: now),
                   let link else { continue }
-            let short = shortLinks.filter { $0.uploadID == record.id && $0.status == .active && !ShortLinkRules.isPastExpiry($0.snapshot) }
-                .max { $0.createdAt < $1.createdAt }
+            let short = shortLinks[record.id].flatMap { ShortLinkRules.active($0) }
             result.append(Target(id: record.id, name: record.localFilename, link: link,
                                  shortLink: short?.url, shortTarget: short.flatMap { URL(string: $0.targetUrl) },
                                  throughEdge: destination.edge != nil))

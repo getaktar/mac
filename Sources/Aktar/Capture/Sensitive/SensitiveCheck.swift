@@ -10,10 +10,10 @@ import Vision
 /// No check takes longer than 3 seconds: past that, the upload goes on.
 @MainActor
 enum SensitiveCheck {
-    nonisolated static let timeout: Duration = .seconds(3)
+    nonisolated static let timeout: TimeInterval = 3
     /// PDFs, ZIPs and folders take longer to read (docs/checks-and-extras.md,
     /// part 1): a batch with one of them gets this long instead.
-    nonisolated static let longTimeout: Duration = .seconds(10)
+    nonisolated static let longTimeout: TimeInterval = 10
     nonisolated static let maxImagePixels = 50_000_000
     nonisolated static let maxTextBytes = 1_000_000
 
@@ -57,27 +57,23 @@ enum SensitiveCheck {
         input.watch != nil || input.isUnattended
     }
 
-    /// An upload made by hand, of a file the check reads.
+    /// An upload made by hand that the check looks at. Whether its file is
+    /// one the check reads is found out with the scan, off the main thread.
     static func wantsCheck(_ input: UploadInput) -> Bool {
         !isUnattended(input) && !input.skipsSensitiveCheck && input.request == nil
-            && input.replacing == nil && input.remote == nil && target(for: input.fileURL) != nil
-    }
-
-    nonisolated static func target(for url: URL) -> Target? {
-        SensitiveFiles.target(for: url)
+            && input.replacing == nil && input.remote == nil
     }
 
     // MARK: - Looking
 
     /// What the file holds, or nil when nothing (or it couldn't be read).
-    nonisolated static func scan(_ url: URL) -> Finding? {
-        switch target(for: url) {
+    nonisolated static func scan(_ url: URL, as target: Target) -> Finding? {
+        switch target {
         case .image: return scanImage(url)
         case .text: return scanText(url)
         case .pdf: return scanFile(.pdf, SensitiveFiles.scanPDF(url))
         case .zip: return scanFile(.zip, SensitiveFiles.scanZIP(url))
         case .folder: return scanFile(.folder, SensitiveFiles.scanFolder(url))
-        case nil: return nil
         }
     }
 
@@ -129,30 +125,14 @@ enum SensitiveCheck {
         return Finding(target: .image, kinds: kinds, boxes: boxes, text: nil, matches: [], previews: previews)
     }
 
-    /// The scans of every file at once, given 3 seconds in all (10 when
-    /// there's a PDF, ZIP or folder); a file not done by then counts as
-    /// clean.
-    static func scanAll(_ urls: [URL]) async -> [URL: Finding] {
-        let limit = urls.contains { target(for: $0)?.isSlow == true } ? longTimeout : timeout
-        return await withTaskGroup(of: (URL, Finding?)?.self) { group in
-            for url in urls {
-                group.addTask { (url, await Task.detached(priority: .userInitiated) { scan(url) }.value) }
-            }
-            group.addTask {
-                try? await Task.sleep(for: limit)
-                return nil
-            }
-            var found: [URL: Finding] = [:]
-            var done = 0
-            for await result in group {
-                guard let result else { break }
-                if let finding = result.1 { found[result.0] = finding }
-                done += 1
-                if done == urls.count { break }
-            }
-            group.cancelAll()
-            return found
-        }
+    /// What the files hold, given 3 seconds in all (10 when there's a PDF,
+    /// ZIP or folder); a file not done by then counts as clean. `first`:
+    /// someone waits for the answer.
+    static func scanAll(_ urls: [URL], first: Bool) async -> [URL: Finding] {
+        await SensitiveScans.run(
+            urls, limit: timeout, slowLimit: longTimeout, first: first,
+            target: { SensitiveFiles.target(for: $0) }, isSlow: { $0.isSlow }, scan: { scan($0, as: $1) }
+        )
     }
 
     // MARK: - Asking
@@ -162,7 +142,7 @@ enum SensitiveCheck {
     /// taken to the editor.
     static func review(_ inputs: [UploadInput]) async -> [UploadInput] {
         let checked = inputs.filter(wantsCheck)
-        let findings = await scanAll(checked.map(\.fileURL))
+        let findings = await scanAll(checked.map(\.fileURL), first: true)
         guard !findings.isEmpty else { return inputs }
         var result: [UploadInput] = []
         for input in inputs {
@@ -316,7 +296,7 @@ enum SensitiveCheck {
             .map { (url: $0.fileURL, name: $0.originalFilename) }
         guard !files.isEmpty else { return }
         Task {
-            let findings = await scanAll(files.map(\.url))
+            let findings = await scanAll(files.map(\.url), first: false)
             for file in files {
                 guard let finding = findings[file.url] else { continue }
                 NotificationService.notifySensitiveInfo(filename: file.name, summary: finding.summary(filename: file.name))

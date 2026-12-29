@@ -446,6 +446,70 @@ final class CaptureEditorTests: XCTestCase {
         XCTAssertEqual([output.width, output.height], [720, 450])
     }
 
+    /// The editor's view, with the surround kept between renders, shows
+    /// what the export has.
+    func testTheEditorsViewLooksLikeTheExport() throws {
+        let image = noiseImage(width: 200, height: 120)
+        var backdrops: [Backdrop?] = [Backdrop(kind: .gradient, padding: 20), Backdrop(kind: .solid, colors: ["#336699"], padding: 12), Backdrop(kind: .blurred, colors: [], padding: 16), nil]
+        backdrops[0]?.cornerRadius = 14
+        for backdrop in backdrops {
+            for position in [nil, CaptureBorder.Position.inside, .outside] {
+                var document = CaptureDocument(width: 200, height: 120, scale: 1)
+                document.backdrop = backdrop
+                document.border = position.map { CaptureBorder(width: 4, color: "#FF0000", position: $0, cornerRadius: 10) }
+                if backdrop == nil { document.shadow = CaptureShadow() }
+                var surround: CaptureRenderer.Surround?
+                for step in 0..<3 {
+                    var rect = CaptureItem(id: "r1", kind: .rect)
+                    rect.box = CGRect(x: 20 + step * 15, y: 30, width: 60, height: 40)
+                    document.items = [rect]
+                    for scale in [1, 0.5] {
+                        let view = try XCTUnwrap(CaptureRenderer.renderView(document, image: image, scale: scale, skipping: nil, layers: [:], dragging: false, surround: &surround))
+                        let export = try XCTUnwrap(CaptureRenderer.render(document, image: image, scale: scale))
+                        XCTAssertEqual(pixels(view).bytes, pixels(export).bytes)
+                    }
+                }
+            }
+        }
+    }
+
+    /// While dragging, a blurred backdrop stays as it was, and says so.
+    func testABlurredBackdropWaitsForTheEndOfADrag() throws {
+        let image = noiseImage(width: 100, height: 80)
+        var document = CaptureDocument(width: 100, height: 80, scale: 1)
+        document.backdrop = Backdrop(kind: .blurred, colors: [], padding: 10)
+        var surround: CaptureRenderer.Surround?
+        _ = CaptureRenderer.renderView(document, image: image, scale: 1, skipping: nil, layers: [:], dragging: false, surround: &surround)
+        XCTAssertEqual(surround?.isExact(for: document, skipping: nil), true)
+        var rect = CaptureItem(id: "r1", kind: .rect)
+        rect.box = CGRect(x: 0, y: 0, width: 50, height: 50)
+        document.items = [rect]
+        _ = CaptureRenderer.renderView(document, image: image, scale: 1, skipping: nil, layers: [:], dragging: true, surround: &surround)
+        XCTAssertEqual(surround?.isExact(for: document, skipping: nil), false)
+        _ = CaptureRenderer.renderView(document, image: image, scale: 1, skipping: nil, layers: [:], dragging: false, surround: &surround)
+        XCTAssertEqual(surround?.isExact(for: document, skipping: nil), true)
+    }
+
+    /// Copy reuses a capture's PNG: the same picture, without its scale.
+    func testPNGWithoutItsScaleIsThePNGAtScaleOne() throws {
+        let image = noiseImage(width: 60, height: 40)
+        let plain = try XCTUnwrap(CaptureImageIO.data(image))
+        let retina = try XCTUnwrap(CaptureImageIO.data(image, scale: 2))
+        func dpi(_ png: Data) -> Double? {
+            let source = CGImageSourceCreateWithData(png as CFData, nil)
+            let properties = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any]
+            return properties?[kCGImagePropertyDPIWidth] as? Double
+        }
+        let stripped = try XCTUnwrap(CaptureImageIO.pngWithoutScale(retina))
+        XCTAssertEqual(try XCTUnwrap(dpi(retina)), 144, accuracy: 0.1)
+        XCTAssertEqual(dpi(stripped) ?? 72, 72, accuracy: 0.1)
+        // ImageIO writes an `eXIf` at scale 1 too, so both go through it.
+        XCTAssertEqual(stripped, CaptureImageIO.pngWithoutScale(plain))
+        XCTAssertEqual(CaptureImageIO.load(stripped)?.dataProvider?.data as Data?, CaptureImageIO.load(plain)?.dataProvider?.data as Data?)
+        XCTAssertNil(CaptureImageIO.pngWithoutScale(Data("not a PNG".utf8)))
+        XCTAssertNil(CaptureImageIO.pngWithoutScale(plain.prefix(plain.count - 4)))
+    }
+
     func testColors() {
         XCTAssertEqual(CaptureColor.hex(r: 26, g: 43, b: 60), "#1A2B3C")
         XCTAssertTrue(CaptureColor.components("#1a2b3c")! == (26, 43, 60))

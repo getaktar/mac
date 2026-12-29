@@ -72,9 +72,24 @@ private struct RecentCaptureItem: View {
         action()
     }
 
-    /// Menus show an image at its own size: made 36 x 24 points.
+    /// The images made so far, by capture; the menu asks for all 20 again
+    /// whenever one changed.
+    private static var images: [UUID: (changed: Date, image: NSImage)] = [:]
+
+    /// Menus show an image at its own size: made 36 x 24 points. None
+    /// while the capture's thumbnail is still being made.
     static func thumbnail(_ capture: CapturesFolder.Capture) -> NSImage? {
-        guard let image = CaptureImageIO.thumbnail(capture.currentImageURL, maxPixels: 96) else { return nil }
+        if let known = images[capture.id], known.changed == capture.changedAt { return known.image }
+        guard let image = make(capture) else { return nil }
+        let recent = Set(CaptureCenter.shared.recent.map(\.id))
+        images = images.filter { recent.contains($0.key) }
+        images[capture.id] = (capture.changedAt, image)
+        return image
+    }
+
+    private static func make(_ capture: CapturesFolder.Capture) -> NSImage? {
+        guard let kept = CaptureCenter.shared.folder.thumbnail(capture, making: false),
+              let image = CaptureImageIO.scaled(kept, maxPixels: 96) else { return nil }
         let ratio = CGFloat(image.width) / CGFloat(max(image.height, 1))
         let height: CGFloat = 24
         return NSImage(cgImage: image, size: CGSize(width: min(height * ratio, 48), height: height))

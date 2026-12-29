@@ -183,13 +183,13 @@ final class EdgeMoveTests: XCTestCase {
             case ("GET", _, "/client/v4/zones/zone-1/workers/routes"):
                 return .json(["success": true, "errors": [], "result": []])
             case ("GET", "cdn.example.com", "/_aktar/v1/info"):
-                return .json(["app": "aktar-edge", "version": "1.0.0", "schema": 1, "features": []])
+                return .json(["app": "aktar-edge", "version": "1.0.1", "schema": 1, "features": []])
             case ("PUT", "cdn.example.com", "/_aktar/v1/admin/config"):
                 return .json(["hasTurnstileSecret": true])
             case ("PUT", "cdn.example.com", "/_aktar/v1/admin/origins"):
                 return .json(["origins": [], "r2": false])
             case ("GET", "cdn.example.com", "/_aktar/v1/admin/status"):
-                return .json(["app": "aktar-edge", "version": "1.0.0", "config": [:]])
+                return .json(["app": "aktar-edge", "version": "1.0.1", "config": [:]])
             default:
                 return .json(["success": false, "errors": [["message": "unexpected \(request.method) \(request.url)"]]], status: 400)
             }

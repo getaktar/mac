@@ -198,11 +198,16 @@ final class PCloudBackend: StorageBackend, Sendable {
 
     /// "Thu, 26 Nov 2026 08:30:00 +0000".
     static func date(_ text: String) -> Date? {
+        dateFormatter.date(from: text) ?? WebDAVListing.date(text)
+    }
+
+    /// Kept for the next file of a listing.
+    private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
-        return formatter.date(from: text) ?? WebDAVListing.date(text)
-    }
+        return formatter
+    }()
 
     func getObject(key: String, maxBytes: Int) async throws -> (data: Data, lastModified: Date?)? {
         guard let file = try await stat(path(for: key)), !file.isFolder else { return nil }

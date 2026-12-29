@@ -168,6 +168,29 @@ final class CaptureToolTests: XCTestCase {
         XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
     }
 
+    /// Some apps put another format under the PNG type.
+    func testWhatOnlySaysItIsPNGIsConverted() throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("aktar-capture-tests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let rep = try XCTUnwrap(NSBitmapImageRep(data: Self.pngData()))
+        pasteboard.clearContents()
+        pasteboard.setData(try XCTUnwrap(rep.representation(using: .jpeg, properties: [:])), forType: .png)
+        guard case .data(let data, "png") = PasteboardImage.read(from: pasteboard) else {
+            return XCTFail("no PNG")
+        }
+        XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+    }
+
+    func testBrokenPNGFallsBackToTheTIFF() throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("aktar-capture-tests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let rep = try XCTUnwrap(NSBitmapImageRep(data: Self.pngData()))
+        pasteboard.clearContents()
+        pasteboard.setData(Data("not an image".utf8), forType: .png)
+        pasteboard.setData(try XCTUnwrap(rep.tiffRepresentation), forType: .tiff)
+        XCTAssertEqual(PasteboardImage.png(on: pasteboard)?.prefix(4), Data([0x89, 0x50, 0x4E, 0x47]))
+    }
+
     func testTextOnTheClipboardIsNotAnImage() {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("aktar-capture-tests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }

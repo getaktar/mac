@@ -219,17 +219,77 @@ struct LibraryQuery: Equatable {
 /// What the search needs of one upload.
 struct LibrarySearchItem {
     var id: UUID
-    var filename: String
-    var url: String
-    var objectKey: String
     var mimeType: String
     var destinationName: String
     var createdAt: Date
     var isStarred: Bool
-    var note: String?
+    var hasNote: Bool
+    /// Its name, link, key and note.
+    var text: LibrarySearchText
     /// Folded names.
     var tagNames: [String]
     var collectionNames: [String]
+
+    init(id: UUID, text: LibrarySearchText, mimeType: String, destinationName: String, createdAt: Date, isStarred: Bool,
+         hasNote: Bool, tagNames: [String], collectionNames: [String]) {
+        self.id = id
+        self.text = text
+        self.mimeType = mimeType
+        self.destinationName = destinationName
+        self.createdAt = createdAt
+        self.isStarred = isStarred
+        self.hasNote = hasNote
+        self.tagNames = tagNames
+        self.collectionNames = collectionNames
+    }
+
+    init(id: UUID, filename: String, url: String, objectKey: String, mimeType: String, destinationName: String, createdAt: Date,
+         isStarred: Bool, note: String?, tagNames: [String], collectionNames: [String]) {
+        self.init(id: id, text: LibrarySearchText(filename: filename, url: url, objectKey: objectKey, note: note), mimeType: mimeType,
+                  destinationName: destinationName, createdAt: createdAt, isStarred: isStarred, hasNote: !(note?.isEmpty ?? true),
+                  tagNames: tagNames, collectionNames: collectionNames)
+    }
+}
+
+/// The text of an upload that words are looked for in, folded the first
+/// time one is and kept: folding every name and link again for each letter
+/// typed is what made searching a long history slow.
+final class LibrarySearchText {
+    private var fields: [String]
+    private var folded: String?
+
+    init(filename: String, url: String, objectKey: String, note: String?) {
+        fields = [filename, url, objectKey] + (note.map { [$0] } ?? [])
+    }
+
+    /// Whether one of the fields has `word` (folded) in it, compared as the
+    /// other platforms do: by code point, not by whole characters.
+    func contains(_ word: String) -> Bool {
+        if folded == nil {
+            // A folded text has no line breaks, so a word never matches
+            // across two fields.
+            var text = fields.map(LibraryFolding.fold).joined(separator: "\n")
+            text.makeContiguousUTF8()
+            folded = text
+            fields = []
+        }
+        return folded!.containsBytes(of: word)
+    }
+}
+
+extension String {
+    /// Whether the bytes of `other` are in this text. Between two folded
+    /// texts it's what `contains` answers, a good deal quicker.
+    func containsBytes(of other: String) -> Bool {
+        var text = self, other = other
+        return text.withUTF8 { text in
+            other.withUTF8 { other in
+                guard let needle = other.baseAddress, !other.isEmpty else { return true }
+                guard let haystack = text.baseAddress else { return false }
+                return memmem(haystack, text.count, needle, other.count) != nil
+            }
+        }
+    }
 }
 
 /// Image text matches from the text index (part 5), merged into the
@@ -272,7 +332,7 @@ enum LibrarySearch {
         case .starred:
             return item.isStarred
         case .hasNote:
-            return !(item.note?.isEmpty ?? true)
+            return item.hasNote
         case .hasTag:
             return !item.tagNames.isEmpty
         case .hasText:
@@ -289,12 +349,9 @@ enum LibrarySearch {
     }
 
     static func fieldsContain(_ item: LibrarySearchItem, _ word: String) -> Bool {
-        LibraryFolding.fold(item.filename).contains(word)
-            || LibraryFolding.fold(item.url).contains(word)
-            || LibraryFolding.fold(item.objectKey).contains(word)
-            || (item.note.map { LibraryFolding.fold($0).contains(word) } ?? false)
-            || item.tagNames.contains { $0.contains(word) }
-            || item.collectionNames.contains { $0.contains(word) }
+        item.text.contains(word)
+            || item.tagNames.contains { $0.containsBytes(of: word) }
+            || item.collectionNames.contains { $0.containsBytes(of: word) }
     }
 
     /// The first `tag:` name of the query that no tag has, for the empty

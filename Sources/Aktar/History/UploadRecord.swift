@@ -216,9 +216,24 @@ final class UploadRecord: Identifiable {
 /// The history entries other code asks for by what they point at. Entries
 /// in the trash are left out unless it says so.
 extension ModelContext {
+    /// How many ids one fetch asks for (`uploads(ids:)`).
+    static let idsPerFetch = 500
+
     func upload(id: UUID) -> UploadRecord? {
         let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == id })
         return try? fetch(descriptor).first
+    }
+
+    /// The uploads with these ids, in this order; ones that are gone are
+    /// left out. One at a time takes seconds for a few thousand.
+    func uploads(ids: [UUID]) -> [UploadRecord] {
+        guard ids.count > 1 else { return ids.compactMap(upload(id:)) }
+        var found: [UUID: UploadRecord] = [:]
+        for chunk in ids.chunked(by: Self.idsPerFetch) {
+            let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { chunk.contains($0.id) })
+            for record in (try? fetch(descriptor)) ?? [] { found[record.id] = record }
+        }
+        return ids.compactMap { found[$0] }
     }
 
     /// Whose link opens the page at `key` (one, or every file of a gallery).
@@ -251,5 +266,12 @@ extension ModelContext {
     func trashedUploads(where isThere: (UUID) -> Bool) -> [UploadRecord] {
         let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.trashedAt != nil })
         return ((try? fetch(descriptor)) ?? []).filter { isThere($0.destinationID) }
+    }
+}
+
+extension Array {
+    /// The elements in order, `size` at a time.
+    func chunked(by size: Int) -> [[Element]] {
+        stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
     }
 }

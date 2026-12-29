@@ -45,6 +45,18 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(LibraryFolding.fold("Çalışma"), "calisma")
     }
 
+    /// Plain ASCII takes a shorter way (`foldASCII`). A combining mark is
+    /// dropped, so with one the same text goes the long way round.
+    func testASCIIFoldsTheSameBothWays() {
+        let texts = (0..<128).map { value in
+            let character = String(UnicodeScalar(UInt8(value)))
+            return "\(character)Shot\(character)\(character)A B\(character)"
+        } + ["", " ", "  two  words ", "https://CDN.example.com/2026/12/A%20b.PNG?x=1", "\r\nline\r\n\tTab"]
+        for text in texts {
+            XCTAssertEqual(LibraryFolding.fold(text), LibraryFolding.fold(text + "\u{301}"), "fold(\(text.debugDescription))")
+        }
+    }
+
     // MARK: - Names
 
     func testNameRules() {
@@ -93,6 +105,45 @@ final class LibraryStoreTests: XCTestCase {
         let rows = try container.mainContext.fetch(FetchDescriptor<LibraryMembership>())
         XCTAssertEqual(rows.count, 1, "(kind, groupID, uploadID) stays one row")
         XCTAssertNil(rows[0].removedAt)
+    }
+
+    /// More uploads than one fetch asks for, some of them twice, already in
+    /// or taken out before.
+    func testManyMembershipsAtOnce() throws {
+        let ids = (0..<(ModelContext.idsPerFetch + 20)).map { record("\($0).png").id }
+        let collection = try store.createCollection(named: "All")
+        store.addMembership(.collection, groupID: collection.id, uploadIDs: Array(ids[0..<10]))
+        store.removeMembership(.collection, groupID: collection.id, uploadIDs: Array(ids[0..<5]))
+        let result = store.addMembership(.collection, groupID: collection.id, uploadIDs: ids + [ids[7], ids[600 % ids.count]])
+        XCTAssertEqual(result.added, Array(ids[0..<5]) + Array(ids[10...]))
+        XCTAssertEqual(result.unchanged, Array(ids[5..<10]) + [ids[7], ids[600 % ids.count]])
+        XCTAssertEqual(Set(store.uploadIDs(.collection, groupID: collection.id)), Set(ids))
+        XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<LibraryMembership>()), ids.count)
+        XCTAssertEqual(store.removeMembership(.collection, groupID: collection.id, uploadIDs: ids), ids)
+        XCTAssertTrue(store.uploadIDs(.collection, groupID: collection.id).isEmpty)
+    }
+
+    func testUploadsByIDKeepTheirOrder() {
+        let records = (0..<(ModelContext.idsPerFetch * 2 + 3)).map { record("\($0).png") }
+        let asked = records.shuffled()
+        XCTAssertEqual(container.mainContext.uploads(ids: asked.map(\.id)).map(\.id), asked.map(\.id))
+        XCTAssertEqual(container.mainContext.uploads(ids: [UUID(), records[3].id, UUID(), records[1].id]).map(\.localFilename), ["3.png", "1.png"])
+        XCTAssertEqual(container.mainContext.uploads(ids: [records[2].id]).map(\.localFilename), ["2.png"])
+        XCTAssertTrue(container.mainContext.uploads(ids: []).isEmpty)
+    }
+
+    /// Stars and notes aren't part of the snapshot, so it stays; what shows
+    /// the Library still updates.
+    func testAStarKeepsTheSnapshotAndCountsAsAChange() throws {
+        let upload = record()
+        let tag = try store.findOrCreateTag(named: "Bug")
+        store.addMembership(.tag, groupID: tag.id, uploadIDs: [upload.id])
+        let revision = store.revision
+        store.setStarred(true, for: [upload])
+        XCTAssertGreaterThan(store.revision, revision)
+        XCTAssertEqual(store.snapshot.tagNames(of: upload.id), ["bug"])
+        XCTAssertEqual(try store.rename(.tag, id: tag.id, to: "Defect"), .renamed)
+        XCTAssertEqual(store.snapshot.tagNames(of: upload.id), ["defect"])
     }
 
     func testCollectionsListNewestAddedFirst() throws {

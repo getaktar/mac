@@ -11,29 +11,47 @@ struct LibraryBoardLayout: View {
     @Environment(AppState.self) private var appState
     /// The column a card is dragged over, to copy it there.
     @State private var dropTarget: UUID?
+    @State private var grouped = LibraryMemo<Grouping, [Column]>()
+
+    private struct Grouping: Equatable {
+        let list: Int
+        let destinations: [DestinationConfig]
+    }
 
     private struct Column: Identifiable {
         let id: UUID
         let name: String
         let destination: DestinationConfig?
-        let records: [UploadRecord]
-        var bytes: Int { records.reduce(0) { $0 + $1.byteSize } }
+        let rows: [LibraryRow]
+        let bytes: Int
+
+        init(id: UUID, name: String, destination: DestinationConfig?, rows: [LibraryRow]) {
+            self.id = id
+            self.name = name
+            self.destination = destination
+            self.rows = rows
+            bytes = rows.reduce(0) { $0 + $1.byteSize }
+        }
     }
 
     private var columns: [Column] {
-        let grouped = Dictionary(grouping: context.records, by: \.destinationID)
-        var result = appState.destinationStore.destinations.map { destination in
-            Column(id: destination.id, name: destination.name, destination: destination, records: grouped[destination.id] ?? [])
+        let destinations = appState.destinationStore.destinations
+        return grouped.value(for: Grouping(list: context.list.version, destinations: destinations)) {
+            let rows = Dictionary(grouping: context.rows, by: \.destinationID)
+            var result = destinations.map { destination in
+                Column(id: destination.id, name: destination.name, destination: destination, rows: rows[destination.id] ?? [])
+            }
+            // Synced from elsewhere: a column too, without the details.
+            for (id, rows) in rows where !result.contains(where: { $0.id == id }) {
+                result.append(Column(id: id, name: rows.first?.destinationName ?? "", destination: nil, rows: rows))
+            }
+            return result
         }
-        // Synced from elsewhere: a column too, without the details.
-        for (id, records) in grouped where !result.contains(where: { $0.id == id }) {
-            result.append(Column(id: id, name: records.first?.destinationName ?? "", destination: nil, records: records))
-        }
-        return result
     }
 
     var body: some View {
         let columns = columns
+        let selection = context.selection.wrappedValue
         let largest = max(1, columns.map(\.bytes).max() ?? 1)
         // Uploads under way show in their destination's column; the Outbox
         // keeps what waits or failed.
@@ -41,7 +59,7 @@ struct LibraryBoardLayout: View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(columns) { column in
-                    columnView(column, largest: largest)
+                    columnView(column, largest: largest, selection: selection)
                 }
                 outbox(queued)
             }
@@ -59,7 +77,7 @@ struct LibraryBoardLayout: View {
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary.opacity(0.06)))
     }
 
-    private func columnView(_ column: Column, largest: Int) -> some View {
+    private func columnView(_ column: Column, largest: Int, selection: Set<UUID>) -> some View {
         columnShell {
             HStack(spacing: 10) {
                 if let destination = column.destination {
@@ -77,7 +95,7 @@ struct LibraryBoardLayout: View {
                     }
                 }
                 Spacer()
-                Text(verbatim: "\(column.records.count)").foregroundStyle(.secondary)
+                Text(verbatim: "\(column.rows.count)").foregroundStyle(.secondary)
             }
             ProgressView(value: Double(column.bytes), total: Double(largest))
                 .tint(AktarColor.signal)
@@ -89,7 +107,7 @@ struct LibraryBoardLayout: View {
                     ForEach(appState.uploadManager.jobs.filter { $0.isSending && $0.destination.id == column.id }) { job in
                         sendingCard(job)
                     }
-                    ForEach(column.records) { record in card(record) }
+                    ForEach(column.rows) { row in card(row, selected: selection.contains(row.id)) }
                 }
             }
         }
@@ -102,10 +120,10 @@ struct LibraryBoardLayout: View {
             // A card dragged here from another column: copied here, after
             // a confirmation.
             guard let destination = column.destination else { return false }
-            let ids = items.flatMap { $0.split(separator: "\n") }.compactMap { UUID(uuidString: String($0)) }
-            let records = context.records.filter { ids.contains($0.id) && $0.destinationID != destination.id }
-            guard !records.isEmpty else { return false }
-            context.actions.copy(records.map(\.id), to: destination, moving: false)
+            let ids = Set(items.flatMap { $0.split(separator: "\n") }.compactMap { UUID(uuidString: String($0)) })
+            let dropped = context.rows.filter { ids.contains($0.id) && $0.destinationID != destination.id }
+            guard !dropped.isEmpty else { return false }
+            context.actions.copy(dropped.map(\.id), to: destination, moving: false)
             return true
         } isTargeted: { targeted in
             if targeted, column.destination != nil {
@@ -120,16 +138,16 @@ struct LibraryBoardLayout: View {
     /// can't be.
     private func copyHelp(_ record: UploadRecord) -> String {
         guard appState.destinationStore.destinations.count > 1 else { return "" }
-        if let reason = BulkEligibility.reason(appState.uploadManager.bulkItem(record), for: .copyTo) {
+        if let reason = BulkEligibility.reason(appState.uploadManager.copyItem(record), for: .copyTo) {
             return reason.help
         }
         return String(localized: "Drag to another destination to copy it there")
     }
 
-    private func card(_ record: UploadRecord) -> some View {
-        let selected = context.selection.wrappedValue.contains(record.id)
+    private func card(_ row: LibraryRow, selected: Bool) -> some View {
+        let record = row.record
         return HStack(spacing: 10) {
-            LibraryFillThumbnail(record: record)
+            LibraryFillThumbnail(record: record, side: 40)
                 .frame(width: 40, height: 40)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
             VStack(alignment: .leading, spacing: 2) {
@@ -144,9 +162,9 @@ struct LibraryBoardLayout: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.07)))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { context.zoom(record) }
-        .onTapGesture { context.click(record) }
+        .onTapGesture { context.click(row) }
         .contextMenu { context.menu(record) }
-        .draggable(context.dragPayload(for: record))
+        .draggable(context.dragPayload(for: row))
         .help(copyHelp(record))
     }
 
@@ -286,6 +304,20 @@ struct LibraryColumnsLayout: View {
     @State private var objectKey: String?
     /// The selected object's presigned link with Aktar Edge.
     @State private var ownRead: (key: String, url: URL?)?
+    @State private var uploaded = LibraryMemo<Uploaded, UploadRecord?>()
+
+    private struct Uploaded: Equatable {
+        let list: Int
+        let destination: UUID
+        let key: String
+    }
+
+    /// The upload that put this object there.
+    private func record(of key: String, in destination: UUID) -> UploadRecord? {
+        uploaded.value(for: Uploaded(list: context.list.version, destination: destination, key: key)) {
+            context.rows.first { $0.destinationID == destination && $0.record.objectKey == key }?.record
+        }
+    }
 
     private var destinations: [DestinationConfig] {
         appState.destinationStore.destinations.filter(\.capabilities.list)
@@ -403,7 +435,7 @@ struct LibraryColumnsLayout: View {
     private var preview: some View {
         if let destination, let object = selectedObject {
             let bucket = browser(destination)
-            let record = context.records.first { $0.destinationID == destination.id && $0.objectKey == object.key }
+            let record = record(of: object.key, in: destination.id)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Group {
@@ -417,7 +449,7 @@ struct LibraryColumnsLayout: View {
                             let readKey = destination.id.uuidString + "\n" + object.key
                             let resolved = ownRead?.key == readKey
                             RemoteImage(url: readsBucket ? (resolved ? ownRead?.url : nil) : bucket.publicURL(for: object.key),
-                                        pending: readsBucket && !resolved) { phase in
+                                        pending: readsBucket && !resolved, key: object.previewKey(in: destination)) { phase in
                                 if case .success(let image) = phase {
                                     image.resizable().aspectRatio(contentMode: .fit)
                                 } else {
@@ -513,11 +545,18 @@ struct LibraryCollectionsLayout: View {
     let newCollection: () -> Void
     @Environment(AppState.self) private var appState
     @State private var opened: UUID?
+    @State private var members = LibraryMemo<Members, [UUID: LibraryList]>()
+
+    private struct Members: Equatable {
+        let list: Int
+        let library: Int
+    }
 
     var body: some View {
         let snapshot = appState.repository.library.snapshot
         if let opened, let collection = snapshot.collection(opened) {
-            let members = members(of: opened)
+            let list = members(of: opened)
+            let members = list.rows
             VStack(spacing: 0) {
                 HStack {
                     Button("Collections", systemImage: "chevron.left") { self.opened = nil }
@@ -534,7 +573,7 @@ struct LibraryCollectionsLayout: View {
                     LibraryAltEmptyView(title: "This collection is empty", message: "Drag uploads onto it, or use Add to Collection.")
                 } else {
                     LibraryGridLayout(context: LibraryAltContext(
-                        records: members, selection: context.selection, actions: context.actions, deleting: context.deleting,
+                        list: list, selection: context.selection, actions: context.actions, deleting: context.deleting,
                         copy: context.copy, trash: context.trash, zoom: context.zoom, upload: context.upload, menu: context.menu
                     ), inspector: inspector)
                 }
@@ -561,22 +600,28 @@ struct LibraryCollectionsLayout: View {
         }
     }
 
-    private func members(of id: UUID) -> [UploadRecord] {
-        let order = appState.repository.library.snapshot.memberships(.collection, groupID: id)
-        let byID = Dictionary(context.records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return order.compactMap { byID[$0] }
+    private func members(of id: UUID) -> LibraryList {
+        let library = appState.repository.library
+        let snapshot = library.snapshot
+        let lists = members.value(for: Members(list: context.list.version, library: library.revision)) {
+            let byID = Dictionary(context.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return Dictionary(uniqueKeysWithValues: Set(snapshot.collections.map(\.id)).map { id in
+                (id, LibraryList(snapshot.memberships(.collection, groupID: id).compactMap { byID[$0] }))
+            })
+        }
+        return lists[id] ?? LibraryList([])
     }
 
     private func card(_ collection: LibraryCollection) -> some View {
-        let members = members(of: collection.id)
+        let members = members(of: collection.id).rows
         return VStack(alignment: .leading, spacing: 6) {
             GeometryReader { proxy in
                 HStack(spacing: 4) {
-                    cover(members.first)
+                    cover(members.first?.record)
                         .frame(width: proxy.size.width * 0.66)
                     VStack(spacing: 4) {
-                        cover(members.dropFirst().first)
-                        cover(members.dropFirst(2).first)
+                        cover(members.dropFirst().first?.record)
+                        cover(members.dropFirst(2).first?.record)
                     }
                 }
             }
@@ -596,7 +641,7 @@ struct LibraryCollectionsLayout: View {
         }
     }
 
-    private func subtitle(_ members: [UploadRecord]) -> String {
+    private func subtitle(_ members: [LibraryRow]) -> String {
         let files = members.count == 1 ? String(localized: "1 file") : String(localized: "\(members.count) files")
         guard let latest = members.map(\.createdAt).max() else { return files }
         return "\(files) \u{00B7} \(LibraryDates.dayTitle(Calendar.current.startOfDay(for: latest)))"
@@ -619,33 +664,56 @@ struct LibraryOverviewLayout: View {
     let showBrokenLinks: () -> Void
     let showRequests: () -> Void
     @Environment(AppState.self) private var appState
+    @State private var worked = LibraryMemo<Week, Figures>()
+
+    private struct Week: Equatable {
+        let list: Int
+        let start: Date
+    }
+
+    private struct Figures {
+        let thisWeek: [LibraryRow]
+        let lastWeek: Int
+        /// Per destination, the largest first.
+        let storage: [(name: String, bytes: Int)]
+    }
+
+    private func figures(weekStart: Date) -> Figures {
+        worked.value(for: Week(list: context.list.version, start: weekStart)) {
+            let lastWeekStart = Calendar.current.date(byAdding: .weekOfYear, value: -1, to: weekStart) ?? weekStart
+            return Figures(
+                thisWeek: context.rows.filter { $0.createdAt >= weekStart },
+                lastWeek: context.rows.count { $0.createdAt >= lastWeekStart && $0.createdAt < weekStart },
+                storage: Dictionary(grouping: context.rows, by: \.destinationID).values
+                    .map { rows in (name: rows.first?.destinationName ?? "", bytes: rows.reduce(0) { $0 + $1.byteSize }) }
+                    .sorted { $0.bytes > $1.bytes }
+            )
+        }
+    }
 
     var body: some View {
-        let calendar = Calendar.current
-        let weekStart = calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
-        let lastWeekStart = calendar.date(byAdding: .weekOfYear, value: -1, to: weekStart) ?? weekStart
-        let thisWeek = context.records.filter { $0.createdAt >= weekStart }
-        let lastWeek = context.records.filter { $0.createdAt >= lastWeekStart && $0.createdAt < weekStart }
-        let broken = context.records.filter { appState.linkHealth.brokenIDs.contains($0.id) }
+        let figures = figures(weekStart: Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now)
+        let brokenIDs = appState.linkHealth.brokenIDs
+        let broken = brokenIDs.isEmpty ? 0 : context.rows.count { brokenIDs.contains($0.id) }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 16) {
-                    stat("Uploads this week", "\(thisWeek.count)", change(thisWeek.count - lastWeek.count))
-                    stat("Data uploaded", LibraryBytes.string(thisWeek.reduce(0) { $0 + $1.byteSize }), mostly(thisWeek))
-                    stat("Broken links", "\(broken.count)", String(localized: "Checked once a day on this Mac"))
+                    stat("Uploads this week", "\(figures.thisWeek.count)", change(figures.thisWeek.count - figures.lastWeek))
+                    stat("Data uploaded", LibraryBytes.string(figures.thisWeek.reduce(0) { $0 + $1.byteSize }), mostly(figures.thisWeek))
+                    stat("Broken links", "\(broken)", String(localized: "Checked once a day on this Mac"))
                 }
                 HStack(alignment: .top, spacing: 16) {
                     card("Recent") {
                         HStack(spacing: 10) {
-                            ForEach(context.records.prefix(6)) { record in
-                                LibraryFillThumbnail(record: record)
+                            ForEach(context.rows.prefix(6)) { row in
+                                LibraryFillThumbnail(record: row.record, side: 72)
                                     .frame(width: 72, height: 72)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .help(record.localFilename)
-                                    .onTapGesture { context.zoom(record) }
-                                    .contextMenu { context.menu(record) }
+                                    .help(row.filename)
+                                    .onTapGesture { context.zoom(row.record) }
+                                    .contextMenu { context.menu(row.record) }
                             }
-                            if context.records.isEmpty {
+                            if context.rows.isEmpty {
                                 Text("No uploads yet").foregroundStyle(.secondary)
                             }
                         }
@@ -653,7 +721,7 @@ struct LibraryOverviewLayout: View {
                     attention(broken)
                 }
                 HStack(alignment: .top, spacing: 16) {
-                    storage
+                    storage(figures.storage)
                     requests
                 }
             }
@@ -667,8 +735,8 @@ struct LibraryOverviewLayout: View {
         return String(localized: "Same as last week")
     }
 
-    private func mostly(_ records: [UploadRecord]) -> String {
-        let sizes = Dictionary(grouping: records, by: LibraryViewKind.of).mapValues { $0.reduce(0) { $0 + $1.byteSize } }
+    private func mostly(_ rows: [LibraryRow]) -> String {
+        let sizes = Dictionary(grouping: rows, by: { LibraryViewKind.of($0) }).mapValues { $0.reduce(0) { $0 + $1.byteSize } }
         guard let top = sizes.max(by: { $0.value < $1.value })?.key else { return String(localized: "Nothing yet this week") }
         switch top {
         case .image: return String(localized: "Mostly images")
@@ -702,10 +770,10 @@ struct LibraryOverviewLayout: View {
         .overlay(RoundedRectangle(cornerRadius: AktarRadius.card).strokeBorder(Color.primary.opacity(0.08)))
     }
 
-    private func attention(_ broken: [UploadRecord]) -> some View {
+    private func attention(_ broken: Int) -> some View {
         let failed = appState.uploadManager.failedJobs
         return card("Needs attention") {
-            if failed.isEmpty && broken.isEmpty {
+            if failed.isEmpty && broken == 0 {
                 Label("All good", systemImage: "checkmark.circle").foregroundStyle(.secondary)
             }
             ForEach(failed.prefix(4)) { job in
@@ -719,11 +787,11 @@ struct LibraryOverviewLayout: View {
                     Button("Retry", systemImage: "arrow.clockwise") { appState.uploadManager.retry(job) }
                 }
             }
-            if !broken.isEmpty {
+            if broken > 0 {
                 HStack(spacing: 10) {
                     Image(systemName: "link").frame(width: 34, height: 34).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(broken.count == 1 ? String(localized: "1 broken link") : String(localized: "\(broken.count) broken links"))
+                        Text(broken == 1 ? String(localized: "1 broken link") : String(localized: "\(broken) broken links"))
                         Text("Found by the daily link check").font(.caption).foregroundStyle(AktarColor.warning)
                     }
                     Spacer()
@@ -733,11 +801,7 @@ struct LibraryOverviewLayout: View {
         }
     }
 
-    private var storage: some View {
-        let sums = Dictionary(grouping: context.records, by: \.destinationID).mapValues { records in
-            (name: records.first?.destinationName ?? "", bytes: records.reduce(0) { $0 + $1.byteSize })
-        }
-        .values.sorted { $0.bytes > $1.bytes }
+    private func storage(_ sums: [(name: String, bytes: Int)]) -> some View {
         let largest = max(1, sums.first?.bytes ?? 1)
         return card("Storage") {
             if sums.isEmpty { Text("No uploads yet").foregroundStyle(.secondary) }
@@ -778,15 +842,35 @@ struct LibraryStorageLayout: View {
     let browser: (DestinationConfig) -> BucketBrowserModel
     @Environment(AppState.self) private var appState
     @State private var selectedBlock: String?
+    @State private var split = LibraryMemo<Int, [Block]>()
+    @State private var shownDetails = LibraryMemo<DetailsKey, Details>()
 
     struct Block: Identifiable {
         let id: String
         let destinationID: UUID
         let destinationName: String
         let kind: LibraryViewKind
-        let records: [UploadRecord]
+        let rows: [LibraryRow]
         let colorIndex: Int
-        var bytes: Int { records.reduce(0) { $0 + $1.byteSize } }
+        let bytes: Int
+    }
+
+    private struct DetailsKey: Equatable {
+        let list: Int
+        let block: String
+        let minute: Date
+        let destinations: [DestinationConfig]
+    }
+
+    /// What the panel says about a block.
+    private struct Details {
+        /// Older than 90 days.
+        let old: [LibraryRow]
+        let largest: [LibraryRow]
+        /// Whether any of `old` can be read back, to move it elsewhere, and
+        /// when none can, why.
+        let canMove: Bool
+        let moveHelp: String
     }
 
     static let palette: [Color] = [
@@ -795,21 +879,36 @@ struct LibraryStorageLayout: View {
     ]
 
     private var blocks: [Block] {
-        let byDestination = Dictionary(grouping: context.records, by: \.destinationID)
-        let order = byDestination.sorted { lhs, rhs in
-            lhs.value.reduce(0) { $0 + $1.byteSize } > rhs.value.reduce(0) { $0 + $1.byteSize }
-        }
-        var result: [Block] = []
-        for (index, entry) in order.enumerated() {
-            let byKind = Dictionary(grouping: entry.value, by: LibraryViewKind.of)
-            for (kind, records) in byKind {
-                result.append(Block(
-                    id: "\(entry.key.uuidString)-\(kind.rawValue)", destinationID: entry.key,
-                    destinationName: records.first?.destinationName ?? "", kind: kind, records: records, colorIndex: index
-                ))
+        split.value(for: context.list.version) {
+            let order = Dictionary(grouping: context.rows, by: \.destinationID)
+                .map { (id: $0.key, rows: $0.value, bytes: $0.value.reduce(0) { $0 + $1.byteSize }) }
+                .sorted { $0.bytes > $1.bytes }
+            var result: [Block] = []
+            for (index, destination) in order.enumerated() {
+                for (kind, rows) in Dictionary(grouping: destination.rows, by: { LibraryViewKind.of($0) }) {
+                    result.append(Block(
+                        id: "\(destination.id.uuidString)-\(kind.rawValue)", destinationID: destination.id,
+                        destinationName: rows.first?.destinationName ?? "", kind: kind, rows: rows, colorIndex: index,
+                        bytes: rows.reduce(0) { $0 + $1.byteSize }
+                    ))
+                }
             }
+            return result.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
         }
-        return result.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
+    }
+
+    private func details(of block: Block) -> Details {
+        let destinations = appState.destinationStore.destinations
+        let minute = LibraryDates.thisMinute
+        return shownDetails.value(for: DetailsKey(list: context.list.version, block: block.id, minute: minute, destinations: destinations)) {
+            let cutoff = minute.addingTimeInterval(-90 * 86_400)
+            let old = block.rows.filter { $0.createdAt < cutoff }
+            let manager = appState.uploadManager
+            let move = destinations.contains { $0.id != block.destinationID }
+                ? BulkEligibility.availability(old.lazy.map { manager.copyItem($0.record) }, for: .copyTo) : (isAvailable: false, mainReason: nil)
+            return Details(old: old, largest: Array(block.rows.sorted { $0.byteSize > $1.byteSize }.prefix(6)),
+                           canMove: move.isAvailable, moveHelp: move.mainReason?.help ?? "")
+        }
     }
 
     var body: some View {
@@ -870,7 +969,7 @@ struct LibraryStorageLayout: View {
                         }
                         .fontWeight(.semibold)
                         if label == .full {
-                            Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.records.count) files"))")
+                            Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.rows.count) files"))")
                                 .truncationMode(.tail)
                         }
                     }
@@ -928,12 +1027,11 @@ struct LibraryStorageLayout: View {
     }
 
     private func details(_ block: Block, total: Int) -> some View {
-        let cutoff = Date.now.addingTimeInterval(-90 * 86_400)
-        let old = block.records.filter { $0.createdAt < cutoff }
+        let shown = details(of: block)
+        let old = shown.old
         let destination = appState.destinationStore.destinations.first { $0.id == block.destinationID }
         let canClean = destination.map(BucketCleanupWindowController.isAvailable(for:)) ?? false
         let moveTargets = appState.destinationStore.destinations.filter { $0.id != block.destinationID }
-        let moveSplit = moveTargets.isEmpty ? BulkSplit<BulkItem>() : BulkEligibility.split(old.map(appState.uploadManager.bulkItem), for: .copyTo)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -943,7 +1041,7 @@ struct LibraryStorageLayout: View {
                         .truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: true)
                         .help(block.destinationName)
-                    Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.records.count) files")) \u{00B7} \(String(localized: "\((Double(block.bytes) / Double(total)).formatted(.percent.precision(.fractionLength(0)))) of all storage"))")
+                    Text(verbatim: "\(LibraryBytes.string(block.bytes)) \u{00B7} \(String(localized: "\(block.rows.count) files")) \u{00B7} \(String(localized: "\((Double(block.bytes) / Double(total)).formatted(.percent.precision(.fractionLength(0)))) of all storage"))")
                         .foregroundStyle(.secondary)
                 }
                 if !old.isEmpty {
@@ -963,7 +1061,7 @@ struct LibraryStorageLayout: View {
                             .buttonStyle(.borderedProminent)
                         }
                         if !moveTargets.isEmpty {
-                            moveButton(moveSplit, targets: moveTargets)
+                            moveButton(shown, targets: moveTargets)
                             Text("Moving them to another destination frees this space; their links change.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
@@ -980,18 +1078,18 @@ struct LibraryStorageLayout: View {
                 }
                 Text("Largest files").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                 Divider()
-                ForEach(block.records.sorted { $0.byteSize > $1.byteSize }.prefix(6)) { record in
+                ForEach(shown.largest) { row in
                     HStack(spacing: 10) {
-                        LibraryFillThumbnail(record: record)
+                        LibraryFillThumbnail(record: row.record, side: 32)
                             .frame(width: 32, height: 32)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
-                        Text(record.localFilename).lineLimit(1).truncationMode(.middle)
+                        Text(row.filename).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Text(LibraryBytes.string(record.byteSize)).foregroundStyle(.secondary)
+                        Text(LibraryBytes.string(row.byteSize)).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { context.zoom(record) }
-                    .contextMenu { context.menu(record) }
+                    .onTapGesture(count: 2) { context.zoom(row.record) }
+                    .contextMenu { context.menu(row.record) }
                 }
             }
             .padding(18)
@@ -1003,27 +1101,28 @@ struct LibraryStorageLayout: View {
     /// several. Off, with the reason, when none of the old files can be
     /// read back.
     @ViewBuilder
-    private func moveButton(_ split: BulkSplit<BulkItem>, targets: [DestinationConfig]) -> some View {
-        let ids = split.eligible.map(\.id)
-        let help = split.eligible.isEmpty ? (split.mainReason?.help ?? "") : ""
+    private func moveButton(_ shown: Details, targets: [DestinationConfig]) -> some View {
         if targets.count == 1, let target = targets.first {
-            Button("Move to \(target.name)", systemImage: "arrow.up.forward.square") {
-                context.actions.copy(ids, to: target, moving: true)
-            }
-            .disabled(ids.isEmpty)
-            .help(help)
+            Button("Move to \(target.name)", systemImage: "arrow.up.forward.square") { move(shown.old, to: target) }
+                .disabled(!shown.canMove)
+                .help(shown.moveHelp)
         } else {
             Menu {
                 ForEach(targets) { target in
-                    Button(target.name) { context.actions.copy(ids, to: target, moving: true) }
+                    Button(target.name) { move(shown.old, to: target) }
                 }
             } label: {
                 Label("Move To", systemImage: "arrow.up.forward.square")
             }
             .fixedSize()
-            .disabled(ids.isEmpty)
-            .help(help)
+            .disabled(!shown.canMove)
+            .help(shown.moveHelp)
         }
+    }
+
+    private func move(_ rows: [LibraryRow], to target: DestinationConfig) {
+        let split = appState.uploadManager.split(rows.map(\.record), for: .copyTo)
+        context.actions.copy(split.eligible.map(\.id), to: target, moving: true)
     }
 }
 

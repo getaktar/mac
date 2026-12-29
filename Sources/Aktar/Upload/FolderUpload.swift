@@ -142,6 +142,16 @@ enum FolderUpload {
             }
         }
 
+        do {
+            if source != folder, try storeIfCompressed(source, to: output) {
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent("staged"))
+                return output
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+
         var coordinationError: NSError?
         var copyError: Error?
         NSFileCoordinator().coordinate(readingItemAt: source, options: .forUploading, error: &coordinationError) { zipped in
@@ -158,6 +168,56 @@ enum FolderUpload {
             throw FolderUploadError.couldNotZip(name)
         }
         return output
+    }
+
+    /// Files a ZIP can't make smaller.
+    private static let compressedTypes: Set<String> = [
+        "jpg", "jpeg", "jxl", "png", "gif", "heic", "heif", "webp", "avif", "mp4", "mov", "m4v", "webm", "mkv", "avi", "mp3", "m4a", "aac",
+        "ogg", "opus", "flac", "zip", "gz", "tgz", "bz2", "xz", "zst", "7z", "rar", "dmg", "pdf", "docx", "xlsx", "pptx", "epub", "woff", "woff2", "apk", "ipa", "jar",
+    ]
+
+    /// Writes the ZIP without compressing when that would save next to
+    /// nothing: the system's zip took 40 seconds for 2 GB of videos and
+    /// photos, and came out as large as they are. False when there's enough
+    /// to compress, or a package, which the system's zip knows how to pack.
+    private static func storeIfCompressed(_ staged: URL, to output: URL) throws -> Bool {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        let entries = try files(in: staged, limit: nil)
+        var sizes: [Int] = []
+        var (total, compressible) = (0, 0)
+        for entry in entries {
+            guard !isFolder(entry.fileURL) else { return false }
+            let size = try entry.fileURL.resourceValues(forKeys: keys).fileSize ?? 0
+            sizes.append(size)
+            total += size
+            if !compressedTypes.contains(entry.fileURL.pathExtension.lowercased()) { compressible += size }
+        }
+        guard compressible <= total / 20 else { return false }
+
+        let writer = try ZipStreamWriter(url: output, sizesInHeader: true)
+        for (entry, size) in Swift.zip(entries, sizes) {
+            try Task.checkCancellation()
+            let modified = try entry.fileURL.resourceValues(forKeys: keys).contentModificationDate
+            let mode = try FileManager.default.attributesOfItem(atPath: entry.fileURL.path)[.posixPermissions] as? NSNumber
+            try writer.beginEntry(
+                name: staged.lastPathComponent + "/" + entry.relativePath,
+                modified: modified ?? .now,
+                sizeHint: UInt64(size),
+                // Readable for whoever unpacks it; a script stays one.
+                mode: (mode?.uint16Value ?? 0) & 0o111 == 0 ? 0o644 : 0o755
+            )
+            let handle = try FileHandle(forReadingFrom: entry.fileURL)
+            defer { try? handle.close() }
+            while try autoreleasepool(invoking: {
+                try Task.checkCancellation()
+                guard let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty else { return false }
+                try writer.write(chunk: chunk)
+                return true
+            }) {}
+            try writer.finishEntry()
+        }
+        try writer.close()
+        return true
     }
 
     static func removeZip(_ url: URL) {

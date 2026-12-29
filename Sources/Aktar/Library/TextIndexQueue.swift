@@ -187,15 +187,17 @@ final class TextIndexQueue {
 
     private func run() async {
         while !Task.isCancelled {
-            if let reason = currentThrottle() {
-                pausedReason = reason
+            let reason = currentThrottle()
+            pausedReason = reason
+            if reason == .off { break }
+            // With nothing to read there's nothing to wait for: no waking
+            // up every minute to look at the battery.
+            guard let id = index.pending(limit: 200).first(where: { !triedThisRun.contains($0) }) else { break }
+            if reason != nil {
                 isRunning = false
-                if reason == .off { return }
                 try? await Task.sleep(for: .seconds(60))
                 continue
             }
-            pausedReason = nil
-            guard let id = index.pending(limit: 200).first(where: { !triedThisRun.contains($0) }) else { break }
             isRunning = true
             await read(id)
             refreshCounts()

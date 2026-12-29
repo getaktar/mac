@@ -35,40 +35,33 @@ final class WidgetSnapshotWriter {
     }
 
     func scheduleWrite() {
-        pending?.cancel()
+        let previous = pending
+        previous?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            self?.write()
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await self?.write()
         }
     }
 
     /// The month's uploads per destination, with Statistics' estimate of
     /// what is stored now.
-    static func storage(_ records: [UploadRecord], destinations: [DestinationConfig], now: Date = .now, calendar: Calendar = .current) -> [WidgetSnapshot.Storage] {
-        let start = calendar.dateInterval(of: .month, for: now)?.start ?? now
-        var month: [UUID: (files: Int, bytes: Int64)] = [:]
-        var stored: [UUID: Int64] = [:]
-        for record in records where record.remoteDeletedAt == nil && record.trashedAt == nil {
-            if record.expiresAt.map({ $0 > now }) ?? true {
-                stored[record.destinationID, default: 0] += Int64(record.byteSize)
-            }
-            if record.createdAt >= start {
-                month[record.destinationID, default: (0, 0)].files += 1
-                month[record.destinationID, default: (0, 0)].bytes += Int64(record.byteSize)
-            }
-        }
+    static func storage(_ totals: [UUID: HistoryDigest.Totals], destinations: [DestinationConfig]) -> [WidgetSnapshot.Storage] {
+        let month = totals.filter { $0.value.files > 0 }
         var inputs: [CostEstimator.Input] = []
         let overrides = PriceOverride.all()
         var currencies: [UUID: String] = [:]
-        for destination in destinations where month[destination.id] != nil {
+        for destination in destinations {
+            guard let totals = month[destination.id] else { continue }
             let override = overrides[destination.id.uuidString]
             guard let price = override?.price ?? CostEstimator.listPrice(preset: destination.preset, s3Provider: destination.s3Provider) else { continue }
             currencies[destination.id] = price.currency
             // One account per destination here: the key isn't read from the
             // Keychain for a widget.
             inputs.append(CostEstimator.Input(destinationID: destination.id, accountKey: destination.id.uuidString,
-                                              storedBytes: stored[destination.id] ?? 0, price: price, isOverride: override != nil))
+                                              storedBytes: totals.stored, price: price, isOverride: override != nil))
         }
         let costs = CostEstimator.estimate(inputs)
         return destinations.compactMap { destination in
@@ -79,34 +72,36 @@ final class WidgetSnapshotWriter {
         .sorted { $0.bytes > $1.bytes }
     }
 
-    private func write() {
+    private func write() async {
         guard let container = AktarAppGroup.container, let url = WidgetSnapshot.url else { return }
-        var descriptor = FetchDescriptor<UploadRecord>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
-        descriptor.predicate = #Predicate { $0.remoteDeletedAt == nil && $0.trashedAt == nil }
-        let records = (try? repository.modelContext.fetch(descriptor)) ?? []
+        // The sums need the complete history: read in the background.
+        let (uploads, totals) = await HistoryDigest.read(repository.modelContext.container) { context in
+            (HistoryDigest.recentUploads(WidgetSnapshot.maxRecent, in: context), HistoryDigest.totals(in: context))
+        }
+        // Something changed meanwhile: the next write has it.
+        guard !Task.isCancelled else { return }
         let thumbnails = container.appendingPathComponent(WidgetSnapshot.thumbnailFolder, isDirectory: true)
         try? FileManager.default.createDirectory(at: thumbnails, withIntermediateDirectories: true)
         var recent: [WidgetSnapshot.Upload] = []
         var keep = Set<String>()
-        for record in records.prefix(WidgetSnapshot.maxRecent) {
-            let name = record.id.uuidString + ".png"
+        for upload in uploads {
+            let name = upload.id.uuidString + ".png"
             let file = thumbnails.appendingPathComponent(name)
             var thumbnail: String?
             if FileManager.default.fileExists(atPath: file.path) {
                 thumbnail = name
-            } else if let image = ThumbnailStore.shared.image(for: record.id), let png = Self.png(image) {
+            } else if let image = ThumbnailStore.shared.image(for: upload.id), let png = Self.png(image) {
                 if (try? png.write(to: file, options: .atomic)) != nil { thumbnail = name }
             }
             if thumbnail != nil { keep.insert(name) }
-            recent.append(WidgetSnapshot.Upload(id: record.id.uuidString, name: record.localFilename,
-                                                link: record.shareURL?.absoluteString ?? record.publicURLString,
-                                                date: record.createdAt, destination: record.destinationName, thumbnail: thumbnail))
+            recent.append(WidgetSnapshot.Upload(id: upload.id.uuidString, name: upload.name, link: upload.link,
+                                                date: upload.date, destination: upload.destination, thumbnail: thumbnail))
         }
         // Thumbnails of uploads no longer shown.
         for old in (try? FileManager.default.contentsOfDirectory(atPath: thumbnails.path)) ?? [] where !keep.contains(old) {
             try? FileManager.default.removeItem(at: thumbnails.appendingPathComponent(old))
         }
-        let snapshot = WidgetSnapshot(updatedAt: .now, recent: recent, storage: Self.storage(records, destinations: destinations.destinations), token: token)
+        let snapshot = WidgetSnapshot(updatedAt: .now, recent: recent, storage: Self.storage(totals, destinations: destinations.destinations), token: token)
         var comparable = snapshot
         comparable.updatedAt = .distantPast
         let check = comparable.data()

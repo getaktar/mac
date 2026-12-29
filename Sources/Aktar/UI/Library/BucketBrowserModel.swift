@@ -54,6 +54,8 @@ final class BucketBrowserModel {
     @ObservationIgnored private var searchIndex: SearchIndex?
     @ObservationIgnored private var appliedQuery = ""
     @ObservationIgnored private var uploadsTask: Task<Void, Never>?
+    /// Uploads that finished while the folder was being listed.
+    @ObservationIgnored private var arrived: [BucketObject] = []
 
     private struct SearchIndex {
         let prefix: String
@@ -107,6 +109,13 @@ final class BucketBrowserModel {
         visibleObjects.first { $0.key == key } ?? objects.first { $0.key == key }
     }
 
+    /// Those of `keys` the browser shows, in the order of `keys`.
+    func objects(forKeys keys: [String]) -> [BucketObject] {
+        guard keys.count > 1 else { return keys.compactMap(object(forKey:)) }
+        let shown = Dictionary((visibleObjects + (isSearchActive ? objects : [])).map { ($0.key, $0) }) { first, _ in first }
+        return keys.compactMap { shown[$0] }
+    }
+
     /// Breadcrumb entries from the bucket root down to the current folder.
     var breadcrumbs: [(name: String, prefix: String)] {
         var result: [(String, String)] = [(destination.storageRootName, "")]
@@ -130,6 +139,7 @@ final class BucketBrowserModel {
 
     func open(_ newPrefix: String) {
         prefix = newPrefix
+        clearListing()
         selection = []
         searchText = ""
         reload()
@@ -142,12 +152,18 @@ final class BucketBrowserModel {
         reload()
     }
 
+    /// Lists the open folder again. What's shown stays until the answer is
+    /// there, so the list doesn't blink and keeps its place.
     func reload() {
         loadTask?.cancel()
+        arrived = []
+        load(continuationToken: nil)
+    }
+
+    private func clearListing() {
         folders = []
         objects = []
         nextContinuationToken = nil
-        load(continuationToken: nil)
     }
 
     func loadMore() {
@@ -160,8 +176,10 @@ final class BucketBrowserModel {
         loadError = nil
         let requestedPrefix = prefix
         loadTask = Task {
+            // One that was cancelled has a newer one in its place, which is
+            // still loading.
             defer {
-                if requestedPrefix == prefix { isLoading = false }
+                if !Task.isCancelled { isLoading = false }
             }
             do {
                 let listing = try await storage().list(prefix: requestedPrefix, continuationToken: continuationToken)
@@ -169,23 +187,54 @@ final class BucketBrowserModel {
                 // History sync's folder is hidden like thumbnail folders.
                 let hidden = thumbnailPrefixes() + [SyncLayout.rootPrefix]
                 // The trash has a view of its own (docs/trash.md).
-                folders += listing.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) && $0 != Trash.prefix }
-                objects += listing.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
+                let newFolders = listing.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) && $0 != Trash.prefix }
+                let newObjects = listing.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
+                if continuationToken == nil {
+                    folders = newFolders
+                    objects = newObjects
+                } else {
+                    // An upload that was added meanwhile can be on this page too.
+                    let known = Set(objects.map(\.key))
+                    let knownFolders = Set(folders)
+                    folders += newFolders.filter { !knownFolders.contains($0) }
+                    objects += newObjects.filter { !known.contains($0.key) }
+                }
                 nextContinuationToken = listing.nextContinuationToken
                 hasLoaded = true
+                // The answer may be from before they arrived.
+                for object in arrived { show(object) }
+                arrived = []
             } catch {
                 guard !Task.isCancelled, requestedPrefix == prefix else { return }
+                if continuationToken == nil { clearListing() }
                 loadError = Self.message(for: error)
             }
         }
     }
 
-    /// Reloads the current folder when an upload lands in it, and adds the
-    /// new object to the search index.
+    /// Adds an upload that landed in the open folder to the list, and to the
+    /// search index. Listing the folder again for each file of a large drop
+    /// was a request and a new list every time.
     func uploadFinished(objectKey: String, byteSize: Int64) {
-        addToSearchIndex(BucketObject(key: objectKey, size: byteSize, lastModified: .now))
-        guard Self.parent(ofKey: objectKey) == prefix else { return }
-        reload()
+        let object = BucketObject(key: objectKey, size: byteSize, lastModified: .now)
+        addToSearchIndex(object)
+        guard Self.parent(ofKey: objectKey) == prefix, hasLoaded || isLoading,
+              !ThumbnailKeys.isThumbnail(objectKey, prefixes: thumbnailPrefixes() + [SyncLayout.rootPrefix]),
+              !Trash.isTrashKey(objectKey) else { return }
+        if isLoading { arrived.append(object) }
+        if hasLoaded { show(object) }
+    }
+
+    /// Puts `object` where its key belongs, in place of one with the same key.
+    private func show(_ object: BucketObject) {
+        if let index = objects.firstIndex(where: { $0.key == object.key }) {
+            objects[index] = object
+            return
+        }
+        let index = objects.firstIndex { $0.key > object.key } ?? objects.count
+        // After the last one that's loaded: it comes with its own page.
+        if index == objects.count, nextContinuationToken != nil { return }
+        objects.insert(object, at: index)
     }
 
     // MARK: - Search
@@ -212,10 +261,13 @@ final class BucketBrowserModel {
 
         isSearching = true
         do {
-            while let index = searchIndex, index.prefix == scopePrefix, !index.isComplete {
-                let page = try await storage().listRecursively(prefix: scopePrefix, continuationToken: index.nextContinuationToken)
+            // Only the token is taken out: a copy of the index would make
+            // each page copy everything listed so far.
+            while searchIndex?.prefix == scopePrefix, searchIndex?.isComplete == false {
+                let token = searchIndex?.nextContinuationToken
+                let page = try await storage().listRecursively(prefix: scopePrefix, continuationToken: token)
                 guard !Task.isCancelled, searchIndex?.prefix == scopePrefix,
-                      searchIndex?.nextContinuationToken == index.nextContinuationToken else { return }
+                      searchIndex?.nextContinuationToken == token else { return }
                 // History sync's folder is hidden like thumbnail folders.
                 let hidden = thumbnailPrefixes() + [SyncLayout.rootPrefix]
                 let objects = page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
@@ -372,39 +424,42 @@ final class BucketBrowserModel {
     func upload(_ fileURLs: [URL], source: UploadSource, using uploadManager: UploadManager) {
         let targetPrefix = prefix
         Task {
-            var inputs: [UploadInput] = []
-            var claimed = Set<String>()
-            for fileURL in fileURLs {
-                do {
-                    var files: [(url: URL, folder: String, name: String)] = []
+            typealias File = (order: Int, url: URL, wanted: FreeKeys.File)
+            var loose: [File] = []
+            var dropped: [(root: String, files: [File])] = []
+            var count = 0
+            func file(_ url: URL, in folder: String) -> File {
+                count += 1
+                let name = url.lastPathComponent
+                return (count, url, FreeKeys.File(folder: folder, name: FolderUpload.isFolder(url) ? name + ".zip" : name))
+            }
+            do {
+                for fileURL in fileURLs {
                     let isPackage = (try? fileURL.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
                     if FolderUpload.isFolder(fileURL), !isPackage {
                         let root = targetPrefix + fileURL.lastPathComponent + "/"
-                        for entry in try FolderUpload.files(in: fileURL) {
+                        dropped.append((root, try FolderUpload.files(in: fileURL).map { entry in
                             let directory = (entry.relativePath as NSString).deletingLastPathComponent
-                            files.append((entry.fileURL, directory.isEmpty ? root : root + directory + "/", entry.fileURL.lastPathComponent))
-                        }
+                            return file(entry.fileURL, in: directory.isEmpty ? root : root + directory + "/")
+                        }))
                     } else {
-                        files.append((fileURL, targetPrefix, fileURL.lastPathComponent))
+                        loose.append(file(fileURL, in: targetPrefix))
                     }
-                    for file in files {
-                        let isZip = FolderUpload.isFolder(file.url)
-                        let name = isZip ? file.name + ".zip" : file.name
-                        let key = try await availableKey(for: name, in: file.folder, excluding: claimed)
-                        claimed.insert(key)
-                        inputs.append(UploadInput(
-                            fileURL: file.url,
-                            originalFilename: name,
-                            source: source,
-                            objectKey: key
-                        ))
-                    }
-                } catch {
-                    actionError = Self.message(for: error)
-                    return
                 }
+                let free = FreeKeys(storage: try storage())
+                var claimed = Set<String>()
+                var inputs: [(order: Int, input: UploadInput)] = []
+                for (root, files) in [(nil, loose)] + dropped.map({ ($0.root as String?, $0.files) }) where !files.isEmpty {
+                    let keys = try await free.keys(for: files.map(\.wanted), root: root, claimed: claimed)
+                    claimed.formUnion(keys)
+                    for (file, key) in zip(files, keys) {
+                        inputs.append((file.order, UploadInput(fileURL: file.url, originalFilename: file.wanted.name, source: source, objectKey: key)))
+                    }
+                }
+                uploadManager.upload(inputs.sorted { $0.order < $1.order }.map(\.input), to: destination)
+            } catch {
+                actionError = Self.message(for: error)
             }
-            uploadManager.upload(inputs, to: destination)
         }
     }
 
@@ -433,17 +488,39 @@ final class BucketBrowserModel {
         }
     }
 
+    /// Four at a time. After one that fails no more are started.
     func delete(_ keys: [String], repository: UploadRepository, shortLinks: ShortLinkService) async {
-        for key in keys {
-            busyKeys.insert(key)
-            defer { busyKeys.remove(key) }
-            do {
-                try await deleteObject(key, repository: repository, shortLinks: shortLinks)
-            } catch {
-                actionError = Self.message(for: error)
-                return
+        var failure: Error?
+        let work = { @MainActor in
+            await Self.eachOf(keys) { key in
+                guard failure == nil else { return }
+                self.busyKeys.insert(key)
+                defer { self.busyKeys.remove(key) }
+                do {
+                    try await self.deleteObject(key, repository: repository, shortLinks: shortLinks)
+                } catch {
+                    failure = failure ?? error
+                }
             }
         }
+        // A gallery page is written once, not for each of its files.
+        if let galleries = AppState.current?.uploadManager.galleries {
+            await galleries.together { await work() }
+        } else {
+            await work()
+        }
+        if let failure { actionError = Self.message(for: failure) }
+    }
+
+    /// Runs `operation` on each key, four at a time.
+    static func eachOf(_ keys: [String], _ operation: @escaping @MainActor (String) async -> Void) async {
+        var waiting = keys[...]
+        let workers = (0..<min(4, keys.count)).map { _ in
+            Task { @MainActor in
+                while let key = waiting.popFirst() { await operation(key) }
+            }
+        }
+        for worker in workers { await worker.value }
     }
 
     /// Deletes one object the way the browser does: to the trash when the
@@ -586,25 +663,6 @@ final class BucketBrowserModel {
         let provider = StorageBackends.make(config: destination, credentials: credentials)
         self.provider = provider
         return provider
-    }
-
-    private func availableKey(for filename: String, in folder: String, excluding claimed: Set<String>) async throws -> String {
-        let base = (filename as NSString).deletingPathExtension
-        let ext = (filename as NSString).pathExtension
-        var candidate = folder + filename
-        var counter = 2
-        while true {
-            if !claimed.contains(candidate), try await !storage().objectExists(key: candidate) {
-                return candidate
-            }
-            guard counter < 1000 else { return candidate }
-            candidate = folder + Self.numbered(base, ext, counter)
-            counter += 1
-        }
-    }
-
-    private static func numbered(_ base: String, _ ext: String, _ counter: Int) -> String {
-        ext.isEmpty ? "\(base) \(counter)" : "\(base) \(counter).\(ext)"
     }
 
     static func displayName(ofFolder folder: String) -> String {

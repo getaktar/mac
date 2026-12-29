@@ -82,7 +82,7 @@ final class BucketCleanupModel {
         let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.destinationID == id && $0.trashedAt == nil })
         let records = (try? appState.repository.modelContext.fetch(descriptor)) ?? []
         let notes = ((try? appState.repository.modelContext.fetch(FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.note != nil }))) ?? [])
-            .compactMap(\.note).filter { !$0.isEmpty }
+            .compactMap(\.note).filter { $0.contains("://") }
         var result: [String: LibraryInfo] = [:]
         for record in records {
             let link = record.shareURLString
@@ -272,7 +272,7 @@ final class BucketCleanupModel {
         deleteErrors = []
         var deleted = Set<String>()
         await appState.uploadManager.galleries.together {
-            for key in keys {
+            await BucketBrowserModel.eachOf(keys) { [self] key in
                 do {
                     try await browser.deleteObject(key, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks)
                     deleted.insert(key)

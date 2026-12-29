@@ -318,15 +318,18 @@ extension CombineWindowController {
     /// Recent Captures (images only), none ticked.
     static func showRecentCaptures(appState: AppState) {
         let captures = CaptureCenter.shared.folder.recent(limit: 20).filter { !$0.isRecording }
-        let candidates = captures.map { capture in
-            CombineCandidate(
-                id: capture.id.uuidString,
-                name: CaptureImageFiles.filename(for: capture.createdAt),
-                thumbnail: CaptureImageIO.thumbnail(capture.currentImageURL, maxPixels: 120),
-                load: { CaptureCenter.shared.currentImage(capture.id) }
-            )
+        Task {
+            var candidates: [CombineCandidate] = []
+            for capture in captures {
+                candidates.append(CombineCandidate(
+                    id: capture.id.uuidString,
+                    name: CaptureImageFiles.filename(for: capture.createdAt),
+                    thumbnail: await CaptureCenter.shared.thumbnail(capture),
+                    load: { CaptureCenter.shared.currentImage(capture.id) }
+                ))
+            }
+            show(candidates: candidates, selected: [], appState: appState)
         }
-        show(candidates: candidates, selected: [], appState: appState)
     }
 
     /// A Library selection of images, all ticked.
@@ -339,13 +342,15 @@ extension CombineWindowController {
 
     /// The editor's image with files (picked or dropped), all ticked.
     static func showEditor(current: CGImage, name: String, files: [URL], appState: AppState) {
-        var candidates = [CombineCandidate(id: "current", name: name, thumbnail: current, load: { current })]
-        for url in files.prefix(CombineLayout.maxImages - 1) {
-            candidates.append(CombineCandidate(id: url.path, name: url.lastPathComponent,
-                                               thumbnail: CaptureImageIO.thumbnail(url, maxPixels: 120),
-                                               load: { CaptureImageIO.load(url).flatMap(CaptureImageIO.normalized) }))
+        Task {
+            var candidates = [CombineCandidate(id: "current", name: name, thumbnail: current, load: { current })]
+            for url in files.prefix(CombineLayout.maxImages - 1) {
+                candidates.append(CombineCandidate(id: url.path, name: url.lastPathComponent,
+                                                   thumbnail: await Task.detached { CaptureImageIO.thumbnail(url, maxPixels: 120) }.value,
+                                                   load: { CaptureImageIO.load(url).flatMap(CaptureImageIO.normalized) }))
+            }
+            show(candidates: candidates, selected: Set(candidates.map(\.id)), appState: appState)
         }
-        show(candidates: candidates, selected: Set(candidates.map(\.id)), appState: appState)
     }
 }
 

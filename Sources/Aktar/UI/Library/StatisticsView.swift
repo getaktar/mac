@@ -8,8 +8,78 @@ struct StatisticsView: View {
     /// Selects a row in History.
     let reveal: (UUID) -> Void
 
+    var body: some View {
+        HistoryReader(withoutTrash: false) { StatisticsPage(reveal: reveal, records: $0) }
+    }
+}
+
+/// What the page counts, kept until an upload changes: reading 5,000 of them
+/// takes a tenth of a second, and the range, a price or a sheet work the
+/// page out again.
+@MainActor
+@Observable
+private final class StatisticsFigures {
+    private var changes = 0
+    @ObservationIgnored private var records: [UploadRecord] = []
+    @ObservationIgnored private var items: [LibraryStatistics.Item]?
+    @ObservationIgnored private var stats: [LibraryStatistics.Range: LibraryStatistics] = [:]
+    @ObservationIgnored private var accessKeys: [UUID: String] = [:]
+
+    func items(of records: [UploadRecord]) -> [LibraryStatistics.Item] {
+        _ = changes
+        if let items, records.count == self.records.count, zip(records, self.records).allSatisfy({ $0 === $1 }) { return items }
+        let items = withObservationTracking {
+            records.map(Self.item)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.changed() }
+        }
+        self.records = records
+        self.items = items
+        stats = [:]
+        return items
+    }
+
+    func stats(of records: [UploadRecord], range: LibraryStatistics.Range) -> LibraryStatistics {
+        let items = items(of: records)
+        if let known = stats[range] { return known }
+        let made = LibraryStatistics.compute(items, range: range)
+        stats[range] = made
+        return made
+    }
+
+    /// From the Keychain, once per destination while the page is open.
+    func accessKey(for destinationID: UUID) -> String {
+        if let known = accessKeys[destinationID] { return known }
+        let key = (try? KeychainService.load(for: destinationID))?.accessKeyId ?? ""
+        accessKeys[destinationID] = key
+        return key
+    }
+
+    private func changed() {
+        items = nil
+        changes += 1
+    }
+
+    private static func item(_ record: UploadRecord) -> LibraryStatistics.Item {
+        let source: LibraryStatistics.Source = record.importSource != nil && record.importSource != ShareOnce.source ? .imported
+            : record.requestID != nil ? .fileRequests
+            : record.watchedFolderID != nil ? .watchedFolders : .byHand
+        return LibraryStatistics.Item(
+            id: record.id, filename: record.localFilename, destinationID: record.destinationID, destinationName: record.destinationName,
+            objectKey: record.objectKey, mimeType: record.mimeType, byteSize: Int64(record.byteSize), createdAt: record.createdAt,
+            writtenAt: record.writtenAt, expiresAt: record.expiresAt, remoteDeletedAt: record.remoteDeletedAt,
+            isTrashed: record.trashedAt != nil, source: source
+        )
+    }
+}
+
+private struct StatisticsPage: View {
+    let reveal: (UUID) -> Void
+    /// Every upload, also the ones in the trash.
+    let records: [UploadRecord]
+
     @Environment(AppState.self) private var appState
-    @Query(sort: \UploadRecord.createdAt, order: .reverse) private var records: [UploadRecord]
+    @State private var figures = StatisticsFigures()
     @State private var range: LibraryStatistics.Range = .allTime
     @State private var priceEditing: DestinationConfig?
     @State private var counting: (destination: DestinationConfig, progress: BulkProgress)?
@@ -18,7 +88,8 @@ struct StatisticsView: View {
     @State private var refresh = 0
 
     var body: some View {
-        let stats = LibraryStatistics.compute(records.map(item), range: range)
+        let items = figures.items(of: records)
+        let stats = figures.stats(of: records, range: range)
         let rows = destinationRows(stats)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -38,10 +109,10 @@ struct StatisticsView: View {
                     tile("Uploads", value: stats.uploads.count.formatted(), detail: rangeLabel)
                     tile("Uploaded", value: bytes(stats.uploads.bytes), detail: String(localized: "across \(stats.perDestination.count) destinations"))
                     tile("Stored now", value: bytes(stats.storedNow.bytes), detail: String(localized: "\(stats.storedNow.count) files"))
-                    tile("In Trash", value: records.filter { $0.trashedAt != nil }.count.formatted(), detail: nil)
+                    tile("In Trash", value: items.count(where: \.isTrashed).formatted(), detail: nil)
                 }
 
-                section("Uploads per day", note: String(localized: "last 30 days \u{00B7} today highlighted")) { dailyChart }
+                section("Uploads per day", note: String(localized: "last 30 days \u{00B7} today highlighted")) { dailyChart(items) }
                 HStack(alignment: .top, spacing: 14) {
                     section("By Type") {
                         typeBar(LibraryFileKind.allCases.compactMap { kind in stats.byKind[kind].map { (kind.label, $0) } })
@@ -93,18 +164,6 @@ struct StatisticsView: View {
 
     // MARK: - Data
 
-    private func item(_ record: UploadRecord) -> LibraryStatistics.Item {
-        let source: LibraryStatistics.Source = record.importSource != nil && record.importSource != ShareOnce.source ? .imported
-            : record.requestID != nil ? .fileRequests
-            : record.watchedFolderID != nil ? .watchedFolders : .byHand
-        return LibraryStatistics.Item(
-            id: record.id, filename: record.localFilename, destinationID: record.destinationID, destinationName: record.destinationName,
-            objectKey: record.objectKey, mimeType: record.mimeType, byteSize: Int64(record.byteSize), createdAt: record.createdAt,
-            writtenAt: record.writtenAt, expiresAt: record.expiresAt, remoteDeletedAt: record.remoteDeletedAt,
-            isTrashed: record.trashedAt != nil, source: source
-        )
-    }
-
     private struct DestinationRow: Identifiable {
         let id: UUID
         let name: String
@@ -138,7 +197,7 @@ struct StatisticsView: View {
                 isOverride: override != nil
             ))
             if let destination, let price {
-                let accessKey = (try? KeychainService.load(for: id))?.accessKeyId ?? ""
+                let accessKey = figures.accessKey(for: id)
                 inputs.append(CostEstimator.Input(
                     destinationID: id,
                     accountKey: CostEstimator.accountKey(preset: destination.preset, s3Provider: destination.s3Provider, endpoint: destination.endpoint, accessKeyID: accessKey),
@@ -188,14 +247,14 @@ struct StatisticsView: View {
     }
 
     /// Uploads on each of the last 30 days, today in full blue.
-    private var dailyChart: some View {
+    private func dailyChart(_ items: [LibraryStatistics.Item]) -> some View {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         let days = (0..<30).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
         let start = days.first ?? today
         var counts: [Date: Int] = [:]
-        for record in records where record.createdAt >= start {
-            counts[calendar.startOfDay(for: record.createdAt), default: 0] += 1
+        for item in items where item.createdAt >= start {
+            counts[calendar.startOfDay(for: item.createdAt), default: 0] += 1
         }
         return Chart(days, id: \.self) { day in
             BarMark(x: .value("Day", day, unit: .day), y: .value("Uploads", counts[day] ?? 0))

@@ -62,18 +62,41 @@ extension UploadManager {
     }
 
     func bulkItem(_ record: UploadRecord) -> BulkItem {
+        bulkItem(record, destination: bulkDestination(record.destinationID), hasActiveShortLink: shortLinks.active(for: record.id) != nil)
+    }
+
+    /// The same for a selection: each destination is looked up once and the
+    /// short links in one go, not both for every upload.
+    func bulkItems(_ records: [UploadRecord]) -> [BulkItem] {
+        guard records.count > 1 else { return records.map(bulkItem) }
+        let linked = shortLinks.active(among: records.map(\.id))
+        var destinations: [UUID: BulkDestination?] = [:]
+        return records.map { record in
+            let id = record.destinationID
+            if destinations.index(forKey: id) == nil { destinations.updateValue(bulkDestination(id), forKey: id) }
+            return bulkItem(record, destination: destinations[id] ?? nil, hasActiveShortLink: linked[record.id] != nil)
+        }
+    }
+
+    /// One upload as `.copyTo` needs it: its short link plays no part in a
+    /// copy, so none is looked for.
+    func copyItem(_ record: UploadRecord) -> BulkItem {
+        bulkItem(record, destination: bulkDestination(record.destinationID), hasActiveShortLink: false)
+    }
+
+    private func bulkItem(_ record: UploadRecord, destination: BulkDestination?, hasActiveShortLink: Bool) -> BulkItem {
         BulkItem(
             id: record.id,
             filename: record.localFilename,
             objectKey: record.objectKey,
             byteSize: Int64(record.byteSize),
             destinationID: record.destinationID,
-            destination: bulkDestination(record.destinationID),
+            destination: destination,
             isEncrypted: record.isEncrypted,
             isTrashed: record.trashedAt != nil,
             isRemoteDeleted: record.remoteDeletedAt != nil,
             hasSharePage: record.sharePageKey != nil,
-            hasActiveShortLink: shortLinks.active(for: record.id) != nil,
+            hasActiveShortLink: hasActiveShortLink,
             hasDeletionURL: record.deletionURL != nil,
             hasRemoteIDs: record.remote != nil,
             hasPublicURL: record.publicURL != nil,
@@ -83,7 +106,7 @@ extension UploadManager {
     }
 
     func split(_ records: [UploadRecord], for action: BulkAction) -> BulkSplit<BulkItem> {
-        BulkEligibility.split(records.map(bulkItem), for: action)
+        BulkEligibility.split(bulkItems(records), for: action)
     }
 
     // MARK: - Running
@@ -391,6 +414,10 @@ extension UploadManager {
             return report
         }
         var names = ZipEntryNames()
+        // One for the whole archive: a session per file opened a new
+        // connection for each.
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
         var providers: [UUID: (DestinationConfig, any StorageBackend)] = [:]
         for source in sources {
             if progress.isCancelled {
@@ -406,12 +433,12 @@ extension UploadManager {
                     guard let (destination, provider) = providers[source.destinationID] else { throw StorageError.unsupported }
                     if let s3 = provider.s3(for: \.temporaryLinks) {
                         let signed = try await s3.temporaryURL(for: key, expiresIn: TemporaryLinkDuration.hour.rawValue)
-                        try await ZipDownload.stream(signed, into: writer, progress: progress)
+                        try await ZipDownload.stream(signed, with: session, into: writer, progress: progress)
                     } else {
                         try await ZipDownload.viaFile(key: key, provider: provider, destination: destination, into: writer, progress: progress)
                     }
                 } else if let link = source.url {
-                    try await ZipDownload.stream(link, into: writer, progress: progress)
+                    try await ZipDownload.stream(link, with: session, into: writer, progress: progress)
                 } else {
                     throw StorageError.unknown(BulkReason.noLink.help)
                 }
@@ -668,13 +695,12 @@ private final class IDQueue {
 enum ZipDownload {
     /// Streams `url` into the open entry, chunk by chunk.
     @MainActor
-    static func stream(_ url: URL, into writer: ZipStreamWriter, progress: BulkProgress) async throws {
+    static func stream(_ url: URL, with session: URLSession, into writer: ZipStreamWriter, progress: BulkProgress) async throws {
         let delegate = StreamDelegate(writer: writer)
-        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: url)
         request.timeoutInterval = 120
         let task = session.dataTask(with: request)
+        task.delegate = delegate
         delegate.onBytes = { count in
             Task { @MainActor in progress.bytesDone += count }
         }
@@ -705,11 +731,17 @@ enum ZipDownload {
         }
         let handle = try FileHandle(forReadingFrom: temp)
         defer { try? handle.close() }
-        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+        while case let count = try await copyChunk(from: handle, into: writer), count > 0 {
+            progress.bytesDone += Int64(count)
             if progress.isCancelled { throw CancellationError() }
-            try writer.write(chunk: chunk)
-            progress.bytesDone += Int64(chunk.count)
         }
+    }
+
+    /// Off the main thread, unlike its caller. 0 at the end of the file.
+    private nonisolated static func copyChunk(from handle: FileHandle, into writer: ZipStreamWriter) async throws -> Int {
+        guard let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty else { return 0 }
+        try writer.write(chunk: chunk)
+        return chunk.count
     }
 
     private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {

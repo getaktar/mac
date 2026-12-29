@@ -12,8 +12,8 @@ extension LibrarySearchItem {
             createdAt: record.createdAt,
             isStarred: record.isStarred,
             note: record.note,
-            tagNames: snapshot.tags(of: record.id).map(\.foldedName),
-            collectionNames: snapshot.collections(of: record.id).map(\.foldedName)
+            tagNames: snapshot.tagNames(of: record.id),
+            collectionNames: snapshot.collectionNames(of: record.id)
         )
     }
 }

@@ -308,8 +308,12 @@ targets:
       - path: Sources/Aktar/Upload/ShortKeys.swift
       # The Library layouts' side panel width at narrow windows.
       - path: Sources/Aktar/UI/Library/LibrarySidePanelWidth.swift
-      # The Library's day groups, over the whole history.
+      # The Library's lists over the whole history: what's read of the
+      # uploads and kept, the filters and the day groups.
+      - path: Sources/Aktar/UI/Library/LibraryRows.swift
+      - path: Sources/Aktar/UI/Library/LibraryFilter.swift
       - path: Sources/Aktar/UI/Library/LibraryDaySection.swift
+      - path: Sources/Aktar/UI/Library/PreviewDownload.swift
       - path: Sources/Aktar/Storage/StorageProvider.swift
       - path: Sources/Aktar/Storage/StorageBackend.swift
       - path: Sources/Aktar/Storage/WebDAVBackend.swift
@@ -321,6 +325,7 @@ targets:
       - path: Sources/Aktar/Storage/ImmichBackend.swift
       - path: Sources/Aktar/Storage/PCloudBackend.swift
       - path: Sources/Aktar/Storage/LocalFolderBackend.swift
+      - path: Sources/Aktar/Storage/FreeKeys.swift
       - path: Sources/Aktar/Storage/FTPBackend.swift
       - path: Sources/Aktar/Storage/SCPBackend.swift
       - path: build/sftp-core/swift/AktarSFTP.swift
@@ -334,6 +339,7 @@ targets:
       - path: Sources/Aktar/Upload/TemporaryLinkDuration.swift
       - path: Sources/Aktar/Upload/ImageMetadata.swift
       - path: Sources/Aktar/Upload/FolderUpload.swift
+      - path: Sources/Aktar/Upload/VideoTimes.swift
       - path: Sources/Aktar/Upload/ImageProcessing.swift
       - path: Sources/Aktar/Upload/Watermark.swift
       - path: Sources/Aktar/Upload/UploadExpiry.swift
@@ -358,6 +364,7 @@ targets:
       # guide (docs/capture-editor.md), against the shared vectors.
       - path: Sources/Aktar/Capture/Sensitive/SensitiveInfo.swift
       - path: Sources/Aktar/Capture/Sensitive/SensitiveRedaction.swift
+      - path: Sources/Aktar/Capture/Sensitive/SensitiveScans.swift
       # PDFs, text files, ZIPs and folders (docs/checks-and-extras.md,
       # part 1), against the shared vectors and fixtures.
       - path: Sources/Aktar/Capture/Sensitive/SensitiveFiles.swift
@@ -384,6 +391,8 @@ targets:
       - path: Sources/Aktar/History/ShortLink.swift
       - path: Sources/Aktar/History/UploadRecord.swift
       - path: Sources/Aktar/History/RecentUploads.swift
+      - path: Sources/Aktar/History/HistoryDigest.swift
+      - path: Sources/Aktar/History/LibraryHistory.swift
       - path: Sources/Aktar/Upload/TempFiles.swift
       - path: Sources/Aktar/Integration/LocalHTTPServer.swift
       - path: Sources/Aktar/Integration/APITokens.swift

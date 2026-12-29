@@ -317,15 +317,14 @@ extension LocalAPIRouter {
         let requested = body.uploadIds.compactMap(UUID.init(uuidString:))
         guard requested.count == body.uploadIds.count else { return .error(400, "uploadIds has an ID that isn't one.") }
         let manager = appState.uploadManager
-        var records = requested.compactMap { manager.repository.record(id: $0) }.filter { $0.trashedAt == nil }
+        var records = manager.repository.records(ids: requested).filter { $0.trashedAt == nil }
         guard records.count == requested.count else { return .error(404, "No upload with one of those IDs.") }
         // Limited uploads are left out: the page would show them to every
         // visitor (docs/aktar-edge.md, E2).
         records.removeAll { $0.isEdgeLimited }
         guard !records.isEmpty else { return .error(400, "Uploads with a download limit can't be in a gallery.") }
         let ids = records.map(\.id)
-        let items = records.map { manager.bulkItem($0) }
-        guard let hostID = BulkEligibility.galleryHosts(items).first?.id,
+        guard let hostID = BulkEligibility.galleryHosts(manager.bulkItems(records)).first?.id,
               let host = appState.destinationStore.destinations.first(where: { $0.id == hostID }) else {
             return .error(409, "None of these uploads is on a destination that can hold share pages.")
         }

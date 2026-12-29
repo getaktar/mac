@@ -50,10 +50,16 @@ struct GalleriesView: View {
         return HStack(spacing: 10) {
             ZStack {
                 Color.secondary.opacity(0.08)
-                if let first, let thumb = ThumbnailStore.shared.image(for: first.id) {
-                    Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fit)
+                if let first {
+                    StoredThumbnail(id: first.id, size: .small) { phase in
+                        switch phase {
+                        case .image(let image): image.resizable().aspectRatio(contentMode: .fit)
+                        case .loading: Color.clear
+                        case .none: galleryIcon
+                        }
+                    }
                 } else {
-                    Image(systemName: "square.grid.2x2").foregroundStyle(.secondary)
+                    galleryIcon
                 }
             }
             .frame(width: 44, height: 44)
@@ -74,6 +80,10 @@ struct GalleriesView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    private var galleryIcon: some View {
+        Image(systemName: "square.grid.2x2").foregroundStyle(.secondary)
     }
 
     @ViewBuilder

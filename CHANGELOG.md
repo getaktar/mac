@@ -7,10 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The Library keeps up with a history of thousands of uploads: searching,
+  tagging, starring, switching views and selecting many files at once no
+  longer make it stutter, and Command-A on 5,000 uploads doesn't hang.
+- Previews of large text files and pictures open right away.
+- The bucket browser adds a finished upload to the list instead of loading
+  the folder again, and dropping a large folder starts uploading sooner.
+- Deleting many files from a bucket, and in Clean Up, is several times faster.
+- A folder of photos or videos uploaded as a ZIP is packed without trying to
+  compress them again, which only took time.
+- SFTP transfers are up to three times faster on connections with some delay.
+- WebDAV uploads no longer ask for folders that are known to be there.
+- With many uploads or short links, the Finder badges and widgets are updated
+  in the background.
+- The capture editor stays smooth with backdrops and shadows, GIFs are made up
+  to three times faster, Copy is quicker on large screenshots, and a long
+  scrolling capture needs far less memory.
+- Share pages: Download All fetches several files at a time, and the waveform
+  is drawn for audio of up to 5 minutes and 20 MB.
+
 ### Fixed
 
+- Uploading eight or more images at once with the sensitive info check on could
+  stop every upload until Aktar was opened again.
 - The messages shown when the capture tool isn't installed or doesn't open
   point to where the setting is now: Settings > Screenshots > Capture tool.
+- A video whose location is removed gives the same file each time, so it's
+  recognized as already uploaded, and its upload can go on after a restart.
 
 ## [0.38.0] - 2026-12-27
 

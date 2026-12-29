@@ -70,7 +70,9 @@ final class QuickAccessController {
 final class QuickAccessModel {
     let captureID: UUID
     let fileURL: URL
-    let thumbnail: NSImage?
+    /// Nil until it's read (or made, right after the capture).
+    private(set) var thumbnail: NSImage?
+    private(set) var isLoading = true
     var recordID: UUID?
     var isUploading = false
     /// A screen recording: dragged out as the MP4; Edit opens the trim
@@ -81,7 +83,11 @@ final class QuickAccessModel {
         captureID = capture.id
         isRecording = capture.isRecording
         fileURL = capture.isRecording ? capture.outputURL : capture.currentImageURL
-        thumbnail = CaptureImageIO.thumbnail(capture.currentImageURL, maxPixels: 480).map { NSImage(cgImage: $0, size: .zero) }
+        Task { [weak self] in
+            let image = await CaptureCenter.shared.thumbnail(capture)
+            self?.thumbnail = image.map { NSImage(cgImage: $0, size: .zero) }
+            self?.isLoading = false
+        }
     }
 }
 
@@ -220,6 +226,8 @@ private struct QuickAccessView: View {
                 Image(nsImage: thumbnail)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
+            } else if model.isLoading {
+                Color.clear.contentShape(Rectangle())
             } else {
                 Image(systemName: model.isRecording ? "video" : "photo")
                     .font(.largeTitle)

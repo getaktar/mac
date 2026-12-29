@@ -1,5 +1,7 @@
 import AppKit
+import ImageIO
 import Observation
+import UniformTypeIdentifiers
 
 /// The screenshot tool Capture runs, so what goes up can be an annotated
 /// image (docs/capture-tools.md). Aktar's own overlay and editor
@@ -340,13 +342,18 @@ enum PasteboardImage {
            let url = urls.first, CaptureImageFiles.isImage(url.lastPathComponent) {
             return .file(url)
         }
-        if let png = pasteboard.data(forType: .png), !png.isEmpty {
-            return .data(png, fileExtension: "png")
-        }
-        if let tiff = pasteboard.data(forType: .tiff),
-           let rep = NSBitmapImageRep(data: tiff),
-           let png = rep.representation(using: .png, properties: [:]) {
-            return .data(png, fileExtension: "png")
+        return png(on: pasteboard).map { .data($0, fileExtension: "png") }
+    }
+
+    /// The image itself as a PNG. One that is a PNG already stays as it is:
+    /// taking a screenshot of a whole display apart and putting it together
+    /// again held the app up for a third of a second.
+    static func png(on pasteboard: NSPasteboard) -> Data? {
+        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+            guard let data = pasteboard.data(forType: type),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { continue }
+            if CGImageSourceGetType(source) as String? == UTType.png.identifier { return data }
+            if let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) { return png }
         }
         return nil
     }

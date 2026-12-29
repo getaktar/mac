@@ -8,6 +8,7 @@ import Foundation
 /// docs/library-fold-vectors.json.
 enum LibraryFolding {
     static func fold(_ text: String) -> String {
+        if let folded = foldASCII(text) { return folded }
         var scalars = String.UnicodeScalarView()
         for scalar in text.decomposedStringWithCompatibilityMapping.unicodeScalars {
             if scalar.properties.generalCategory == .nonspacingMark { continue }
@@ -30,5 +31,34 @@ enum LibraryFolding {
             result.unicodeScalars.append(scalar)
         }
         return result
+    }
+
+    /// Links, keys and most names are plain ASCII, where all that's left to
+    /// do is lowercase the letters and collapse the whitespace; nil for any
+    /// other text.
+    private static func foldASCII(_ text: String) -> String? {
+        var text = text
+        return text.withUTF8 { bytes -> String? in
+            guard bytes.allSatisfy({ $0 < 0x80 }) else { return nil }
+            return String(unsafeUninitializedCapacity: bytes.count) { output in
+                var count = 0
+                var pendingSpace = false
+                for byte in bytes {
+                    // White_Space below U+0080: tab to carriage return, space.
+                    if byte == 0x20 || (0x09...0x0D).contains(byte) {
+                        pendingSpace = count > 0
+                        continue
+                    }
+                    if pendingSpace {
+                        output[count] = 0x20
+                        count += 1
+                        pendingSpace = false
+                    }
+                    output[count] = (0x41...0x5A).contains(byte) ? byte | 0x20 : byte
+                    count += 1
+                }
+                return count
+            }
+        }
     }
 }

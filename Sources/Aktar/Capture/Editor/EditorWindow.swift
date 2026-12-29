@@ -152,15 +152,20 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     /// format its extension says (JPEG for .jpg/.jpeg, else PNG).
     private func replace(_ record: UploadRecord) {
         guard let manager = appState?.uploadManager,
-              let capture = CaptureCenter.shared.folder.capture(captureID),
-              let rendered = CaptureImageIO.load(capture.renderedURL) else { return }
+              let capture = CaptureCenter.shared.folder.capture(captureID), capture.hasRendered else { return }
         let ext = (record.objectKey as NSString).pathExtension.lowercased()
         let type: UTType = ext == "jpg" || ext == "jpeg" ? .jpeg : .png
         let base = (record.localFilename as NSString).deletingPathExtension
         guard let folder = try? TempFiles.newFolder(in: TempFiles.clipboard) else { return }
         let url = folder.appendingPathComponent((base.isEmpty ? "capture" : base) + "." + (type == .jpeg ? (ext.isEmpty ? "jpg" : ext) : "png"))
         do {
-            try CaptureImageIO.write(rendered, to: url, type: type, scale: model.document.imageScale)
+            if type == .png {
+                // The export as it was saved a moment ago.
+                try FileManager.default.copyItem(at: capture.renderedURL, to: url)
+            } else {
+                guard let rendered = CaptureImageIO.load(capture.renderedURL) else { throw CocoaError(.fileReadCorruptFile) }
+                try CaptureImageIO.write(rendered, to: url, type: type, scale: model.document.imageScale)
+            }
             // The record keeps its captureId; the temporary file goes after
             // the upload.
             try manager.replace(record, with: url)
@@ -175,7 +180,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     func copy() {
         guard let rendered = save() else { return }
-        CaptureCenter.copy(rendered)
+        // A read-only document (from a newer version) isn't saved.
+        let folder = CaptureCenter.shared.folder.folder(for: captureID)
+        CaptureCenter.copy(rendered, savedAt: model.isReadOnly ? nil : folder.appendingPathComponent(CapturesFolder.renderedName))
     }
 
     func saveAs() {

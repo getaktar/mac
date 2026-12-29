@@ -65,6 +65,63 @@ final class ZipStreamWriterTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("日本語/テスト.txt"), encoding: .utf8), "テスト")
     }
 
+    /// A folder uploaded as a ZIP: tools that read an archive from front to
+    /// back find the sizes before the data.
+    func testSizesInTheHeaders() throws {
+        for threshold: UInt64 in [0xFFFF_FFFF, 100] {
+            ZipStreamWriter.zip64Threshold = threshold
+            defer { ZipStreamWriter.zip64Threshold = 0xFFFF_FFFF }
+            let url = temp("sizes.zip")
+            let writer = try ZipStreamWriter(url: url, sizesInHeader: true)
+            let photo = Data(repeating: 7, count: 1000)
+            for (name, data, mode) in [("a/foto.jpg", photo, UInt16(0o644)), ("a/run.sh", Data("echo hi".utf8), 0o755), ("a/çöp", Data(), 0o644)] {
+                try writer.beginEntry(name: name, sizeHint: UInt64(data.count), mode: mode)
+                try writer.write(chunk: data)
+                try writer.finishEntry()
+            }
+            try writer.close()
+
+            let bytes = [UInt8](try Data(contentsOf: url))
+            XCTAssertEqual(bytes[6] & 0x08, 0, "no descriptor")
+            if threshold > 1000 { XCTAssertEqual(Array(bytes[18..<26]), [0xE8, 3, 0, 0, 0xE8, 3, 0, 0]) }
+            let test = try run("/usr/bin/unzip", ["-t", url.path])
+            XCTAssertEqual(test.status, 0, test.output)
+            // Reads the headers in front of the files only.
+            let folder = temp("out")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            XCTAssertEqual(try run("/usr/bin/bsdtar", ["-xf", url.path, "-C", folder.path]).status, 0)
+            XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("a/foto.jpg")), photo)
+            XCTAssertTrue(FileManager.default.isExecutableFile(atPath: folder.appendingPathComponent("a/run.sh").path))
+            XCTAssertFalse(FileManager.default.isExecutableFile(atPath: folder.appendingPathComponent("a/foto.jpg").path))
+        }
+    }
+
+    func testAFolderOfPhotosIsStoredAndOneOfTextIsCompressed() async throws {
+        let folder = temp("Album")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        let photo = Data((0..<200_000).map { _ in UInt8.random(in: 0...255) })
+        try photo.write(to: folder.appendingPathComponent("1.jpg"))
+        try photo.write(to: folder.appendingPathComponent("sub/2.JPG"))
+        try Data("#!/bin/sh\n".utf8).write(to: folder.appendingPathComponent("run.sh"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.appendingPathComponent("run.sh").path)
+        let name = folder.lastPathComponent
+
+        let zip = try await FolderUpload.zip(folder, imageMetadata: .keepAll)
+        addTeardownBlock { FolderUpload.removeZip(zip) }
+        XCTAssertEqual(zip.lastPathComponent, name + ".zip")
+        XCTAssertFalse(try run("/usr/bin/zipinfo", ["-v", zip.path]).output.contains("deflated"))
+        let out = temp("out")
+        XCTAssertEqual(try run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path]).status, 0)
+        XCTAssertEqual(try Data(contentsOf: out.appendingPathComponent(name + "/sub/2.JPG")), photo)
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: out.appendingPathComponent(name + "/run.sh").path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: zip.deletingLastPathComponent().path), [name + ".zip"])
+
+        try Data(repeating: 65, count: 300_000).write(to: folder.appendingPathComponent("log.txt"))
+        let compressed = try await FolderUpload.zip(folder, imageMetadata: .keepAll)
+        addTeardownBlock { FolderUpload.removeZip(compressed) }
+        XCTAssertLessThan(try Data(contentsOf: compressed).count, 450_000)
+    }
+
     func testDiscardedEntryIsLeftOut() throws {
         let url = temp("b.zip")
         let writer = try ZipStreamWriter(url: url)

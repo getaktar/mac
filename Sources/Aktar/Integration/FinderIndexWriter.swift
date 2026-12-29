@@ -16,10 +16,13 @@ final class FinderIndexWriter {
     /// Record ID to the path it was uploaded from.
     private var paths: [UUID: String] = [:]
     private var pending: Task<Void, Never>?
-    private var lastWritten: Data?
+    private var pendingPaths: Task<Void, Never>?
+    private var pathsChanged = false
+    /// A hash of the last index: the file is left alone while it's the same.
+    private var lastWritten: Int?
     private var observer: NSObjectProtocol?
 
-    private static let pathsURL: URL = {
+    nonisolated private static let pathsURL: URL = {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Aktar", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder.appendingPathComponent("FinderPaths.json")
@@ -43,6 +46,9 @@ final class FinderIndexWriter {
         // Deleted, trashed or new short links: history was saved.
         NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: repository.modelContext, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleWrite() }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.savePathsNow() }
         }
         observer = DistributedNotificationCenter.default().addObserver(forName: FinderRequest.notification, object: nil, queue: .main) { [weak self] notification in
             guard let string = notification.object as? String, let request = FinderRequest(string) else { return }
@@ -82,9 +88,34 @@ final class FinderIndexWriter {
         scheduleWrite()
     }
 
+    /// Once for everything that changes within a moment: the file has the
+    /// paths of all uploads, and removing a few hundred wrote it each time.
     private func savePaths() {
+        pathsChanged = true
+        guard pendingPaths == nil else { return }
+        pendingPaths = Task { [weak self] in
+            while let self, pathsChanged {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                pathsChanged = false
+                let paths = paths
+                await Task.detached(priority: .utility) { Self.write(paths) }.value
+            }
+            self?.pendingPaths = nil
+        }
+    }
+
+    /// The app quits.
+    private func savePathsNow() {
+        guard pathsChanged else { return }
+        pendingPaths?.cancel()
+        pathsChanged = false
+        Self.write(paths)
+    }
+
+    nonisolated private static func write(_ paths: [UUID: String]) {
         let stored = Dictionary(uniqueKeysWithValues: paths.map { ($0.key.uuidString, $0.value) })
-        if let data = try? JSONEncoder().encode(stored) { try? data.write(to: Self.pathsURL, options: .atomic) }
+        if let data = try? JSONEncoder().encode(stored) { try? data.write(to: pathsURL, options: .atomic) }
     }
 
     /// The jobs change while uploading: the clocks follow them.
@@ -102,36 +133,36 @@ final class FinderIndexWriter {
 
     /// Writes within a second of the last change.
     func scheduleWrite() {
-        pending?.cancel()
+        let previous = pending
+        previous?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
-            self?.write()
+            // Never two at once, or the older one could end up in the file.
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await self?.write()
         }
     }
 
-    private func write() {
+    /// The history is read and the file written in the background: with
+    /// thousands of uploads that held the app up after every one of them.
+    private func write() async {
         guard let url = FinderIndex.url else { return }
-        var entries: [FinderIndex.Entry] = []
-        let ids = Set(paths.keys)
-        let records = ((try? repository.modelContext.fetch(FetchDescriptor<UploadRecord>())) ?? []).filter { ids.contains($0.id) }
-        let shortLinks = (try? repository.modelContext.fetch(FetchDescriptor<ShortLink>())) ?? []
-        var gone = ids
-        for record in records {
-            gone.remove(record.id)
-            guard record.remoteDeletedAt == nil, record.trashedAt == nil, let path = paths[record.id] else { continue }
-            if let expires = record.expiresAt, expires < .now { continue }
-            let short = shortLinks.first { $0.uploadID == record.id && $0.status == .active && !ShortLinkRules.isPastExpiry($0.snapshot) }
-            // A limited key never gets one (docs/aktar-edge.md, E2).
-            let temporary = record.isEncrypted || record.isEdgeLimited ? false : (destinations.destination(for: record)?.capabilities.temporaryLinks ?? false)
-            entries.append(FinderIndex.Entry(path: path, state: .uploaded, id: record.id.uuidString,
-                                             link: record.shareURL?.absoluteString ?? record.publicURLString, shortLink: short?.shortUrl,
-                                             temporaryLinks: temporary, date: record.writtenAt))
-        }
-        if !gone.isEmpty {
-            // Removed from history while the app wasn't told.
-            gone.forEach { paths.removeValue(forKey: $0) }
-            savePaths()
+        let paths = paths
+        let found = await HistoryDigest.read(repository.modelContext.container) { HistoryDigest.localFiles(paths, in: $0) }
+        // Something changed meanwhile: the next write has it.
+        guard !Task.isCancelled else { return }
+        forget(found.missing)
+        var canLink: [UUID: Bool] = [:]
+        var entries = found.files.map { file in
+            var entry = file.entry
+            if let id = file.destinationID {
+                let can = canLink[id] ?? destinations.destination(id: id)?.capabilities.temporaryLinks ?? false
+                canLink[id] = can
+                entry.temporaryLinks = can
+            }
+            return entry
         }
         for job in uploadManager.jobs {
             switch job.state {
@@ -145,17 +176,38 @@ final class FinderIndexWriter {
             }
         }
         let watched = watchService.folders.filter(\.enabled).map(\.path)
-        let index = FinderIndex.make(entries: entries, watched: watched)
-        var comparable = index
-        comparable.updatedAt = .distantPast
-        let check = comparable.data()
-        guard check != lastWritten, let data = index.data() else { return }
+        let last = lastWritten
+        let written = await Task.detached(priority: .utility) { [entries] in
+            Self.write(FinderIndex.make(entries: entries, watched: watched), to: url, unless: last)
+        }.value
+        guard let written else { return }
+        lastWritten = written
+        DistributedNotificationCenter.default().postNotificationName(FinderRequest.indexChanged, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+
+    /// Removed from history while the app wasn't told. Only what was saved
+    /// is read in the background, so a new upload may just not be in it yet.
+    private func forget(_ missing: Set<UUID>) {
+        guard !missing.isEmpty else { return }
+        let gone = missing.subtracting(repository.records(ids: Array(missing)).map(\.id))
+        guard !gone.isEmpty else { return }
+        gone.forEach { paths.removeValue(forKey: $0) }
+        savePaths()
+    }
+
+    /// The hash of the index it wrote; nil when it's the one that's there,
+    /// or the App Group isn't (an unsigned build: no badges).
+    nonisolated private static func write(_ index: FinderIndex, to url: URL, unless last: Int?) -> Int? {
+        var hasher = Hasher()
+        hasher.combine(index.folders)
+        hasher.combine(index.entries)
+        let hash = hasher.finalize()
+        guard hash != last, let data = index.data() else { return nil }
         do {
             try data.write(to: url, options: .atomic)
-            lastWritten = check
-            DistributedNotificationCenter.default().postNotificationName(FinderRequest.indexChanged, object: nil, userInfo: nil, deliverImmediately: true)
+            return hash
         } catch {
-            // The App Group isn't there (an unsigned build): no badges.
+            return nil
         }
     }
 

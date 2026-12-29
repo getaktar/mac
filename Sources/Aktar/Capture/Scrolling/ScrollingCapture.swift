@@ -14,7 +14,7 @@ final class ScrollingCaptureSession: NSObject {
 
     /// What's kept of a used frame: the lines from `from` on (see
     /// `ScrollStitcher.neededFrom`).
-    private struct Kept {
+    private struct Kept: @unchecked Sendable {
         let image: CGImage
         let from: Int
     }
@@ -268,16 +268,22 @@ final class ScrollingCaptureSession: NSObject {
         status.stringValue = String(localized: "\(length) pixels so far. Enter when done, Esc to cancel.")
         if Date().timeIntervalSince(lastPreview) > 0.4 {
             lastPreview = Date()
-            preview.image = compose(scale: 0.2).map { NSImage(cgImage: $0, size: .zero) }
+            // Off the main thread: a long page has many pieces.
+            let page = page
+            let image = await Task.detached(priority: .userInitiated) { page.compose(scale: 0.2) }.value
+            guard direction == self.direction, !finished else { return }
+            preview.image = image.map { NSImage(cgImage: $0, size: .zero) }
         }
     }
 
-    /// Lines from `from` on (rows for vertical, columns for horizontal).
+    /// Lines from `from` on (rows for vertical, columns for horizontal), in
+    /// memory of their own: a cropped `CGImage` alone keeps the whole frame
+    /// it's from.
     private func crop(_ image: CGImage, from: Int) -> CGImage? {
         guard from > 0 else { return image }
         switch direction {
-        case .vertical: return image.cropping(to: CGRect(x: 0, y: from, width: image.width, height: image.height - from))
-        case .horizontal: return image.cropping(to: CGRect(x: from, y: 0, width: image.width - from, height: image.height))
+        case .vertical: return image.cropping(to: CGRect(x: 0, y: from, width: image.width, height: image.height - from)).flatMap(CaptureImageIO.normalized)
+        case .horizontal: return image.cropping(to: CGRect(x: from, y: 0, width: image.width - from, height: image.height)).flatMap(CaptureImageIO.normalized)
         }
     }
 
@@ -311,36 +317,46 @@ final class ScrollingCaptureSession: NSObject {
 
     // MARK: - Putting it together
 
-    /// The stitched image at `scale` (1 for the result).
-    private func compose(scale: CGFloat) -> CGImage? {
-        let length = stitcher.length
-        guard length > 0, let first = kept[stitcher.placements.first?.frame ?? -1]?.image else { return nil }
-        let across = direction == .vertical ? first.width : first.height
-        let width = direction == .vertical ? across : length
-        let height = direction == .vertical ? length : across
-        let outWidth = max(1, Int(CGFloat(width) * scale)), outHeight = max(1, Int(CGFloat(height) * scale))
-        guard let context = CaptureImageIO.context(width: outWidth, height: outHeight) else { return nil }
-        context.interpolationQuality = scale == 1 ? .none : .medium
-        context.scaleBy(x: CGFloat(outWidth) / CGFloat(width), y: CGFloat(outHeight) / CGFloat(height))
-        for piece in stitcher.pieces(lines: lines) {
-            guard let frame = kept[piece.frame] else { continue }
-            let from = piece.from - frame.from
-            let count = piece.to - piece.from
-            guard from >= 0, count > 0 else { continue }
-            let source: CGRect
-            let target: CGRect
-            switch direction {
-            case .vertical:
-                source = CGRect(x: 0, y: from, width: frame.image.width, height: count)
-                target = CGRect(x: 0, y: CGFloat(height - piece.at - count), width: CGFloat(frame.image.width), height: CGFloat(count))
-            case .horizontal:
-                source = CGRect(x: from, y: 0, width: count, height: frame.image.height)
-                target = CGRect(x: CGFloat(piece.at), y: 0, width: CGFloat(count), height: CGFloat(frame.image.height))
+    /// The page as stitched so far.
+    private var page: Page { Page(stitcher: stitcher, kept: kept, lines: lines, direction: direction) }
+
+    private struct Page: Sendable {
+        let stitcher: ScrollStitcher
+        let kept: [Int: Kept]
+        let lines: Int
+        let direction: ScrollDirection
+
+        /// The stitched image at `scale` (1 for the result).
+        func compose(scale: CGFloat) -> CGImage? {
+            let length = stitcher.length
+            guard length > 0, let first = kept[stitcher.placements.first?.frame ?? -1]?.image else { return nil }
+            let across = direction == .vertical ? first.width : first.height
+            let width = direction == .vertical ? across : length
+            let height = direction == .vertical ? length : across
+            let outWidth = max(1, Int(CGFloat(width) * scale)), outHeight = max(1, Int(CGFloat(height) * scale))
+            guard let context = CaptureImageIO.context(width: outWidth, height: outHeight) else { return nil }
+            context.interpolationQuality = scale == 1 ? .none : .medium
+            context.scaleBy(x: CGFloat(outWidth) / CGFloat(width), y: CGFloat(outHeight) / CGFloat(height))
+            for piece in stitcher.pieces(lines: lines) {
+                guard let frame = kept[piece.frame] else { continue }
+                let from = piece.from - frame.from
+                let count = piece.to - piece.from
+                guard from >= 0, count > 0 else { continue }
+                let source: CGRect
+                let target: CGRect
+                switch direction {
+                case .vertical:
+                    source = CGRect(x: 0, y: from, width: frame.image.width, height: count)
+                    target = CGRect(x: 0, y: CGFloat(height - piece.at - count), width: CGFloat(frame.image.width), height: CGFloat(count))
+                case .horizontal:
+                    source = CGRect(x: from, y: 0, width: count, height: frame.image.height)
+                    target = CGRect(x: CGFloat(piece.at), y: 0, width: CGFloat(count), height: CGFloat(frame.image.height))
+                }
+                guard let part = frame.image.cropping(to: source) else { continue }
+                context.draw(part, in: target)
             }
-            guard let part = frame.image.cropping(to: source) else { continue }
-            context.draw(part, in: target)
+            return context.makeImage()
         }
-        return context.makeImage()
     }
 
     // MARK: - Ending
@@ -352,7 +368,7 @@ final class ScrollingCaptureSession: NSObject {
 
     private func done() {
         guard !finished else { return }
-        let image = compose(scale: 1)
+        let image = page.compose(scale: 1)
         close()
         guard let image else {
             NSSound.beep()

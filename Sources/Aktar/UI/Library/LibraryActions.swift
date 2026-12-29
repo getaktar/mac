@@ -82,7 +82,7 @@ final class LibraryActions {
     private var library: LibraryStore { appState.repository.library }
 
     func records(_ ids: [UUID]) -> [UploadRecord] {
-        ids.compactMap { appState.repository.record(id: $0) }
+        appState.repository.records(ids: ids)
     }
 
     // MARK: - Notices and Undo
@@ -272,7 +272,7 @@ final class LibraryActions {
     }
 
     func deleteAfter(_ ids: [UUID], days: Int) {
-        let items = records(ids).map(manager.bulkItem)
+        let items = manager.bulkItems(records(ids))
         let split = BulkEligibility.split(items, for: .deleteAfter(days))
         guard !overLimit(split.eligible.count) else { return }
         let modes = split.eligible.map { DeleteAfterPlanner.mode(for: $0, days: days) }
@@ -391,7 +391,7 @@ final class LibraryActions {
     /// upload with its own link. A move deletes the original once its new
     /// upload is done. The ones already in `destination` are left out.
     func copy(_ ids: [UUID], to destination: DestinationConfig, moving: Bool) {
-        let split = BulkEligibility.copySplit(records(ids).map(manager.bulkItem), to: destination.id)
+        let split = BulkEligibility.copySplit(manager.bulkItems(records(ids)), to: destination.id)
         let total = split.eligible.count + split.ineligible.count
         guard total > 0, !overLimit(split.eligible.count) else { return }
         guard !split.eligible.isEmpty else {
@@ -601,15 +601,15 @@ final class LibraryActions {
 /// The menu items for the selected uploads (or the one right-clicked).
 struct LibraryBulkMenu: View {
     let actions: LibraryActions
-    let ids: [UUID]
+    let records: [UploadRecord]
     /// The list's collection filter, for Remove from Collection.
     var collectionFilter: UUID?
 
     @Environment(AppState.self) private var appState
 
+    private var ids: [UUID] { records.map(\.id) }
+
     var body: some View {
-        let manager = appState.uploadManager
-        let records = actions.records(ids)
         let library = appState.repository.library
         let snapshot = library.snapshot
         let allStarred = !records.isEmpty && records.allSatisfy(\.isStarred)
@@ -636,42 +636,45 @@ struct LibraryBulkMenu: View {
             Button("Remove from Collection") { actions.removeFromCollection(collectionFilter, ids: ids) }
         }
         Divider()
-        let temporary = manager.split(records, for: .copyTemporaryLinks)
+        // Read once for every item below.
+        let items = appState.uploadManager.bulkItems(records)
+        let temporary = BulkEligibility.availability(items, for: .copyTemporaryLinks)
         Menu("Copy Temporary Links") {
             ForEach(TemporaryLinkDuration.allCases) { duration in
                 Button(duration.title) { actions.copyTemporaryLinks(ids, duration: duration) }
             }
         }
-        .disabled(temporary.eligible.isEmpty)
-        .help(temporary.eligible.isEmpty ? temporary.mainReason?.help ?? "" : "")
-        item("Download as ZIP\u{2026}", split: manager.split(records, for: .downloadZip)) { actions.downloadZip(ids) }
-        let gallery = manager.split(records, for: .shareGallery)
-        let hasHost = !BulkEligibility.galleryHosts(gallery.eligible).isEmpty
+        .disabled(!temporary.isAvailable)
+        .help(temporary.mainReason?.help ?? "")
+        item("Download as ZIP\u{2026}", for: .downloadZip, items) { actions.downloadZip(ids) }
+        let gallery = BulkEligibility.availability(items, for: .shareGallery)
+        let hasHost = items.contains { $0.destination?.capabilities.sharePages == true && BulkEligibility.reason($0, for: .shareGallery) == nil }
         Button("Share as Gallery\u{2026}") { actions.requestGallery(ids) }
-            .disabled(gallery.eligible.isEmpty || !hasHost)
-            .help(gallery.eligible.isEmpty ? gallery.mainReason?.help ?? "" : hasHost ? "" : String(localized: "A gallery page needs a destination that can store it."))
-        item("Move to Folder\u{2026}", split: manager.split(records, for: .move)) { actions.requestMove(ids) }
+            .disabled(!hasHost)
+            .help(hasHost ? "" : gallery.isAvailable ? String(localized: "A gallery page needs a destination that can store it.") : gallery.mainReason?.help ?? "")
+        item("Move to Folder\u{2026}", for: .move, items) { actions.requestMove(ids) }
         Menu("Delete After") {
             ForEach([0] + UploadExpiry.options, id: \.self) { days in
-                let split = manager.split(records, for: .deleteAfter(days))
                 Button(UploadExpiry.label(days: days)) { actions.deleteAfter(ids, days: days) }
-                    .disabled(split.eligible.isEmpty)
+                    .disabled(!BulkEligibility.availability(items, for: .deleteAfter(days)).isAvailable)
             }
         }
         Divider()
-        item("Delete Remote Files\u{2026}", split: manager.split(records, for: .deleteRemote), role: .destructive) { actions.deleteRemote(ids) }
+        item("Delete Remote Files\u{2026}", for: .deleteRemote, items, role: .destructive) { actions.deleteRemote(ids) }
     }
 
-    private func item(_ title: LocalizedStringKey, split: BulkSplit<BulkItem>, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
-        Button(title, role: role, action: action)
-            .disabled(split.eligible.isEmpty)
-            .help(split.eligible.isEmpty ? split.mainReason?.help ?? "" : "")
+    private func item(_ title: LocalizedStringKey, for action: BulkAction, _ items: [BulkItem], role: ButtonRole? = nil, perform: @escaping () -> Void) -> some View {
+        let availability = BulkEligibility.availability(items, for: action)
+        return Button(title, role: role, action: perform)
+            .disabled(!availability.isAvailable)
+            .help(availability.mainReason?.help ?? "")
     }
 
     private func tagCounts(snapshot: LibrarySnapshot) -> [(tag: LibraryTag, count: Int)] {
+        guard !snapshot.tags.isEmpty else { return [] }
         var counts: [UUID: Int] = [:]
-        for id in ids {
-            for tagID in snapshot.tagIDs(of: id) { counts[tagID, default: 0] += 1 }
+        for record in records {
+            for tagID in snapshot.tagIDs(of: record.id) { counts[tagID, default: 0] += 1 }
         }
         return snapshot.tags.compactMap { tag in counts[tag.id].map { (tag, $0) } }
     }

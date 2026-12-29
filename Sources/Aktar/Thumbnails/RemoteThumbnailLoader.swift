@@ -21,6 +21,9 @@ final class RemoteThumbnailLoader {
 
     /// Larger files aren't downloaded just to make a thumbnail.
     static let maxSourceBytes: Int64 = 25 * 1024 * 1024
+    /// The longer side they're decoded at (one from another app can be
+    /// larger, `isThumbnail`).
+    private static let pixels = ThumbnailGenerator.maxPixelSize * 2
     /// Thumbnails of bucket files are made again after this long unused.
     private nonisolated static let cacheLifetime: TimeInterval = 30 * 86_400
 
@@ -28,7 +31,11 @@ final class RemoteThumbnailLoader {
     weak var repository: UploadRepository?
 
     private let directory: URL
-    private let memory = NSCache<NSString, NSImage>()
+    private let memory: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.totalCostLimit = 64 << 20
+        return cache
+    }()
     private var inFlight: [String: Task<NSImage?, Never>] = [:]
     private var historyInFlight: Set<UUID> = []
     private var providers: [UUID: any StorageBackend] = [:]
@@ -68,8 +75,8 @@ final class RemoteThumbnailLoader {
         let task = Task<NSImage?, Never> {
             let file = cacheFile(destinationID: destination.id, object: object)
             if FileManager.default.fileExists(atPath: file.appendingPathExtension("none").path) { return nil }
-            if let data = try? Data(contentsOf: file.appendingPathExtension("thumb")), let image = NSImage(data: data) { return image }
-            if let image = uploadedThumbnail(for: object, destinationID: destination.id) { return image }
+            if let image = await ThumbnailDecoder.image(at: [file.appendingPathExtension("thumb")], pixels: Self.pixels) { return NSImage(cgImage: image, size: .zero) }
+            if let image = await uploadedThumbnail(for: object, destinationID: destination.id) { return image }
 
             let outcome = await limited {
                 await self.make(objectKey: object.key, size: object.size, writtenAfter: object.lastModified, destination: destination, allowDownload: allowDownload)
@@ -77,7 +84,7 @@ final class RemoteThumbnailLoader {
             switch outcome {
             case .made(let data):
                 Self.write(data, to: file.appendingPathExtension("thumb"))
-                return NSImage(data: data)
+                return await ThumbnailDecoder.image(from: data, pixels: Self.pixels).map { NSImage(cgImage: $0, size: .zero) }
             case .unavailable:
                 Self.write(Data(), to: file.appendingPathExtension("none"))
                 return nil
@@ -88,17 +95,17 @@ final class RemoteThumbnailLoader {
         if allowDownload { inFlight[key] = task }
         let image = await task.value
         if allowDownload { inFlight[key] = nil }
-        if let image { memory.setObject(image, forKey: key as NSString) }
+        if let image { memory.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height) * 4) }
         return image
     }
 
     /// The thumbnail this Mac made when it uploaded the object, if the
     /// object is still that upload (not replaced since).
-    private func uploadedThumbnail(for object: BucketObject, destinationID: UUID) -> NSImage? {
+    private func uploadedThumbnail(for object: BucketObject, destinationID: UUID) async -> NSImage? {
         guard let records = repository?.records(key: object.key, destinationID: destinationID),
               let newest = records.max(by: { $0.writtenAt < $1.writtenAt }) else { return nil }
         if let written = object.lastModified, written > newest.writtenAt.addingTimeInterval(60) { return nil }
-        return ThumbnailStore.shared.image(for: newest.id)
+        return await ThumbnailStore.shared.decode(newest.id, size: .full)
     }
 
     // MARK: - History
@@ -111,7 +118,7 @@ final class RemoteThumbnailLoader {
         let id = record.id
         guard destination.thumbnailMode != .off, record.destinationID == destination.id,
               record.remoteDeletedAt == nil, (record.expiresAt ?? .distantFuture) > .now,
-              !historyInFlight.contains(id), store.image(for: id) == nil, !store.isUnavailable(id) else { return }
+              !historyInFlight.contains(id), !store.hasThumbnail(id), !store.isUnavailable(id) else { return }
         let newer = repository?.records(key: record.objectKey, destinationID: destination.id)
             .contains { $0.id != id && $0.writtenAt > record.writtenAt } ?? false
         guard !newer else {
@@ -143,7 +150,7 @@ final class RemoteThumbnailLoader {
         let store = ThumbnailStore.shared
         let id = record.id
         guard record.remoteDeletedAt == nil, record.trashedAt == nil, !record.isEncrypted,
-              !historyInFlight.contains(id), store.image(for: id) == nil, !store.isUnavailable(id) else { return }
+              !historyInFlight.contains(id), !store.hasThumbnail(id), !store.isUnavailable(id) else { return }
         let name = record.localFilename
         let isMedia = UTType(filenameExtension: (name as NSString).pathExtension).map { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? false
         let source = record.thumbnailURL.flatMap(URL.init(string:)) ?? (isMedia && Int64(record.byteSize) <= Self.maxSourceBytes ? record.loadableURL : nil)

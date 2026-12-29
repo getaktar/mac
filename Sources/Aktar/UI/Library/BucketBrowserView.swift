@@ -100,7 +100,7 @@ struct BucketListView: View {
 
     @ViewBuilder
     private var content: some View {
-        if !model.hasLoaded && model.isLoading {
+        if model.isLoading, !model.isSearchActive, model.folders.isEmpty, model.objects.isEmpty {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let error = model.loadError, model.folders.isEmpty, model.objects.isEmpty {
             BucketMessageView(
@@ -203,6 +203,7 @@ struct BucketListView: View {
         // Keeps rows from getting stuck at the default single-line height
         // after the list reloads (see LibraryView's history list).
         .environment(\.defaultMinListRowHeight, 40)
+        .selectsAll(count: { model.selection.count }) { model.selection = Set(model.visibleObjects.map(\.key)) }
         .contextMenu(forSelectionType: String.self) { keys in
             objectMenu(for: Array(keys))
         } primaryAction: { keys in
@@ -224,7 +225,7 @@ struct BucketListView: View {
         guard let ids, !ids.isEmpty else { return [] }
         let shown = Set(model.visibleObjects.map(\.key))
         let scope = model.searchPrefix
-        return ids.compactMap { appState.repository.record(id: $0) }
+        return appState.repository.records(ids: Array(ids))
             .filter { $0.destinationID == model.destination.id && $0.trashedAt == nil && $0.objectKey.hasPrefix(scope) && !shown.contains($0.objectKey) }
             .sorted { $0.createdAt > $1.createdAt }
     }
@@ -237,7 +238,7 @@ struct BucketListView: View {
             }
             if let actions {
                 let capabilities = model.destination.capabilities
-                let objects = keys.compactMap(model.object(forKey:))
+                let objects = model.objects(forKeys: keys)
                 if capabilities.temporaryLinks {
                     Menu("Copy Temporary Links") {
                         ForEach(TemporaryLinkDuration.allCases) { duration in
@@ -801,7 +802,7 @@ private struct BucketObjectDetailView: View {
             ZStack {
                 CheckerboardBackground()
                 if let previewURL {
-                    RemoteImage(url: previewURL) { phase in
+                    RemoteImage(url: previewURL, key: object.previewKey(in: model.destination)) { phase in
                         switch phase {
                         case .success(let image): image.resizable().aspectRatio(contentMode: .fit)
                         case .failure: unavailablePreview

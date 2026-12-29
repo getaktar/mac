@@ -16,6 +16,9 @@ final class EditorCanvasView: NSView, NSTextViewDelegate {
     /// The last render and what it was made from.
     private var rendered: CGImage?
     private var renderedFor: (document: CaptureDocument, cropping: Bool, scale: CGFloat, skipping: String?)?
+    /// The backdrop and shadow, kept between renders.
+    private var surround: CaptureRenderer.Surround?
+    private var isDragging = false
     private var textView: NSTextView?
     /// Told when the zoom changes, for the zoom label.
     var onZoomChange: ((CGFloat) -> Void)?
@@ -176,7 +179,7 @@ final class EditorCanvasView: NSView, NSTextViewDelegate {
             document.border = nil
             document.shadow = nil
         }
-        rendered = CaptureRenderer.render(document, image: image, scale: scale, skipping: skipping, layers: layers)
+        rendered = CaptureRenderer.renderView(document, image: image, scale: scale, skipping: skipping, layers: layers, dragging: isDragging, surround: &surround)
         renderedFor = (model.document, isCropping, scale, skipping)
         return rendered
     }
@@ -249,11 +252,19 @@ final class EditorCanvasView: NSView, NSTextViewDelegate {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        isDragging = true
         model.pointerDragged(to: imagePoint(convert(event.locationInWindow, from: nil)), shift: event.modifierFlags.contains(.shift))
     }
 
     override func mouseUp(with event: NSEvent) {
         model.pointerUp()
+        guard isDragging else { return }
+        isDragging = false
+        // A blurred backdrop follows what was drawn once it's let go.
+        if surround?.isExact(for: model.document, skipping: model.editingTextID) == false {
+            rendered = nil
+            needsDisplay = true
+        }
     }
 
     override func resetCursorRects() {

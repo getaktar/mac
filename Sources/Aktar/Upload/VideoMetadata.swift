@@ -71,6 +71,9 @@ enum VideoMetadataStripper {
             try? FileManager.default.removeItem(at: directory)
             throw ImageMetadataError.couldNotRewrite(name)
         }
+        // Not the export's own clock, so the copy is the same every time.
+        // "Remove all" doesn't keep when it was recorded.
+        VideoTimes.write(policy == .removeAll ? (0, 0) : VideoTimes.read(url) ?? (0, 0), to: output)
         return output
     }
 

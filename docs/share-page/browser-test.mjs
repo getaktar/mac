@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -18,20 +18,29 @@ const dir = mkdtempSync(join(tmpdir(), 'aktar-share-page-'));
 execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=160x120:rate=10', '-pix_fmt', 'yuv420p', join(dir, 'clip.mp4')]);
 const files = new Map(); // path -> [type, bytes]
 const deleted = [];
+const asked = []; // every path that was requested
+const slow = { now: 0, most: 0 }; // downloads of /slow/ files at the same time
 const put = (path, type, body) => files.set(path, [type, Buffer.from(body)]);
 const server = createServer((req, res) => {
   const path = req.url.split('?')[0];
   if (req.method === 'DELETE') { deleted.push(path); files.delete(path); res.writeHead(204); res.end(); return; }
+  asked.push(path);
   const f = files.get(path);
   if (!f) { res.writeHead(404); res.end(); return; }
+  if (path.startsWith('/slow/')) {
+    slow.most = Math.max(slow.most, ++slow.now);
+    // The first files take the longest, so they arrive in another order.
+    setTimeout(() => { slow.now--; res.writeHead(200, { 'Content-Type': f[0] }); res.end(f[1]); }, 200 - 15 * parseInt(path.slice(6), 10));
+    return;
+  }
   res.writeHead(200, { 'Content-Type': f[0] }); res.end(f[1]);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-// A WAV: 1 s of a 440 Hz tone.
-function wav() {
-  const rate = 8000, n = rate, b = Buffer.alloc(44 + n * 2);
+// A WAV: a 440 Hz tone, 1 s unless told otherwise.
+function wav(seconds = 1) {
+  const rate = 8000, n = rate * seconds, b = Buffer.alloc(44 + n * 2);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
   b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
   for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(i * 2 * Math.PI * 440 / rate) * 12000 * (i / n)), 44 + i * 2);
@@ -41,6 +50,8 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
 put('/shot.png', 'image/png', png);
 put('/shot2.png', 'image/png', png);
 put('/tone.wav', 'audio/wav', wav());
+put('/long.wav', 'audio/wav', wav(301));
+for (let i = 0; i < 12; i++) put(`/slow/${i}.txt`, 'text/plain', `file ${i}\n`.repeat(i * 100));
 put('/chapters.vtt', 'text/vtt', 'WEBVTT\n\n00:00.000 --> 00:00.500\nIntro\n\n00:00.500 --> 00:01.000\nMain part\n');
 put('/subs.vtt', 'text/vtt', 'WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n');
 put('/data.csv', 'text/csv', 'name,size\n"a, b.png",12\nc.txt,3\n');
@@ -66,6 +77,8 @@ const pages = {
   'report.html': buildPage({ kind: 'text', lang: 'en', created, files: [{ name: 'q4.html', url: `${base}/q4.html`, size: 900, type: 'text/html' }], text: reportHTML(), syntax: 'html' }),
   'report-big.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'big.html', url: `${base}/big.html`, size: 3000900, type: 'text/html' }] }),
   'file-audio.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'tone.wav', url: `${base}/tone.wav`, size: 16044, type: 'audio/wav' }] }),
+  'file-audio-long.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'long.wav', url: `${base}/long.wav`, size: 4816044, type: 'audio/wav' }] }),
+  'zip.html': buildPage({ kind: 'gallery', lang: 'en', created, files: Array.from({ length: 12 }, (_, i) => ({ name: `n${11 - i}.txt`, url: `${base}/slow/${i}.txt`, size: 900, type: 'text/plain' })) }),
   'file-video.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'clip.mp4', url: `${base}/clip.mp4`, size: 9000, type: 'video/mp4', thumb: `${base}/shot.png`, captions: [{ url: `${base}/subs.vtt`, lang: 'en', label: 'English' }], chapters: `${base}/chapters.vtt` }] }),
   'file-csv.html': buildPage({ kind: 'file', lang: 'en', created, files: [{ name: 'data.csv', url: `${base}/data.csv`, size: 40, type: 'text/csv' }] }),
   'text-md.html': buildPage({ kind: 'text', lang: 'en', created, files: [{ name: 'notes.md', url: `${base}/notes.md`, size: md.length, type: 'text/markdown' }], text: md, syntax: 'markdown' }),
@@ -100,6 +113,20 @@ const go = async (p) => { await page.goto(`${base}/${p}`, { waitUntil: 'networki
 await go('file-audio.html');
 await page.waitForSelector('canvas.wave', { timeout: 5000 });
 ok('audio shows a waveform');
+
+// Decoding a long file would take hundreds of megabytes, so it isn't even fetched for a waveform.
+const played = () => page.waitForFunction(() => document.querySelector('audio').readyState >= 1, { timeout: 5000 });
+const fetches = [];
+page.on('request', (q) => { if (q.resourceType() === 'fetch') fetches.push(new URL(q.url()).pathname); });
+await go('file-audio.html');
+await played();
+assert.deepEqual(fetches, ['/tone.wav']);
+await page.goto(`${base}/file-audio-long.html`, { waitUntil: 'domcontentloaded' }); // the player keeps its download open
+await played();
+await new Promise((r) => setTimeout(r, 300));
+assert.deepEqual(fetches, ['/tone.wav']);
+assert.equal(await page.$('canvas.wave'), null);
+ok('long audio plays without a waveform');
 
 await go('file-video.html');
 assert.equal(await page.$eval('video', (v) => v.getAttribute('poster')), `${base}/shot.png`);
@@ -170,6 +197,37 @@ assert.match(await page.$eval('.lbbar span', (s) => s.textContent), /shot2\.png\
 await page.keyboard.press('Escape');
 assert.equal(await page.$('.lb'), null);
 ok('gallery lightbox: open, next, Esc');
+
+// WebKit only waits with a lazy picture when it knows about `loading` before `src`.
+await go('gallery.html');
+for (const names of await page.$$eval('.thumb img', (l) => l.map((i) => i.getAttributeNames()))) assert.ok(names.indexOf('loading') < names.indexOf('src'));
+ok('gallery pictures are lazy before they have an address');
+
+// Download all: several files at once, in the gallery's order inside the ZIP.
+await go('zip.html');
+await page.evaluate(() => { const make = URL.createObjectURL; URL.createObjectURL = (blob) => { window.zip = blob; return make(blob); }; });
+await page.click('.btn.primary');
+await page.waitForFunction(() => window.zip, { timeout: 10000 });
+const zipped = join(dir, 'files.zip');
+writeFileSync(zipped, Buffer.from(await page.evaluate(async () => { const b = new Uint8Array(await window.zip.arrayBuffer()); let s = ''; for (const c of b) s += String.fromCharCode(c); return btoa(s); }), 'base64'));
+execFileSync('unzip', ['-tq', zipped]); // checks every CRC
+assert.deepEqual(execFileSync('unzip', ['-Z1', zipped], { encoding: 'utf8' }).trim().split('\n'), Array.from({ length: 12 }, (_, i) => `n${11 - i}.txt`));
+assert.equal(execFileSync('unzip', ['-p', zipped, 'n9.txt'], { encoding: 'utf8' }), 'file 2\n'.repeat(200));
+assert.equal(slow.most, 5);
+ok('Download all: five at a time, order and checksums right');
+
+// One file is gone: no ZIP, the button says so and works again, and no further file is started.
+const kept = files.get('/slow/1.txt');
+files.delete('/slow/1.txt');
+await go('zip.html');
+asked.length = 0;
+await page.click('.btn.primary');
+await page.waitForFunction(() => !document.querySelector('.btn.primary').disabled, { timeout: 10000 });
+await new Promise((r) => setTimeout(r, 400));
+assert.equal(asked.filter((p) => p.startsWith('/slow/')).length, 5);
+assert.match(await page.$eval('.btn.primary', (b) => b.textContent), /failed/i);
+files.set('/slow/1.txt', kept);
+ok('Download all stops when a file is missing');
 
 // Older galleries: no numbers, no notes, the file count as the heading.
 await go('gallery.html');

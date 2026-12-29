@@ -221,6 +221,49 @@ final class CaptureOverlayTests: XCTestCase {
         XCTAssertEqual(recent.map(\.id), Array(ids.prefix(20)))
     }
 
+    /// Read from the newest folders only, and still the same as looking
+    /// at all of them; a long recording counts from its start.
+    func testRecentLooksAtTheNewestFolders() throws {
+        let folder = try temporaryFolder()
+        let now = Date()
+        var dates: [UUID: Date] = [:]
+        for index in 0..<30 {
+            let capture = try folder.add(png: png())
+            let made = now.addingTimeInterval(-Double((index * 7) % 30) * 3600)
+            if index % 5 == 0 { try Data([1]).write(to: capture.recordingURL) }
+            for url in [capture.originalURL, capture.recordingURL, capture.folder] where FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.setAttributes([.creationDate: made, .modificationDate: made], ofItemAtPath: url.path)
+            }
+            dates[capture.id] = made
+        }
+        let expected = dates.sorted { $0.value > $1.value }.map(\.key)
+        XCTAssertEqual(folder.recent(limit: 12).map(\.id), Array(expected.prefix(12)))
+        XCTAssertEqual(folder.recent(limit: 12), Array(folder.all().prefix(12)))
+        XCTAssertEqual(folder.recent(limit: 50).count, 30)
+    }
+
+    func testThumbnailFollowsTheImage() throws {
+        func image(width: Int, height: Int) -> Data { CaptureImageIO.data(CaptureImageIO.context(width: width, height: height)!.makeImage()!)! }
+        let folder = try temporaryFolder()
+        var capture = try folder.add(png: image(width: 960, height: 600))
+        XCTAssertNil(folder.thumbnail(capture, making: false))
+        XCTAssertEqual(folder.thumbnail(capture, making: true)?.width, 480)
+        XCTAssertEqual(folder.thumbnail(capture, making: false)?.height, 300)
+        // It isn't a change to the capture.
+        XCTAssertEqual(folder.capture(capture.id), capture)
+        // An edit makes it old.
+        try folder.save(document: CaptureDocument(width: 960, height: 600, scale: 1), rendered: image(width: 300, height: 600), for: capture.id)
+        capture = try XCTUnwrap(folder.capture(capture.id))
+        XCTAssertNil(folder.thumbnail(capture, making: false))
+        folder.makeThumbnail(capture)
+        XCTAssertEqual(folder.thumbnail(capture, making: false)?.width, 240)
+        // Back to the original (a trim undone).
+        try FileManager.default.removeItem(at: capture.renderedURL)
+        capture = try XCTUnwrap(folder.capture(capture.id))
+        XCTAssertNil(folder.thumbnail(capture, making: false))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: capture.folder.path).filter { $0.hasPrefix("making-") }, [])
+    }
+
     func testRetentionKeepsStarredAndForever() throws {
         let folder = try temporaryFolder()
         let now = Date()

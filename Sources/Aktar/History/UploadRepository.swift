@@ -105,6 +105,9 @@ final class UploadRepository {
 
     func record(id: UUID) -> UploadRecord? { modelContext.upload(id: id) }
 
+    /// In this order, without the ones that are gone.
+    func records(ids: [UUID]) -> [UploadRecord] { modelContext.uploads(ids: ids) }
+
     func delete(_ record: UploadRecord) {
         let id = record.id
         modelContext.delete(record)

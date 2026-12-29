@@ -62,6 +62,7 @@ final class TextIndex: @unchecked Sendable {
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS texts (upload_id TEXT PRIMARY KEY, status TEXT NOT NULL,
           text TEXT, folded TEXT, engine TEXT, indexed_at INTEGER, attempts INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS texts_status ON texts (status, engine);
         CREATE VIRTUAL TABLE IF NOT EXISTS texts_fts USING fts5(folded, content='texts', content_rowid='rowid', tokenize='trigram');
         CREATE TRIGGER IF NOT EXISTS texts_ai AFTER INSERT ON texts BEGIN
           INSERT INTO texts_fts(rowid, folded) VALUES (new.rowid, new.folded);

@@ -181,8 +181,17 @@ final class EdgeEventsPoller {
         }
     }
 
-    /// The destination's history records by file key and page key.
+    /// The destination's history records by file key and page key, read when
+    /// the first event asks: most of the time there is none.
     private func recordLookup(for destinationID: UUID) -> (String) -> EdgeEventPlanner.RecordRef? {
+        var refs: [String: EdgeEventPlanner.RecordRef]?
+        return { [weak self] key in
+            if refs == nil { refs = self?.recordRefs(for: destinationID) }
+            return refs?[key]
+        }
+    }
+
+    private func recordRefs(for destinationID: UUID) -> [String: EdgeEventPlanner.RecordRef] {
         let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.destinationID == destinationID && $0.trashedAt == nil })
         let records = (try? appState.repository.modelContext.fetch(descriptor)) ?? []
         var byKey: [String: EdgeEventPlanner.RecordRef] = [:]
@@ -197,6 +206,6 @@ final class EdgeEventsPoller {
         for entry in EdgeLinkStore.shared.entries where entry.kind == .limit && byKey[entry.key] == nil {
             if let ref = refs[entry.recordId] { byKey[entry.key] = ref }
         }
-        return { byKey[$0] }
+        return byKey
     }
 }
