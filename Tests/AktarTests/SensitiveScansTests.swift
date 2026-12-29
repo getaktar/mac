@@ -26,16 +26,19 @@ final class SensitiveScansTests: XCTestCase {
         let image = try XCTUnwrap(context.makeImage())
         let files = urls(ProcessInfo.processInfo.activeProcessorCount * 2)
         let done = expectation(description: "every scan came back")
-        Task {
+        // Plain and detached: Xcode 26's compiler can't check a generic call
+        // with its closure inside a Task here.
+        let count = files.count
+        let recognize: @Sendable (URL) -> Int? = { _ in
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            return request.results?.count
+        }
+        Task.detached { @Sendable in
             // Long: the very first recognition on a Mac prepares its models.
-            let found = await Self.run(files, limit: 100, slowLimit: 100) { _ -> Int? in
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-                return request.results?.count
-            }
-            XCTAssertEqual(found.count, files.count)
-            done.fulfill()
+            let found: [URL: Int] = await SensitiveScansTests.run(files, limit: 100, slowLimit: 100, scan: recognize)
+            if found.count == count { done.fulfill() }
         }
         await fulfillment(of: [done], timeout: 110)
         // Swift's own threads are free.
