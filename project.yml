@@ -296,6 +296,7 @@ targets:
     sources:
       - path: Tests/AktarTests
       - path: Sources/Aktar/Watch/Engine
+      - path: Sources/Aktar/Integration/CompanionTools.swift
       - path: Sources/Aktar/Capture/CaptureTool.swift
       - path: Sources/Aktar/Capture/Recording/RecordingSettings.swift
       - path: Sources/Aktar/Capture/Recording/FragmentedMP4Writer.swift

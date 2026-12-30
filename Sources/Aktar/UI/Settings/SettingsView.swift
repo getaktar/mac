@@ -772,7 +772,7 @@ private struct UseForSummarySection: View {
 /// counts as on when the system says so or when the running extension
 /// answers a ping (`FinderRequest.ping`): on macOS 27
 /// `isExtensionEnabled` said no while the extension was on and running.
-struct FinderExtensionSection: View {
+struct FinderExtensionRow: View {
     @State private var systemSaysOn = FIFinderSyncController.isExtensionEnabled
     @State private var answered = false
     @State private var pongObserver: NSObjectProtocol?
@@ -780,26 +780,22 @@ struct FinderExtensionSection: View {
     private var enabled: Bool { systemSaysOn || answered }
 
     var body: some View {
-        SettingsSection(title: "Finder") {
-            SettingsCard {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Badges and menu in Finder")
-                        Text(enabled
-                             ? "On: uploaded files show a badge, and right-clicking them copies their link."
-                             : "Off: click Turn On\u{2026} and switch on Aktar in System Settings to see which files were uploaded and copy their links from Finder.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer()
-                    Button(enabled ? "Manage\u{2026}" : "Turn On\u{2026}") {
-                        FIFinderSyncController.showExtensionManagementInterface()
-                    }
-                }
-                .padding(12)
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Badges and menu in Finder")
+                Text(enabled
+                     ? "On: uploaded files show a badge, and right-clicking them copies their link."
+                     : "Off: click Turn On\u{2026} and switch on Aktar in System Settings to see which files were uploaded and copy their links from Finder.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button(enabled ? "Manage\u{2026}" : "Turn On\u{2026}") {
+                FIFinderSyncController.showExtensionManagementInterface()
             }
         }
+        .padding(12)
         .onAppear {
             pongObserver = DistributedNotificationCenter.default().addObserver(forName: FinderRequest.pong, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { answered = true }

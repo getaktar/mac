@@ -101,7 +101,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general:
             ["General", "App language", "Open at login", "Show Dock icon", "Updates"]
         case .integrations:
-            ["Integrations", "Raycast", "Local API", "API Tokens", "Finder"]
+            ["Integrations", "Finder", "Shortcuts App", "App Plugins", "Raycast", "VS Code", "Obsidian", "JetBrains", "Logseq", "Joplin", "AI Tools and Command Line", "Aktar CLI", "MCP", "Claude Code", "Codex", "Cursor", "Allow local connections", "Local API", "Port", "API Tokens", "Access Log"]
         case .about:
             ["About", "Version"]
         }
@@ -154,6 +154,7 @@ enum SettingsSubpage: String, Hashable, Identifiable {
     case recordingVideo
     case recordingGIF
     case recordingEffects
+    case localAPI
 
     var id: String { rawValue }
 
@@ -166,6 +167,7 @@ enum SettingsSubpage: String, Hashable, Identifiable {
         case .recordingVideo: "Video"
         case .recordingGIF: "GIF"
         case .recordingEffects: "Webcam and Effects"
+        case .localAPI: "Port and API Tokens"
         }
     }
 
@@ -186,6 +188,8 @@ enum SettingsSubpage: String, Hashable, Identifiable {
             "Frame rate, size and quality of GIFs made from a recording."
         case .recordingEffects:
             "Your camera, clicks, the cursor and the keys you press, drawn into the recording."
+        case .localAPI:
+            "For apps that connect to Aktar on this Mac: the port, a token for each app and a log of their requests."
         }
     }
 
@@ -198,6 +202,7 @@ enum SettingsSubpage: String, Hashable, Identifiable {
         case .recordingVideo: "film"
         case .recordingGIF: "photo.stack"
         case .recordingEffects: "web.camera"
+        case .localAPI: "key.fill"
         }
     }
 
@@ -210,6 +215,7 @@ enum SettingsSubpage: String, Hashable, Identifiable {
         case .recordingVideo: Color(red: 0.95, green: 0.27, blue: 0.23)
         case .recordingGIF: Color(red: 1.0, green: 0.45, blue: 0.10)
         case .recordingEffects: Color(red: 0.60, green: 0.35, blue: 0.85)
+        case .localAPI: Color(red: 0.55, green: 0.55, blue: 0.58)
         }
     }
 }

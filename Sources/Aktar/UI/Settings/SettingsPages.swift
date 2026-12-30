@@ -97,6 +97,8 @@ struct SettingsSubpageContent: View {
                 RecordingGIFCard()
             case .recordingEffects:
                 RecordingEffectsCard()
+            case .localAPI:
+                LocalAPISettingsContent()
             }
         }
     }

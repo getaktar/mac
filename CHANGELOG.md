@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Settings > Integrations lists the plugins for Raycast, VS Code, Obsidian,
+  JetBrains, Logseq and Joplin, with the apps installed on your Mac first.
+- AI Tools and Command Line, on the same page: whether the `aktar` command is
+  installed (and, from Homebrew, whether an update is available), and the
+  command or configuration that adds Aktar to Claude Code, Codex, Cursor or
+  VS Code for the folder you choose.
+- A button that opens the Shortcuts app, for Aktar's actions there.
+
+### Changed
+
+- The local API's port, tokens and access log moved to Settings >
+  Integrations > Port and API Tokens.
+
 ## [0.38.1] - 2026-12-29
 
 ### Changed
