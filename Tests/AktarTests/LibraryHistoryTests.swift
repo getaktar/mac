@@ -77,6 +77,26 @@ final class LibraryHistoryTests: XCTestCase {
         XCTAssertEqual(names(history), ["first", "third", "second"])
     }
 
+    /// History sync can change many dates in one save, and the save names
+    /// them in any order.
+    @available(macOS 15, *)
+    func testManyChangedDatesInOneSave() throws {
+        var random = SplitMix(state: 3)
+        let uploads = (0..<40).map { upload("\($0)", minute: Double($0)) }
+        try context.save()
+        let history = LibraryHistory(withoutTrash: true)
+        _ = history.records(in: context)
+        for round in 0..<30 {
+            for record in uploads where random.next() % 2 == 0 {
+                record.createdAt = start.addingTimeInterval(Double(random.next() % 100_000))
+            }
+            uploads[Int(random.next() % 40)].trashedAt = round % 2 == 0 ? start : nil
+            try context.save()
+            let dates = history.records(in: context).map(\.createdAt)
+            XCTAssertEqual(dates, dates.sorted(by: >), "round \(round)")
+        }
+    }
+
     /// Only a list that changed is a reason to draw the Library again.
     @available(macOS 15, *)
     func testAStarLeavesTheListAlone() throws {

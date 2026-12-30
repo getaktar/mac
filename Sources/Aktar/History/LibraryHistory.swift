@@ -81,14 +81,14 @@ final class LibraryHistory {
         guard change.count > 0 else { return }
         var list = Draft(records: records, known: known ?? Draft.byIdentifier(records))
         for id in change.deleted { list.remove(id) }
+        var stayed: [PersistentIdentifier] = []
         for id in change.updated {
-            if let record = list.known[id] {
-                if shows(record) { list.keepInOrder(record) } else { list.remove(id) }
-            } else if let record = upload(id, in: context), shows(record) {
-                list.insert(record, id: id)
-            }
+            guard let record = list.known[id] else { continue }
+            if shows(record) { stayed.append(id) } else { list.remove(id) }
         }
-        for id in change.inserted where list.known[id] == nil {
+        // Before anything is added: a place is only found in a list in order.
+        list.keepInOrder(stayed)
+        for id in change.updated + change.inserted where list.known[id] == nil {
             if let record = upload(id, in: context), shows(record) { list.insert(record, id: id) }
         }
         // Something it didn't say.
@@ -137,14 +137,21 @@ final class LibraryHistory {
             changed = true
         }
 
-        /// History sync can change an upload's date.
-        mutating func keepInOrder(_ record: UploadRecord) {
-            guard let index = index(of: record) else { return }
+        /// History sync can change uploads' dates, several in one save. The
+        /// records have their new dates already, so when one is out of place
+        /// all the changed ones are taken out before any is put back.
+        mutating func keepInOrder(_ ids: [PersistentIdentifier]) {
+            let changed = ids.compactMap { id in known[id].map { (id, $0) } }
+            guard changed.contains(where: { isOutOfPlace($0.1) }) else { return }
+            for (id, _) in changed { remove(id) }
+            for (id, record) in changed { insert(record, id: id) }
+        }
+
+        private func isOutOfPlace(_ record: UploadRecord) -> Bool {
+            guard let index = index(of: record) else { return false }
             let date = record.createdAt
-            guard (index > 0 && records[index - 1].createdAt < date)
-                    || (index + 1 < records.count && records[index + 1].createdAt > date) else { return }
-            records.remove(at: index)
-            insert(record, id: record.persistentModelID)
+            return (index > 0 && records[index - 1].createdAt < date)
+                || (index + 1 < records.count && records[index + 1].createdAt > date)
         }
 
         private func index(of record: UploadRecord) -> Int? {

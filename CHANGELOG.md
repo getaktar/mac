@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The local API's port, tokens and access log moved to Settings >
   Integrations > Port and API Tokens.
 
+### Fixed
+
+- The Library could show uploads in the wrong order after History Sync changed
+  the dates of several at once.
+
 ## [0.38.1] - 2026-12-29
 
 ### Changed
