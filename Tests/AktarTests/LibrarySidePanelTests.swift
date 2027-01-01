@@ -23,6 +23,18 @@ final class LibrarySidePanelTests: XCTestCase {
     }
 }
 
+/// The list next to its details (History, a bucket, Requests, Trash, Galleries).
+final class LibraryListWidthTests: XCTestCase {
+    func testListWidthLeavesRoomForTheDetails() {
+        XCTAssertEqual(LibraryListWidth.clamped(320, available: 1200), 320)
+        XCTAssertEqual(LibraryListWidth.clamped(900, available: 1200), LibraryListWidth.maximum)
+        XCTAssertEqual(LibraryListWidth.clamped(100, available: 1200), LibraryListWidth.minimum)
+        // The smallest window (860) with the widest sidebar (260).
+        XCTAssertEqual(LibraryListWidth.clamped(560, available: 600), 260)
+        XCTAssertEqual(LibraryListWidth.clamped(320, available: 400), LibraryListWidth.minimum)
+    }
+}
+
 /// Storage Map tiles: how much of the label a tile's size leaves room for.
 final class StorageMapTileTests: XCTestCase {
     private typealias Label = StorageMapTileLabel

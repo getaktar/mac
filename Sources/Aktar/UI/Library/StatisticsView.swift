@@ -5,12 +5,22 @@ import SwiftUI
 /// Library > Statistics (docs/library.md, part 4): computed on demand from
 /// the history on this Mac, with an estimate of what the storage costs.
 struct StatisticsView: View {
+    let kept: StatisticsKept
     /// Selects a row in History.
     let reveal: (UUID) -> Void
 
     var body: some View {
-        HistoryReader(withoutTrash: false) { StatisticsPage(reveal: reveal, records: $0) }
+        HistoryReader(withoutTrash: false, keeper: kept.history) { StatisticsPage(figures: kept.figures, reveal: reveal, records: $0) }
+            .onAppear { kept.figures.forgetAccessKeys() }
     }
+}
+
+/// What the window keeps for the page, so going back to it doesn't read and
+/// count the history again.
+@MainActor
+final class StatisticsKept {
+    fileprivate let history = HistoryKeeper()
+    fileprivate let figures = StatisticsFigures()
 }
 
 /// What the page counts, kept until an upload changes: reading 5,000 of them
@@ -55,6 +65,9 @@ private final class StatisticsFigures {
         return key
     }
 
+    /// They may have been changed in Settings since the page was last open.
+    func forgetAccessKeys() { accessKeys = [:] }
+
     private func changed() {
         items = nil
         changes += 1
@@ -74,12 +87,12 @@ private final class StatisticsFigures {
 }
 
 private struct StatisticsPage: View {
+    let figures: StatisticsFigures
     let reveal: (UUID) -> Void
     /// Every upload, also the ones in the trash.
     let records: [UploadRecord]
 
     @Environment(AppState.self) private var appState
-    @State private var figures = StatisticsFigures()
     @State private var range: LibraryStatistics.Range = .allTime
     @State private var priceEditing: DestinationConfig?
     @State private var counting: (destination: DestinationConfig, progress: BulkProgress)?
@@ -93,9 +106,11 @@ private struct StatisticsPage: View {
         let rows = destinationRows(stats)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    Text("Statistics").font(.title2.weight(.bold))
-                    Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text("Counted from this device\u{2019}s history. Aktar has no server, so link opens aren\u{2019}t tracked.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                     Picker("Range", selection: $range) {
                         Text("All Time").tag(LibraryStatistics.Range.allTime)
                         Text("Last 12 Months").tag(LibraryStatistics.Range.last12Months)
@@ -105,7 +120,7 @@ private struct StatisticsPage: View {
                     .fixedSize()
                 }
 
-                HStack(spacing: 14) {
+                HStack(alignment: .top, spacing: 14) {
                     tile("Uploads", value: stats.uploads.count.formatted(), detail: rangeLabel)
                     tile("Uploaded", value: bytes(stats.uploads.bytes), detail: String(localized: "across \(stats.perDestination.count) destinations"))
                     tile("Stored now", value: bytes(stats.storedNow.bytes), detail: String(localized: "\(stats.storedNow.count) files"))
@@ -121,8 +136,10 @@ private struct StatisticsPage: View {
                         breakdown(LibraryStatistics.Source.allCases.compactMap { source in stats.bySource[source].map { (sourceLabel(source), $0) } })
                     }
                 }
+                // Both cards as tall as the taller one.
+                .fixedSize(horizontal: false, vertical: true)
                 section("By Destination") { destinationTable(rows) }
-                section("By Month") { monthChart(stats) }
+                section("By Month", note: String(localized: "Uploads")) { monthChart(stats) }
                 section("Largest Stored Files") {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(stats.largest, id: \.id) { item in
@@ -138,17 +155,16 @@ private struct StatisticsPage: View {
                         if stats.largest.isEmpty { Text("Nothing stored yet.").foregroundStyle(.secondary) }
                     }
                 }
-                Text("Counted from this device\u{2019}s history. Aktar has no server, so link opens aren\u{2019}t tracked.")
-                    .font(.callout).foregroundStyle(.secondary)
                 Text("From your history on this device. Files uploaded from other devices or without Aktar, thumbnails, share pages, the trash and old versions aren\u{2019}t counted unless you count the bucket.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding(24)
-            .frame(maxWidth: 980, alignment: .leading)
+            .frame(maxWidth: 1120, alignment: .leading)
+            // The page fills the window, so its background and the scroll
+            // bar reach the edges; only the cards stop growing.
+            .frame(maxWidth: .infinity)
         }
         .background(SettingsColor.page)
-        .navigationTitle("Statistics")
-        .id(refresh)
         .sheet(item: $priceEditing) { destination in
             SetPriceSheet(destination: destination) { refresh += 1 }
         }
@@ -241,7 +257,7 @@ private struct StatisticsPage: View {
             content()
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.background, in: RoundedRectangle(cornerRadius: AktarRadius.card))
         .overlay(RoundedRectangle(cornerRadius: AktarRadius.card).strokeBorder(.separator))
     }
@@ -262,8 +278,13 @@ private struct StatisticsPage: View {
                 .cornerRadius(3)
         }
         .chartXAxis {
+            // The outer two stay inside the chart; Charts would leave out
+            // one that doesn't fit, and Today is the one that matters.
             AxisMarks(values: [days.first ?? today, days[days.count / 2], today]) { value in
-                AxisValueLabel {
+                AxisValueLabel(
+                    anchor: value.index == 0 ? .topLeading : value.index == value.count - 1 ? .topTrailing : .top,
+                    collisionResolution: .disabled
+                ) {
                     if let date = value.as(Date.self) {
                         Text(date == today ? String(localized: "Today") : date.formatted(.dateTime.month(.abbreviated).day()))
                     }
@@ -298,20 +319,21 @@ private struct StatisticsPage: View {
 
     private func destinationTable(_ rows: [DestinationRow]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
                 GridRow {
-                    Text("Destination")
-                    Text("Uploads")
-                    Text("Stored now")
-                    Text("Monthly cost")
-                    Text(verbatim: "")
+                    Text("Destination").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Uploads").gridColumnAlignment(.trailing)
+                    Text("Stored now").gridColumnAlignment(.trailing)
+                    Text("Monthly cost").gridColumnAlignment(.trailing)
+                    Color.clear.frame(width: 1, height: 1).gridColumnAlignment(.trailing)
                 }
                 .font(.caption).foregroundStyle(.secondary)
                 ForEach(rows) { row in
+                    Divider()
                     GridRow {
                         Text(verbatim: row.name).lineLimit(1)
                         Text(row.uploads.count.formatted()).monospacedDigit()
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .trailing, spacing: 0) {
                             Text(bytes(row.count?.bytes ?? row.stored.bytes)).monospacedDigit()
                             if let count = row.count {
                                 Text("Counted \(count.countedAt.formatted(date: .abbreviated, time: .omitted))").font(.caption2).foregroundStyle(.secondary)
@@ -333,6 +355,7 @@ private struct StatisticsPage: View {
                                 }
                             } label: { Image(systemName: "ellipsis.circle") }
                             .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
                             .fixedSize()
                         } else {
                             Text(verbatim: "")
@@ -380,25 +403,42 @@ private struct StatisticsPage: View {
         return parts.joined(separator: "\n")
     }
 
+    private static func monthKey(_ start: Date) -> String { start.ISO8601Format() }
+
     private func monthChart(_ stats: LibraryStatistics) -> some View {
-        Chart(stats.months) { month in
+        // By name, not by date: a date axis puts the first and the last
+        // month's label beside its bar.
+        let months = Dictionary(uniqueKeysWithValues: stats.months.map { (Self.monthKey($0.start), $0) })
+        return Chart(stats.months) { month in
             BarMark(
-                x: .value("Month", month.start, unit: .month),
+                x: .value("Month", Self.monthKey(month.start)),
                 y: .value("Uploads", month.totals.count)
             )
             .foregroundStyle(Color.accentColor)
+            .cornerRadius(3)
+            // What the bar's height says; the size goes under the month.
             .annotation(position: .top) {
-                if month.totals.bytes > 0 {
-                    Text(bytes(month.totals.bytes)).font(.caption2).foregroundStyle(.secondary)
+                if month.totals.count > 0 {
+                    Text(month.totals.count.formatted()).font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }
         .chartXAxis {
-            AxisMarks(values: .stride(by: .month)) { _ in
-                AxisValueLabel(format: .dateTime.month(.abbreviated))
+            AxisMarks { value in
+                AxisValueLabel(collisionResolution: .disabled) {
+                    if let month = value.as(String.self).flatMap({ months[$0] }) {
+                        VStack(spacing: 1) {
+                            Text(month.start.formatted(.dateTime.month(.abbreviated)))
+                            if month.totals.bytes > 0 {
+                                Text(bytes(month.totals.bytes)).font(.system(size: 9)).foregroundStyle(.secondary)
+                            }
+                        }
+                        .fixedSize()
+                    }
+                }
             }
         }
-        .frame(height: 180)
+        .frame(height: 190)
     }
 
     private func breakdown(_ entries: [(String, LibraryStatistics.Totals)]) -> some View {

@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A gallery in the Library shows its files and its actions (Copy Link, Open in
+  Browser, Edit Gallery) next to the list.
+
+### Changed
+
+- The Library's sidebar, toolbar and search field stay in place when you go
+  from one page or view to another, which also makes switching faster. Typing
+  in the search field on a page like Statistics searches History.
+- Every Library page has its name in the title bar, and Copy URL and the other
+  actions of an upload are in its details. In a bucket, the Trash and
+  Requests, the page's own actions are below the list.
+- The line between the list and the details can be dragged.
+- Statistics fills the window, lines up its tables and cards, and labels the
+  By Month chart with the number of uploads and their size.
+- Starred, Requests and Galleries open with the first item selected.
+- An upload's tags show as colored dots in the Library list, so its name has
+  room.
+
+### Fixed
+
+- Broken Links: Retry checks only that link, Upload Again keeps the link in
+  the list until the new file is uploaded, and the search field works there.
+- Statistics no longer jumps to the top when a price or a bucket count
+  changes.
+- The Trash no longer says it's empty while it's loading, and destinations
+  with nothing in the trash aren't listed.
+- Overview lists all your destinations, and the Storage map no longer gives
+  two of them the same color.
+- In Overview, Storage map, Board and Collections, clicking a page in the
+  sidebar opens it.
+- Going back from a view without the sidebar no longer makes the window wider.
+
 ## [0.39.1] - 2027-01-01
 
 ### Changed

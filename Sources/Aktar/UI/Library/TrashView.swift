@@ -29,6 +29,8 @@ final class TrashModel {
 
     private(set) var groups: [Group] = []
     private(set) var isLoading = false
+    /// Listed at least once: until then there's nothing to say about it.
+    private(set) var hasLoaded = false
     var selection: Set<String> = []
     var busy = false
     var error: String?
@@ -40,27 +42,41 @@ final class TrashModel {
     func load(_ appState: AppState) async {
         isLoading = true
         defer { isLoading = false }
-        var loaded: [Group] = []
-        for destination in appState.destinationStore.destinations where destination.usesTrash && destination.capabilities.list {
-            do {
-                let objects = try await appState.uploadManager.listTrash(destination)
-                var trashedAt: [String: Date] = [:]
-                var galleries: Set<String> = []
-                for record in appState.uploadManager.trashedUploads(on: destination) {
-                    if let gallery = record.ownGallery { galleries.insert(gallery.pageKey) }
-                    if let key = record.trashKey, let date = record.trashedAt { trashedAt[key] = date }
-                }
-                let items = Trash.listed(objects, galleries: galleries).map {
-                    Item(destinationID: destination.id, entry: $0.entry, size: $0.size, deletedAt: trashedAt[$0.entry.trashKey])
-                }
-                loaded.append(Group(destination: destination, items: items, allKeys: objects.map(\.key)))
-            } catch {
-                loaded.append(Group(destination: destination, items: [], allKeys: [], error: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
+        let destinations = appState.destinationStore.destinations.filter { $0.usesTrash && $0.capabilities.list }
+        // All at once: one slow or unreachable destination doesn't hold up
+        // the others' listings.
+        let loaded = await withTaskGroup(of: (Int, Group).self) { tasks in
+            for (index, destination) in destinations.enumerated() {
+                tasks.addTask { (index, await Self.list(destination, appState: appState)) }
             }
+            var listed: [(Int, Group)] = []
+            for await group in tasks { listed.append(group) }
+            return listed
         }
-        groups = loaded
-        let ids = Set(loaded.flatMap(\.items).map(\.id))
+        // Another page was picked meanwhile: what was known stays.
+        guard !Task.isCancelled else { return }
+        groups = loaded.sorted { $0.0 < $1.0 }.map(\.1)
+        hasLoaded = true
+        let ids = Set(groups.flatMap(\.items).map(\.id))
         selection = selection.filter(ids.contains)
+    }
+
+    private static func list(_ destination: DestinationConfig, appState: AppState) async -> Group {
+        do {
+            let objects = try await appState.uploadManager.listTrash(destination)
+            var trashedAt: [String: Date] = [:]
+            var galleries: Set<String> = []
+            for record in appState.uploadManager.trashedUploads(on: destination) {
+                if let gallery = record.ownGallery { galleries.insert(gallery.pageKey) }
+                if let key = record.trashKey, let date = record.trashedAt { trashedAt[key] = date }
+            }
+            let items = Trash.listed(objects, galleries: galleries).map {
+                Item(destinationID: destination.id, entry: $0.entry, size: $0.size, deletedAt: trashedAt[$0.entry.trashKey])
+            }
+            return Group(destination: destination, items: items, allKeys: objects.map(\.key))
+        } catch {
+            return Group(destination: destination, items: [], allKeys: [], error: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
     }
 
     /// Restore, asking first for each one whose key is taken.
@@ -145,7 +161,13 @@ struct TrashListView: View {
 
     var body: some View {
         Group {
-            if model.groups.allSatisfy({ $0.items.isEmpty && $0.error == nil }) {
+            // A destination with nothing in its trash has nothing to list.
+            let groups = model.groups.filter { !$0.items.isEmpty || $0.error != nil }
+            if groups.isEmpty, !model.hasLoaded {
+                ProgressView("Loading\u{2026}")
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if groups.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "trash")
                         .font(.title)
@@ -155,13 +177,12 @@ struct TrashListView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                    if model.isLoading { ProgressView().controlSize(.small) }
                 }
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $model.selection) {
-                    ForEach(model.groups) { group in
+                    ForEach(groups) { group in
                         Section {
                             if let error = group.error {
                                 Text(error).font(.caption).foregroundStyle(.red)
@@ -191,10 +212,13 @@ struct TrashListView: View {
                 }
             }
         }
-        .navigationTitle("Trash")
-        .toolbar {
-            ToolbarItem {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            LibraryListFooter {
+                if model.isLoading, model.hasLoaded { ProgressView().controlSize(.mini) }
+                Spacer()
                 Button("Reload", systemImage: "arrow.clockwise") { Task { await model.load(appState) } }
+                    .labelStyle(.iconOnly)
+                    .help("Reload")
                     .disabled(model.isLoading)
             }
         }

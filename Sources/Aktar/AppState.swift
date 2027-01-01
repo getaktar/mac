@@ -72,6 +72,9 @@ final class AppState {
         textIndex.start()
         transcripts.start()
         linkHealth = LinkHealthMonitor(repository: repository, destinations: destinationStore)
+        // A file uploaded again fixes its link; the next check has the last word.
+        let linkHealth = linkHealth
+        repository.onReplaced = { linkHealth.forget($0) }
         linkHealth.start()
         finderIndex.start()
         widgets = WidgetSnapshotWriter(repository: repository, destinations: destinationStore)

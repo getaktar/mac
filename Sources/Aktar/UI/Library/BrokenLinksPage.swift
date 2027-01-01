@@ -4,12 +4,17 @@ import SwiftUI
 /// fix per reason; links set aside sit in their own group.
 struct BrokenLinksPage: View {
     let rows: [LibraryRow]
+    /// The window's search left some links out.
+    let isSearching: Bool
+    let clearSearch: () -> Void
     let zoom: (UploadRecord) -> Void
     let menu: (UploadRecord) -> AnyView
     @Environment(AppState.self) private var appState
     @AppStorage(LinkHealthMonitor.defaultsKey) private var checksDaily = true
     @State private var bucketCheck: BucketCheckRequest?
     @State private var problem: String?
+    /// The widest pair of buttons, in the app's language.
+    @State private var actionsWidth: CGFloat = 230
 
     private var monitor: LinkHealthMonitor { appState.linkHealth }
 
@@ -52,7 +57,9 @@ struct BrokenLinksPage: View {
                 .padding(14)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: AktarRadius.card))
 
-                if broken.isEmpty {
+                if broken.isEmpty, ignored.isEmpty, isSearching, !monitor.brokenIDs.isEmpty {
+                    LibraryAltEmptyView(title: "Nothing to show", message: "No uploads match the search.", actionTitle: "Clear Search", action: clearSearch)
+                } else if broken.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "checkmark.circle").font(.system(size: 30, weight: .light)).foregroundStyle(AktarColor.successIcon)
                         Text("No broken links").font(.headline)
@@ -80,6 +87,19 @@ struct BrokenLinksPage: View {
                 }
             }
             .padding(20)
+        }
+        .background {
+            if let first = (broken.first ?? ignored.first)?.record {
+                ZStack {
+                    ForEach(Self.allActions, id: \.self) { kind in
+                        HStack(spacing: 8) { actions(kind, first) }
+                    }
+                    Button("Stop Ignoring") {}
+                }
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionsWidth = $0 }
+                .hidden()
+            }
         }
         .sheet(item: $bucketCheck) { request in
             BucketCheckView(config: request.config, credentials: request.credentials)
@@ -120,7 +140,7 @@ struct BrokenLinksPage: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: 110, maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 Label(ignoredGroup ? String(localized: "Deleted on purpose") : reason(entry), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(AktarColor.warning)
@@ -130,15 +150,18 @@ struct BrokenLinksPage: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .frame(width: 240, alignment: .leading)
+            .frame(minWidth: 150, maxWidth: 230, alignment: .leading)
             HStack(spacing: 8) {
                 if ignoredGroup {
                     Button("Stop Ignoring") { monitor.stopIgnoring(record.id) }
                 } else {
-                    actions(record, entry: entry)
+                    actions(ActionKind(entry?.state), record)
                 }
             }
-            .frame(minWidth: 200, alignment: .trailing)
+            .fixedSize()
+            // The same in every row, so the reasons line up whatever the
+            // buttons say.
+            .frame(width: actionsWidth, alignment: .trailing)
         }
         .padding(14)
         .opacity(ignoredGroup ? 0.7 : 1)
@@ -167,26 +190,43 @@ struct BrokenLinksPage: View {
         return record.destinationName
     }
 
+    /// Which pair of buttons a link gets.
+    private enum ActionKind: Hashable {
+        case uploadAgain, checkBucket, retry
+
+        init(_ state: LinkHealth.State?) {
+            switch state {
+            case .notFound: self = .uploadAgain
+            case .forbidden: self = .checkBucket
+            default: self = .retry
+            }
+        }
+    }
+
+    private static let allActions: [ActionKind] = [.uploadAgain, .checkBucket, .retry]
+
     @ViewBuilder
-    private func actions(_ record: UploadRecord, entry: LinkHealthMonitor.Entry?) -> some View {
-        switch entry?.state {
-        case .notFound:
+    private func actions(_ kind: ActionKind, _ record: UploadRecord) -> some View {
+        switch kind {
+        case .uploadAgain:
+            // The row goes once the new file is up, not when it's picked.
             Button("Upload Again\u{2026}", systemImage: "arrow.up") {
                 ReplaceFile.replace(record, using: appState.uploadManager)
-                monitor.forget(record.id)
             }
             .buttonStyle(.borderedProminent)
             Button("Remove") {
                 appState.uploadManager.removeFromHistory(record)
                 monitor.forget(record.id)
             }
-        case .forbidden:
+        case .checkBucket:
             Button("Check Bucket\u{2026}") { openBucketCheck(record) }
                 .buttonStyle(.borderedProminent)
             Button("Ignore") { monitor.ignore(record.id) }
-        default:
-            Button("Retry") { Task { await monitor.run() } }
-                .disabled(monitor.isRunning)
+        case .retry:
+            let isChecking = monitor.rechecking.contains(record.id)
+            Button("Retry") { Task { await monitor.recheck(record) } }
+                .disabled(isChecking || monitor.isRunning)
+                .overlay { if isChecking { ProgressView().controlSize(.mini) } }
             Button("Ignore") { monitor.ignore(record.id) }
         }
     }

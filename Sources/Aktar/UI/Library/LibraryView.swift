@@ -89,12 +89,15 @@ private struct LibraryWindow: View {
     @State private var source: LibrarySource? = .history
     @State private var browserCache = BucketBrowserCache()
     @State private var selectedRequestID: String?
+    @State private var selectedGalleryID: UUID?
     @State private var trashModel = TrashModel()
+    @State private var statisticsKept = StatisticsKept()
     @FocusState private var isSearchFocused: Bool
     @State private var actions = LibraryActions()
     @State private var searchCache = SearchCache()
     @State private var rowCache = LibraryRows()
     @State private var lists = ListCache()
+    @State private var rowHost = HistoryRowHost()
     @State private var tagsExpanded = true
     @State private var showsSearchHelp = false
     /// Rename, merge and delete of a tag or collection.
@@ -106,7 +109,8 @@ private struct LibraryWindow: View {
     /// This window's layout; a new window starts with the default.
     @SceneStorage("libraryLayout") private var sceneLayout: String?
     @AppStorage(LibraryLayout.defaultKey) private var defaultLayout = LibraryLayout.standard.rawValue
-    @State private var alternateColumns: NavigationSplitViewVisibility = .all
+    @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var widthHolder = WindowWidthHolder()
     @State private var columnsModel = LibraryColumnsModel()
     /// Below `narrowWidth` the toolbar's View button drops its title (the
     /// toolbar's other buttons are icons already; Upload, the main action,
@@ -115,15 +119,7 @@ private struct LibraryWindow: View {
     private nonisolated static let narrowWidth: CGFloat = 1040
 
     var body: some View {
-        Group {
-            if source == .statistics {
-                statisticsSplit
-            } else if showsStandardLayout && source != .brokenLinks {
-                standardSplit
-            } else {
-                alternateSplit
-            }
-        }
+        shell
         .frame(minWidth: 860, minHeight: 500)
         .onGeometryChange(for: Bool.self) { $0.size.width < Self.narrowWidth } action: { isNarrow = $0 }
         .background(hiddenShortcuts)
@@ -194,56 +190,156 @@ private struct LibraryWindow: View {
         }
     }
 
-    private var standardSplit: some View {
-        NavigationSplitView {
+    /// One split view, toolbar and search field for every page and layout:
+    /// only what's next to the sidebar changes. A split view for each kind
+    /// of page made the window build its sidebar and toolbar again with
+    /// every switch, which could take a third of a second.
+    @ViewBuilder
+    private var shell: some View {
+        let split = NavigationSplitView(columnVisibility: $columns) {
             sourceList
                 .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
-        } content: {
-            Group {
-                if let browser = currentBrowser {
-                    BucketListView(model: browser, actions: actions)
-                } else if source == .requests {
-                    RequestsListView(selection: $selectedRequestID)
-                } else if source == .trash {
-                    TrashListView(model: trashModel)
-                } else if source == .galleries {
-                    GalleriesView { ids in selectUploads(ids) }
-                } else {
-                    sidebar
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
-            if let browser = currentBrowser {
-                BucketDetailView(model: browser)
-            } else if source == .galleries {
-                Text("Right-click a gallery for its link and more.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if source == .trash {
-                TrashDetailView(model: trashModel)
-            } else if source == .requests {
-                if let selectedRequestID {
-                    RequestDetailView(requestID: selectedRequestID)
-                } else {
-                    NoSelectionView()
+            pageContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle(pageTitle)
+                .navigationSubtitle(pageSubtitle)
+                .searchable(text: pageSearch, placement: .toolbar, prompt: currentBrowser == nil ? Text("Search uploads") : Text("Search bucket"))
+                .searchSuggestions { searchSuggestions }
+                .toolbar {
+                    // An item for each form: one that changes form keeps its
+                    // old width, and the name runs into the next button.
+                    if isNarrow {
+                        ToolbarItem { LibraryLayoutMenu(layout: layoutBinding, compact: true) }
+                    } else {
+                        ToolbarItem { LibraryLayoutMenu(layout: layoutBinding) }
+                    }
+                    ToolbarItem {
+                        Button("Upload", systemImage: "plus") { chooseAndUpload() }
+                            .help(currentBrowser == nil ? LocalizedStringKey("Upload") : LocalizedStringKey("Upload to This Folder"))
+                    }
+                    ToolbarItem {
+                        SyncStatusButton()
+                    }
                 }
-            } else {
-                detail
+        }
+        .background(WindowWidthHolder.Reader(holder: widthHolder))
+        .onChange(of: hidesSidebar, initial: true) { _, hides in
+            if !hides, columns == .detailOnly { widthHolder.hold() }
+            columns = hides ? .detailOnly : .all
+        }
+
+        if #available(macOS 15, *) {
+            split.searchFocused($isSearchFocused)
+        } else {
+            split
+        }
+    }
+
+    /// What's next to the sidebar.
+    private enum Page {
+        /// A list with its details.
+        case history, bucket, requests, trash, galleries
+        /// One view over the whole width.
+        case layout, brokenLinks, statistics
+    }
+
+    private var page: Page {
+        switch source {
+        case .bucket: .bucket
+        case .requests: .requests
+        case .trash: .trash
+        case .galleries: .galleries
+        case .statistics: .statistics
+        case .brokenLinks: .brokenLinks
+        case .history, .starred, .collection, .tag, nil: shownLayout == .standard ? .history : .layout
+        }
+    }
+
+    @ViewBuilder
+    private var pageContent: some View {
+        switch page {
+        case .statistics:
+            StatisticsView(kept: statisticsKept) { id in selectUploads([id]) }
+        case .brokenLinks:
+            BrokenLinksPage(rows: searchedList.rows, isSearching: !searchText.isEmpty, clearSearch: { searchText = "" },
+                            zoom: { zoomedRecord = $0 }, menu: { record in AnyView(OnOpenMenu { contextMenuContent(for: record) }) })
+        case .layout:
+            layoutContent
+        case .history where records.isEmpty && !hasActiveJobs && source == .history:
+            EmptyLibraryView { chooseAndUpload() }
+        case .history, .bucket, .requests, .trash, .galleries:
+            LibraryListDetail {
+                pageList
+            } detail: {
+                pageDetail
             }
         }
     }
 
-    /// Statistics fills the whole window next to the sidebar; a middle
-    /// column would only squeeze its cards.
-    private var statisticsSplit: some View {
-        NavigationSplitView {
-            sourceList
-                .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
-        } detail: {
-            StatisticsView { id in selectUploads([id]) }
+    @ViewBuilder
+    private var pageList: some View {
+        if let browser = currentBrowser {
+            BucketListView(model: browser, actions: actions)
+        } else if source == .requests {
+            RequestsListView(selection: $selectedRequestID)
+        } else if source == .trash {
+            TrashListView(model: trashModel)
+        } else if source == .galleries {
+            GalleriesView(selection: $selectedGalleryID) { ids in selectUploads(ids) }
+        } else {
+            historyList
         }
     }
+
+    @ViewBuilder
+    private var pageDetail: some View {
+        if let browser = currentBrowser {
+            BucketDetailView(model: browser)
+        } else if source == .requests {
+            if let selectedRequestID {
+                RequestDetailView(requestID: selectedRequestID)
+                    .id(selectedRequestID)
+            } else {
+                Color.clear
+            }
+        } else if source == .trash {
+            TrashDetailView(model: trashModel)
+        } else if source == .galleries {
+            if let gallery = appState.repository.library.galleries().first(where: { $0.id == selectedGalleryID }) {
+                GalleryDetailView(gallery: gallery, selectUploads: { selectUploads($0) }, zoom: { zoomedRecord = $0 })
+                    .id(gallery.id)
+            } else {
+                Color.clear
+            }
+        } else {
+            detail
+        }
+    }
+
+    // MARK: - Search
+
+    /// The one search field: the bucket's search in a bucket, else the
+    /// uploads'. Typing on a page with nothing to search (Statistics,
+    /// Requests) searches History.
+    private var pageSearch: Binding<String> {
+        Binding {
+            if let browser = currentBrowser { return browser.searchText }
+            return showsUploads ? searchText : ""
+        } set: { text in
+            if let browser = currentBrowser {
+                browser.searchText = text
+            } else if showsUploads {
+                searchText = text
+            } else if !text.isEmpty {
+                searchText = text
+                source = .history
+            }
+        }
+    }
+
+    /// The page lists uploads the search can filter.
+    private var showsUploads: Bool { source?.showsHistory ?? true }
 
     // MARK: - Other layouts
 
@@ -251,40 +347,25 @@ private struct LibraryWindow: View {
         LibraryLayout(rawValue: sceneLayout ?? defaultLayout) ?? .standard
     }
 
+    /// Picking a view on a page that has none of its own (Statistics, a
+    /// bucket) shows History in it.
     private var layoutBinding: Binding<LibraryLayout> {
-        Binding(get: { layout }, set: { sceneLayout = $0.rawValue })
+        Binding(get: { page == .history || page == .layout ? shownLayout : layout }, set: { show($0) })
     }
 
-    /// History-shaped layouts give way to the standard one for the
-    /// Library's other pages (a bucket, Requests, Trash, Galleries,
-    /// Statistics), which have screens of their own.
-    private var showsStandardLayout: Bool {
-        layout == .standard || (layout.followsSource && source?.showsHistory != true)
+    private func show(_ layout: LibraryLayout) {
+        sceneLayout = layout.rawValue
+        if page != .history, page != .layout { source = .history }
+        if !layout.followsSource, layout != .standard { source = .history }
     }
 
-    private var alternateSplit: some View {
-        NavigationSplitView(columnVisibility: $alternateColumns) {
-            sourceList
-                .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
-        } detail: {
-            alternateContent
-                .navigationTitle(alternateTitle)
-                .navigationSubtitle(alternateSubtitle)
-                .searchable(text: $searchText, placement: .toolbar, prompt: "Search uploads")
-                .toolbar {
-                    ToolbarItem {
-                        LibraryLayoutMenu(layout: layoutBinding, compact: isNarrow)
-                    }
-                    ToolbarItem {
-                        Button("Upload", systemImage: "plus") { chooseAndUpload() }
-                    }
-                }
-        }
-        .onAppear { alternateColumns = layout.hidesSidebar && source != .brokenLinks ? .detailOnly : .all }
-        .onChange(of: layout) { _, new in
-            alternateColumns = new.hidesSidebar && source != .brokenLinks ? .detailOnly : .all
-        }
+    /// The layouts that look at everything at once show under History; a
+    /// filter of it (Starred, a collection, a tag) opens as the list.
+    private var shownLayout: LibraryLayout {
+        layout.followsSource || source == .history || source == nil ? layout : .standard
     }
+
+    private var hidesSidebar: Bool { page == .layout && layout.hidesSidebar }
 
     private var alternateContext: LibraryAltContext {
         LibraryAltContext(
@@ -314,11 +395,9 @@ private struct LibraryWindow: View {
     }
 
     @ViewBuilder
-    private var alternateContent: some View {
+    private var layoutContent: some View {
         let context = alternateContext
-        if source == .brokenLinks {
-            BrokenLinksPage(rows: allList.rows, zoom: { zoomedRecord = $0 }, menu: { record in AnyView(OnOpenMenu { contextMenuContent(for: record) }) })
-        } else if layout.followsSource, records.isEmpty, !hasActiveJobs {
+        if layout.followsSource, records.isEmpty, !hasActiveJobs {
             LibraryAltEmptyView(title: "No uploads yet", message: "Drop files on this window, or upload them from the menu bar.", actionTitle: "Upload Files\u{2026}") { chooseAndUpload() }
         } else if layout.followsSource, context.rows.isEmpty {
             LibraryAltEmptyView(title: "Nothing to show", message: searchText.isEmpty ? LocalizedStringKey(emptyFilterText) : "No uploads match the search.", actionTitle: searchText.isEmpty ? nil : "Clear Search") { searchText = "" }
@@ -347,7 +426,6 @@ private struct LibraryWindow: View {
             case .overview:
                 LibraryOverviewLayout(context: context, showBrokenLinks: {
                     source = .brokenLinks
-                    sceneLayout = LibraryLayout.standard.rawValue
                 }, showRequests: {
                     source = .requests
                 })
@@ -361,29 +439,40 @@ private struct LibraryWindow: View {
         }
     }
 
-    private var alternateTitle: String {
-        if source == .brokenLinks { return String(localized: "Broken Links") }
-        switch layout {
-        case .board: return String(localized: "Destinations")
-        case .columns: return String(localized: "Buckets")
-        case .collections: return String(localized: "Collections")
-        case .overview: return String(localized: "Overview")
-        case .storage: return String(localized: "Storage")
-        default: break
+    private var pageTitle: String {
+        if let browser = currentBrowser { return browser.destination.name }
+        if page == .layout {
+            switch layout {
+            case .board: return String(localized: "Destinations")
+            case .columns: return String(localized: "Buckets")
+            case .collections: return String(localized: "Collections")
+            case .overview: return String(localized: "Overview")
+            case .storage: return String(localized: "Storage")
+            default: break
+            }
         }
         let snapshot = appState.repository.library.snapshot
         switch source {
         case .starred: return String(localized: "Starred")
         case .brokenLinks: return String(localized: "Broken Links")
+        case .requests: return String(localized: "Requests")
+        case .trash: return String(localized: "Trash")
+        case .galleries: return String(localized: "Galleries")
+        case .statistics: return String(localized: "Statistics")
         case .tag(let id): return snapshot.tag(id)?.name ?? String(localized: "History")
         case .collection(let id): return snapshot.collection(id)?.name ?? String(localized: "History")
-        default: return String(localized: "History")
+        case .history, .bucket, nil: return String(localized: "History")
         }
     }
 
-    private var alternateSubtitle: String {
-        if source == .brokenLinks { return BrokenLinksPage.subtitle(count: brokenCount, lastRun: appState.linkHealth.lastRun) }
-        switch layout {
+    private var pageSubtitle: String {
+        if let browser = currentBrowser { return browser.destination.storageLocation }
+        switch page {
+        case .brokenLinks: return BrokenLinksPage.subtitle(count: brokenCount, lastRun: appState.linkHealth.lastRun)
+        case .requests, .trash, .galleries, .statistics, .bucket: return ""
+        case .history, .layout: break
+        }
+        switch shownLayout {
         case .board: return String(localized: "Uploads in each destination")
         case .columns: return String(localized: "Browse what\u{2019}s actually in storage")
         case .collections:
@@ -418,7 +507,7 @@ private struct LibraryWindow: View {
                 Label("Starred", systemImage: "star")
                     .badge(facts.starred)
                     .tag(LibrarySource.starred)
-                Label("Broken Links", systemImage: "link.badge.plus")
+                Label("Broken Links", systemImage: "exclamationmark.triangle")
                     .badge(brokenCount)
                     .tag(LibrarySource.brokenLinks)
                 Label("Requests", systemImage: "tray.and.arrow.down")
@@ -520,11 +609,14 @@ private struct LibraryWindow: View {
             // Show in Aktar from Finder (docs/checks-and-extras.md, part 5).
             guard let id = notification.object as? UUID else { return }
             source = .history
+            showUploadsInLayout()
             selectedIDs = [id]
         }
         .onChange(of: source) { _, new in
             // Another filter: the selection starts over.
-            if new?.showsHistory == true { selectedIDs.formIntersection(shownList.rows.map(\.id)) }
+            guard new?.showsHistory == true else { return }
+            selectedIDs.formIntersection(shownList.rows.map(\.id))
+            if page == .history { selectFirstIfNeeded() }
         }
     }
 
@@ -574,10 +666,17 @@ private struct LibraryWindow: View {
     /// History with `ids` selected (Select Uploads, Largest Stored Files).
     private func selectUploads(_ ids: [UUID]) {
         source = .history
+        showUploadsInLayout()
         searchText = ""
         destinationFilter = nil
         sourceFilter = nil
         selectedIDs = Set(ids).intersection(allList.rows.map(\.id))
+    }
+
+    /// Overview, Storage map and the like don't show single uploads: to
+    /// select one, the list takes their place.
+    private func showUploadsInLayout() {
+        if !layout.followsSource { sceneLayout = LibraryLayout.standard.rawValue }
     }
 
     private var currentBrowser: BucketBrowserModel? {
@@ -588,50 +687,21 @@ private struct LibraryWindow: View {
 
     // MARK: - History
 
-    @ViewBuilder
-    private var sidebar: some View {
-        Group {
-            if records.isEmpty && !hasActiveJobs && source == .history {
-                EmptyLibraryView { chooseAndUpload() }
-            } else {
-                sidebarList
-            }
-        }
-        .navigationTitle("Library")
-        .toolbar {
-            ToolbarItem {
-                LibraryLayoutMenu(layout: layoutBinding, compact: isNarrow)
-            }
-            ToolbarItem {
-                Button("Upload", systemImage: "plus") { chooseAndUpload() }
-            }
-            ToolbarItem {
-                SyncStatusButton()
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var sidebarList: some View {
-        let list = listBody
-            .searchable(text: $searchText, placement: .sidebar, prompt: "Search uploads")
-            .searchSuggestions { searchSuggestions }
+    private var historyList: some View {
+        listBody
             .onAppear { selectFirstIfNeeded() }
             .onChange(of: allList.version) { selectFirstIfNeeded() }
-
-        if #available(macOS 15, *) {
-            list.searchFocused($isSearchFocused)
-        } else {
-            list
-        }
     }
 
     private var listBody: some View {
-        List(selection: Bindable(selection).ids) {
+        let host = rowHost
+        host.menu = { record in AnyView(contextMenuContent(for: record)) }
+        host.dragPayload = { dragPayload(for: $0) }
+        host.snippet = { textSnippet(for: $0) }
+        let deleting = deletionInFlight
+        let hasWords = !parsedQuery.positiveWords.isEmpty
+        return List(selection: Bindable(selection).ids) {
             ActiveUploadRows()
-            if let chip = filterChip {
-                chip.selectionDisabled()
-            }
             filterRow
                 .selectionDisabled()
             if shownList.rows.isEmpty {
@@ -654,10 +724,10 @@ private struct LibraryWindow: View {
             } else {
                 ForEach(groupedSections) { section in
                     if section.title.isEmpty {
-                        ForEach(section.records) { row in historyRow(row) }
+                        ForEach(section.records) { row in HistoryListRow(row: row, isDeleting: deleting.contains(row.id), showsSnippet: hasWords, host: host) }
                     } else {
                         Section(section.title) {
-                            ForEach(section.records) { row in historyRow(row) }
+                            ForEach(section.records) { row in HistoryListRow(row: row, isDeleting: deleting.contains(row.id), showsSnippet: hasWords, host: host) }
                         }
                     }
                 }
@@ -678,54 +748,14 @@ private struct LibraryWindow: View {
         }
     }
 
-    /// Selecting everything makes the list ask for every row, so nothing is
-    /// worked out here: the row does that itself once it's on screen, and
-    /// its menu when it opens.
-    private func historyRow(_ row: LibraryRow) -> some View {
-        let snippet: ((LibraryRow) -> AttributedString?)? = parsedQuery.positiveWords.isEmpty ? nil : { textSnippet(for: $0) }
-        return HistoryRowView(row: row, isDeleting: deletionInFlight.contains(row.id), snippet: snippet)
-            .contextMenu { OnOpenMenu { contextMenuContent(for: row.record) } }
-            // Drag to a collection in the sidebar: the selection when the row
-            // is part of it.
-            .draggable(dragPayload(for: row))
-    }
-
     private func dragPayload(for row: LibraryRow) -> String {
         guard selectedIDs.contains(row.id), selectedIDs.count > 1 else { return row.id.uuidString }
         return selectedRecords.map(\.id.uuidString).joined(separator: "\n")
     }
 
-    /// "Tag: Bug Report" above a filtered list, with an x back to History.
-    private var filterChip: AnyView? {
-        let snapshot = appState.repository.library.snapshot
-        let label: String
-        switch source {
-        case .starred: label = String(localized: "Starred")
-        case .brokenLinks: label = String(localized: "Broken Links")
-        case .tag(let id): label = String(localized: "Tag: \(snapshot.tag(id)?.name ?? "")")
-        case .collection(let id): label = String(localized: "Collection: \(snapshot.collection(id)?.name ?? "")")
-        default: return nil
-        }
-        return AnyView(
-            HStack(spacing: 6) {
-                Text(verbatim: label).font(.callout)
-                Button { source = .history } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("Show all uploads")
-                Spacer()
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-            .listRowSeparator(.hidden)
-        )
-    }
-
     private var emptyFilterText: String {
         switch source {
         case .starred: String(localized: "Nothing starred yet. Press S to star the selected uploads.")
-        case .brokenLinks: String(localized: "No broken links. Aktar checks the links of the last 90 days once a day; Check Links Now checks them right away.")
         case .tag: String(localized: "No uploads with this tag.")
         case .collection: String(localized: "This collection is empty. Drag uploads here, or use Add to Collection.")
         default: String(localized: "No uploads")
@@ -751,15 +781,6 @@ private struct LibraryWindow: View {
                 }
             }
             Spacer()
-            if source == .brokenLinks {
-                Button(appState.linkHealth.isRunning
-                       ? String(localized: "Checking \(appState.linkHealth.progress.done) of \(appState.linkHealth.progress.total)\u{2026}")
-                       : String(localized: "Check Links Now")) {
-                    Task { await appState.linkHealth.run() }
-                }
-                .disabled(appState.linkHealth.isRunning)
-                .font(.caption)
-            }
             if !folders.isEmpty {
                 Menu(sourceFilterLabel) {
                     Button("All Sources") { sourceFilter = nil }
@@ -1079,7 +1100,7 @@ private struct LibraryWindow: View {
             Button("") { isSearchFocused = true }
                 .keyboardShortcut("f", modifiers: [.command])
             ForEach(LibraryLayout.allCases.filter { $0.shortcutKey != nil }) { option in
-                Button("") { sceneLayout = option.rawValue }
+                Button("") { show(option) }
                     .keyboardShortcut(KeyEquivalent(option.shortcutKey!), modifiers: [.command])
             }
             CopySelectedShortcut(selection: selection, isOff: isSearchFocused) { id in
@@ -1096,7 +1117,10 @@ private struct LibraryWindow: View {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        if panel.runModal() == .OK {
+        guard panel.runModal() == .OK else { return }
+        if let browser = currentBrowser {
+            browser.upload(panel.urls, source: .filePicker, using: appState.uploadManager)
+        } else {
             let inputs = panel.urls.map {
                 UploadInput(fileURL: $0, originalFilename: $0.lastPathComponent, source: .filePicker)
             }
@@ -1197,7 +1221,36 @@ private struct LibraryWindow: View {
     }
 }
 
-// MARK: - Sidebar rows
+// MARK: - History rows
+
+/// What a row asks the window for, and only once it's on screen or its menu
+/// opens. An object, so a row holds one reference: a closure per row would
+/// keep a copy of the whole window in each, and a click in the list goes
+/// over every row.
+@MainActor
+private final class HistoryRowHost {
+    var menu: (UploadRecord) -> AnyView = { _ in AnyView(EmptyView()) }
+    var dragPayload: (LibraryRow) -> String = { $0.id.uuidString }
+    /// The image text line that matched the search.
+    var snippet: (LibraryRow) -> AttributedString? = { _ in nil }
+}
+
+/// A row of the list. Selecting everything makes the list ask for every
+/// row, so nothing is worked out before its body runs.
+private struct HistoryListRow: View {
+    let row: LibraryRow
+    let isDeleting: Bool
+    let showsSnippet: Bool
+    let host: HistoryRowHost
+
+    var body: some View {
+        HistoryRowView(row: row, isDeleting: isDeleting, snippet: showsSnippet ? host.snippet : nil)
+            .contextMenu { OnOpenMenu { host.menu(row.record) } }
+            // Drag to a collection in the sidebar: the selection when the row
+            // is part of it.
+            .draggable(host.dragPayload(row))
+    }
+}
 
 private struct HistoryRowView: View {
     let row: LibraryRow
@@ -1236,11 +1289,8 @@ private struct HistoryRowView: View {
                         Image(systemName: "note.text").font(.caption2).foregroundStyle(.secondary)
                             .help(String(note.prefix(200)))
                     }
-                    ForEach(tags.prefix(3), id: \.id) { tag in
-                        TagChip(name: tag.name, color: tag.color)
-                    }
-                    if tags.count > 3 {
-                        Text(verbatim: "+\(tags.count - 3)").font(.caption2).foregroundStyle(.secondary)
+                    if !tags.isEmpty {
+                        TagDots(tags: tags).fixedSize()
                     }
                 }
                 if let snippet = snippet?(row) {
@@ -1979,6 +2029,7 @@ private struct UploadDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
+                actionBar
                 preview
                 if let deletionError {
                     deletionErrorBanner(deletionError)
@@ -2004,7 +2055,6 @@ private struct UploadDetailView: View {
             .padding(24)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .toolbar { toolbarContent }
         .task(id: record.id) {
             guard !record.isEncrypted else { return }
             if readsBucket {
@@ -2374,9 +2424,10 @@ private struct UploadDetailView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
-        ToolbarItemGroup {
+    /// In the details and not in the toolbar: there, each selected upload
+    /// made the window lay its toolbar out again.
+    private var actionBar: some View {
+        HStack(spacing: 8) {
             // A used-up own link is offered nowhere (docs/aktar-edge.md, E2).
             if !ownLinkUsedUp {
                 Button {
@@ -2384,66 +2435,76 @@ private struct UploadDetailView: View {
                 } label: {
                     Label(justCopiedURL ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy URL"), systemImage: justCopiedURL ? "checkmark" : "doc.on.doc")
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(AktarColor.signal)
             }
             Menu {
-                if !ownLinkUsedUp {
-                    // With the short link when the upload has one.
-                    Menu("Copy As") {
-                        Button("Markdown") {
-                            ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown))
-                        }
-                        Button("HTML") {
-                            ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .html))
-                        }
-                        Button("Custom") {
-                            ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .custom))
-                        }
-                    }
-                    RecordShortLinkMenuItems(record: record)
-                }
-                Button("Copy Object Key") { ClipboardService.copy(record.objectKey) }
-                if !ownLinkUsedUp {
-                    RecordTemporaryLinkMenu(record: record)
-                    RecordLimitedLinkMenuItem(record: record)
-                    Button("Show QR Code") {
-                        QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
-                    }
-                    Divider()
-                    Button("Open in Browser") {
-                        if let url = record.shareURL { NSWorkspace.shared.open(url) }
-                    }
-                }
-                Divider()
-                if notHere {
-                    Button("Replace File\u{2026}") {}.disabled(true)
-                    Text(NotHereNotice.text(record, sync: appState.sync))
-                } else {
-                    if appState.destinationStore.canAddressByKey(record) {
-                        Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
-                        if CaptureCenter.shared.canEditAgain(record) {
-                            Button("Edit Again\u{2026}") { CaptureCenter.shared.editAgain(record) }
-                        }
-                        if GIFTasks.canConvert(record) {
-                            Button("Convert to GIF") { GIFTasks.shared.convertAndUpload(record, appState: appState) }
-                        }
-                    }
-                    PageLinkMenuItem(record: record)
-                    EditGalleryMenuItem(record: record)
-                    TranscriptMenuItems(record: record)
-                }
-                Divider()
-                if isDeleting {
-                    Label("Deleting\u{2026}", systemImage: "hourglass")
-                } else if notHere {
-                    Button("Delete Remote File\u{2026}", role: .destructive) {}.disabled(true)
-                } else if appState.destinationStore.canDeleteRemotely(record) {
-                    Button("Delete Remote File\u{2026}", role: .destructive, action: requestRemoteDeletion)
-                }
-                Button("Remove from History", role: .destructive, action: removeFromHistory)
+                OnOpenMenu { actionItems }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
         }
+    }
+
+    @ViewBuilder
+    private var actionItems: some View {
+        if !ownLinkUsedUp {
+            // With the short link when the upload has one.
+            Menu("Copy As") {
+                Button("Markdown") {
+                    ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .markdown))
+                }
+                Button("HTML") {
+                    ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .html))
+                }
+                Button("Custom") {
+                    ClipboardService.copy(appState.uploadManager.formattedLink(for: record, mode: .custom))
+                }
+            }
+            RecordShortLinkMenuItems(record: record)
+        }
+        Button("Copy Object Key") { ClipboardService.copy(record.objectKey) }
+        if !ownLinkUsedUp {
+            RecordTemporaryLinkMenu(record: record)
+            RecordLimitedLinkMenuItem(record: record)
+            Button("Show QR Code") {
+                QRCodeWindowController.shared.show(for: record, uploadManager: appState.uploadManager)
+            }
+            Divider()
+            Button("Open in Browser") {
+                if let url = record.shareURL { NSWorkspace.shared.open(url) }
+            }
+        }
+        Divider()
+        if notHere {
+            Button("Replace File\u{2026}") {}.disabled(true)
+            Text(NotHereNotice.text(record, sync: appState.sync))
+        } else {
+            if appState.destinationStore.canAddressByKey(record) {
+                Button("Replace File\u{2026}") { ReplaceFile.replace(record, using: appState.uploadManager) }
+                if CaptureCenter.shared.canEditAgain(record) {
+                    Button("Edit Again\u{2026}") { CaptureCenter.shared.editAgain(record) }
+                }
+                if GIFTasks.canConvert(record) {
+                    Button("Convert to GIF") { GIFTasks.shared.convertAndUpload(record, appState: appState) }
+                }
+            }
+            PageLinkMenuItem(record: record)
+            EditGalleryMenuItem(record: record)
+            TranscriptMenuItems(record: record)
+        }
+        Divider()
+        if isDeleting {
+            Label("Deleting\u{2026}", systemImage: "hourglass")
+        } else if notHere {
+            Button("Delete Remote File\u{2026}", role: .destructive) {}.disabled(true)
+        } else if appState.destinationStore.canDeleteRemotely(record) {
+            Button("Delete Remote File\u{2026}", role: .destructive, action: requestRemoteDeletion)
+        }
+        Button("Remove from History", role: .destructive, action: removeFromHistory)
     }
 }
 
@@ -2569,7 +2630,8 @@ private struct MultiSelectionDetailView: View {
                 .padding(.vertical, 4)
             }
 
-            HStack {
+            // Onto a second line in a narrow window, never cut.
+            FlowLayout(spacing: 8) {
                 // A used-up own link is skipped; all of them used up says so.
                 Button("Copy URLs") { actions.copyLinks(records) }
                 Button("Copy Markdown") { actions.copyLinks(records, markdown: true) }

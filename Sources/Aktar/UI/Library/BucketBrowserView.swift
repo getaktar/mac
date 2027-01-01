@@ -35,15 +35,12 @@ struct BucketListView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 statusBar
             }
-            .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search bucket")
             .task(id: SearchTrigger(text: model.searchText, scope: model.searchScope, generation: model.searchGeneration)) {
                 // Wait for a pause in typing before listing anything.
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
                 await model.runSearch()
             }
-            .navigationTitle(model.destination.name)
-            .toolbar { toolbarContent }
             // Keyed on the model, not onAppear: changing the destination's
             // settings swaps in a new model under the same view, which then
             // has to list the bucket too.
@@ -276,7 +273,9 @@ struct BucketListView: View {
             Text(statusText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Spacer()
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            folderActions
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -311,17 +310,16 @@ struct BucketListView: View {
         return ""
     }
 
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
-        ToolbarItemGroup {
+    /// Under the list and not in the window's toolbar, which stays the
+    /// same on every page: changing its items makes the window lay it out
+    /// again each time a page opens.
+    private var folderActions: some View {
+        HStack(spacing: 10) {
             Button("Enclosing Folder", systemImage: "arrow.turn.left.up") {
                 if let parent = model.parentPrefix { model.open(parent) }
             }
             .disabled(model.parentPrefix == nil)
             .help("Enclosing Folder")
-
-            Button("Upload to This Folder", systemImage: "plus") { chooseAndUpload() }
-                .help("Upload to This Folder")
 
             Button("New Folder", systemImage: "folder.badge.plus") {
                 newFolderName = ""
@@ -340,6 +338,9 @@ struct BucketListView: View {
                 .help("Clean Up\u{2026}")
             }
         }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .fixedSize()
     }
 
     // MARK: - Search
@@ -413,14 +414,6 @@ struct BucketListView: View {
     private func locationText(forFolder folder: String) -> String {
         let parent = BucketBrowserModel.parent(ofFolder: folder)
         return parent.isEmpty ? model.destination.storageRootName : String(parent.dropLast())
-    }
-
-    private func chooseAndUpload() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        guard panel.runModal() == .OK else { return }
-        model.upload(panel.urls, source: .filePicker, using: appState.uploadManager)
     }
 }
 
@@ -709,6 +702,7 @@ private struct BucketObjectDetailView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
+                actionBar
                 preview
                 linkSection
                 VStack(alignment: .leading, spacing: 10) {
@@ -748,28 +742,6 @@ private struct BucketObjectDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .task(id: object.key) { previewURL = await model.previewURL(for: object.key) }
-        .toolbar {
-            ToolbarItemGroup {
-                Button {
-                    copyURL()
-                } label: {
-                    Label(justCopiedURL ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy URL"), systemImage: justCopiedURL ? "checkmark" : "doc.on.doc")
-                        .labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(AktarColor.signal)
-                Menu {
-                    BucketObjectMenuItems(model: model, object: object) {
-                        moveTarget = object.key
-                        isMoving = true
-                    } requestDeletion: {
-                        isConfirmingDeletion = true
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-            }
-        }
         .alert(
             String(localized: "Delete \u{201C}\(object.name)\u{201D} from \(model.destination.name)?"),
             isPresented: $isConfirmingDeletion
@@ -792,6 +764,32 @@ private struct BucketObjectDetailView: View {
         }
         .shortLinkMoveWarning($pendingMove) { move in
             Task { await model.move(move.object, to: move.target, repository: appState.repository, shortLinks: appState.uploadManager.shortLinks) }
+        }
+    }
+
+    private var actionBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                copyURL()
+            } label: {
+                Label(justCopiedURL ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy URL"), systemImage: justCopiedURL ? "checkmark" : "doc.on.doc")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(AktarColor.signal)
+            Menu {
+                BucketObjectMenuItems(model: model, object: object) {
+                    moveTarget = object.key
+                    isMoving = true
+                } requestDeletion: {
+                    isConfirmingDeletion = true
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
         }
     }
 

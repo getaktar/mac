@@ -150,6 +150,15 @@ enum LinkHealth {
 
     // MARK: - Runs
 
+    /// A run's results with what changed while it ran: an entry that isn't
+    /// what it was when the run started (`previous`) keeps its `current`
+    /// value, or stays away when it's gone.
+    static func merging<ID: Hashable, Entry: Equatable>(_ updated: [ID: Entry], previous: [ID: Entry], current: [ID: Entry]) -> [ID: Entry] {
+        var merged = updated
+        for id in Set(previous.keys).union(current.keys) where previous[id] != current[id] { merged[id] = current[id] }
+        return merged
+    }
+
     /// The state to keep: `unchanged` keeps the previous one.
     static func resolved(previous: State?, current: State) -> State? {
         current == .unchanged ? previous : current

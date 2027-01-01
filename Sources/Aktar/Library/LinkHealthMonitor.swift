@@ -4,7 +4,7 @@ import Security
 import SwiftData
 
 /// Link health (docs/checks-and-extras.md, part 2): once a day while Aktar
-/// runs (and from Check Links Now), every shared link of the last 90 days
+/// runs (and from Check Now), every shared link of the last 90 days
 /// gets one request; links that stopped working are marked in the
 /// Library and announced once. Nothing is sent anywhere but the links
 /// themselves.
@@ -37,6 +37,8 @@ final class LinkHealthMonitor {
     private(set) var isRunning = false
     private(set) var lastRun: Date? = UserDefaults.standard.object(forKey: lastRunKey) as? Date
     private(set) var progress: (done: Int, total: Int) = (0, 0)
+    /// Links being checked on their own (Retry).
+    private(set) var rechecking: Set<UUID> = []
 
     @ObservationIgnored private let repository: UploadRepository
     @ObservationIgnored private let destinations: DestinationStore
@@ -136,26 +138,61 @@ final class LinkHealthMonitor {
         let shortLinks = Dictionary(grouping: (try? repository.modelContext.fetch(FetchDescriptor<ShortLink>())) ?? [], by: \.uploadID)
         var result: [Target] = []
         for record in records {
-            guard let destination = destinations.destination(for: record),
-                  // A temporary link was copied: it isn't kept, and it's
-                  // expected to stop.
-                  destination.temporaryLink == nil,
-                  // A limited link (docs/aktar-edge.md, E2): checking it
-                  // could use up a download, and it's meant to stop.
-                  !record.isEdgeLimited,
-                  // Deleted by Delete after: expected too.
-                  record.expiresAt.map({ $0 > now }) ?? true else { continue }
-            let link = record.shareURL
-            guard LinkHealth.isChecked(uploadedAt: record.createdAt, deleted: record.remoteDeletedAt != nil,
-                                       link: link?.absoluteString, linkExpiresAt: nil, now: now),
-                  let link else { continue }
-            let short = shortLinks[record.id].flatMap { ShortLinkRules.active($0) }
-            result.append(Target(id: record.id, name: record.localFilename, link: link,
-                                 shortLink: short?.url, shortTarget: short.flatMap { URL(string: $0.targetUrl) },
-                                 throughEdge: destination.edge != nil))
+            guard let target = target(for: record, uploadedAt: record.createdAt, shortLinks: shortLinks[record.id] ?? [], now: now) else { continue }
+            result.append(target)
             if result.count == LinkHealth.maxPerRun { break }
         }
         return result
+    }
+
+    /// What to ask for one upload's link, or nil when it isn't checked.
+    private func target(for record: UploadRecord, uploadedAt: Date, shortLinks: [ShortLink], now: Date) -> Target? {
+        guard let destination = destinations.destination(for: record),
+              // A temporary link was copied: it isn't kept, and it's
+              // expected to stop.
+              destination.temporaryLink == nil,
+              // A limited link (docs/aktar-edge.md, E2): checking it
+              // could use up a download, and it's meant to stop.
+              !record.isEdgeLimited,
+              // Deleted by Delete after: expected too.
+              record.expiresAt.map({ $0 > now }) ?? true else { return nil }
+        guard let link = record.shareURL,
+              LinkHealth.isChecked(uploadedAt: uploadedAt, deleted: record.remoteDeletedAt != nil,
+                                   link: link.absoluteString, linkExpiresAt: nil, now: now) else { return nil }
+        let short = ShortLinkRules.active(shortLinks)
+        return Target(id: record.id, name: record.localFilename, link: link,
+                      shortLink: short?.url, shortTarget: short.flatMap { URL(string: $0.targetUrl) },
+                      throughEdge: destination.edge != nil)
+    }
+
+    /// Checks one link now (Retry on the Broken Links page), however old its
+    /// upload is. The daily run keeps its time.
+    func recheck(_ record: UploadRecord, now: Date = .now) async {
+        let id = record.id
+        guard !rechecking.contains(id) else { return }
+        let shortLinks = (try? repository.modelContext.fetch(FetchDescriptor<ShortLink>(predicate: #Predicate { $0.uploadID == id }))) ?? []
+        guard let target = target(for: record, uploadedAt: now, shortLinks: shortLinks, now: now) else { return }
+        rechecking.insert(id)
+        defer { rechecking.remove(id) }
+        let result = await Probe.check(target.link, shortLink: target.shortLink, shortTarget: target.shortTarget,
+                                       consecutive: entries[id]?.consecutive ?? 0, throughEdge: target.throughEdge)
+        // Removed or uploaded again while it was being checked.
+        guard let old = entries[id], let entry = Self.entry(after: result, previous: old, now: now) else { return }
+        entries[id] = entry
+        save()
+    }
+
+    /// An upload's entry after a check; nil when nothing was learned.
+    private static func entry(after result: Probe.Result, previous old: Entry?, now: Date) -> Entry? {
+        guard !result.offline else { return nil }
+        guard let state = LinkHealth.resolved(previous: old?.state, current: result.outcome.state) else {
+            // Never checked before and no verdict yet: keep the count.
+            return result.transient ? Entry(state: .ok, reason: nil, consecutive: 1, checkedAt: now, brokenSince: nil) : nil
+        }
+        return Entry(
+            state: state, reason: result.outcome.state == .unchanged ? old?.reason : result.outcome.reason,
+            consecutive: result.transient ? (old?.consecutive ?? 0) + 1 : 0,
+            checkedAt: now, brokenSince: state.isBroken ? (old?.brokenSince ?? now) : nil)
     }
 
     /// Checks the links now. Returns how many stopped working in this run.
@@ -181,19 +218,9 @@ final class LinkHealthMonitor {
             for await (target, result) in group {
                 progress.done += 1
                 let old = previous[target.id]
-                if !result.offline {
-                    let state = LinkHealth.resolved(previous: old?.state, current: result.outcome.state)
-                    if let state {
-                        let reason = result.outcome.state == .unchanged ? old?.reason : result.outcome.reason
-                        let broken = state.isBroken
-                        updated[target.id] = Entry(
-                            state: state, reason: reason, consecutive: result.transient ? (old?.consecutive ?? 0) + 1 : 0,
-                            checkedAt: now, brokenSince: broken ? (old?.brokenSince ?? now) : nil)
-                        if broken, old?.isBroken != true { newlyBroken.append(target.name) }
-                    } else if result.transient {
-                        // Never checked before and no verdict yet: keep the count.
-                        updated[target.id] = Entry(state: .ok, reason: nil, consecutive: 1, checkedAt: now, brokenSince: nil)
-                    }
+                if let entry = Self.entry(after: result, previous: old, now: now) {
+                    updated[target.id] = entry
+                    if entry.isBroken, old?.isBroken != true { newlyBroken.append(target.name) }
                 }
                 addNext()
             }
@@ -201,7 +228,8 @@ final class LinkHealthMonitor {
         // Uploads no longer in history lose their entries.
         let known = Set(((try? repository.modelContext.fetch(FetchDescriptor<UploadRecord>())) ?? []).map(\.id))
         updated = updated.filter { known.contains($0.key) }
-        entries = updated
+        // Links fixed, removed or checked on their own meanwhile stay that way.
+        entries = LinkHealth.merging(updated, previous: previous, current: entries)
         save()
         lastRun = now
         UserDefaults.standard.set(now, forKey: Self.lastRunKey)

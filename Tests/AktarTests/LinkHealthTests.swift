@@ -77,4 +77,13 @@ final class LinkHealthTests: XCTestCase {
             XCTAssertEqual(LinkHealth.newlyBroken(previous: previous, current: current), vector["newlyBroken"] as? Int, "\(vector)")
         }
     }
+
+    /// What was fixed, removed or checked on its own while a run went on
+    /// isn't undone by the run's results.
+    func testMergingKeepsWhatChangedDuringARun() {
+        let previous = ["fixed": 1, "rechecked": 1, "same": 1]
+        let updated = ["fixed": 2, "rechecked": 2, "same": 2, "new": 2]
+        XCTAssertEqual(LinkHealth.merging(updated, previous: previous, current: ["rechecked": 5, "same": 1, "added": 5]),
+                       ["rechecked": 5, "same": 2, "new": 2, "added": 5])
+    }
 }

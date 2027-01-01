@@ -179,7 +179,8 @@ struct KindTile: View {
                 let side = min(proxy.size.width, proxy.size.height)
                 VStack(spacing: side * 0.04) {
                     Image(systemName: FileKindIcon.symbolName(for: filename))
-                        .font(.system(size: side * 0.26, weight: .light))
+                        // Without the extension under it the icon has the tile to itself.
+                        .font(.system(size: side * (side > 40 ? 0.26 : 0.5), weight: side > 40 ? .light : .regular))
                         .foregroundStyle(.secondary)
                     if !ext.isEmpty, ext.count <= 5, side > 40 {
                         Text(verbatim: ext)

@@ -583,13 +583,15 @@ struct LibraryCollectionsLayout: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 360), spacing: 22)], alignment: .leading, spacing: 22) {
                     ForEach(snapshot.collections, id: \.id) { collection in card(collection) }
                     Button(action: newCollection) {
-                        VStack(spacing: 8) {
-                            Image(systemName: "plus").font(.title)
-                            Text("New Collection")
-                        }
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
+                        Color.clear
                         .aspectRatio(16 / 10, contentMode: .fit)
+                        .overlay {
+                            VStack(spacing: 8) {
+                                Image(systemName: "plus").font(.title)
+                                Text("New Collection")
+                            }
+                            .foregroundStyle(.secondary)
+                        }
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).foregroundStyle(.secondary))
                         .contentShape(Rectangle())
                     }
@@ -627,6 +629,7 @@ struct LibraryCollectionsLayout: View {
             }
             .aspectRatio(16 / 10, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.1)))
             Text(verbatim: collection.name).font(.headline).lineLimit(1)
             Text(verbatim: subtitle(members))
                 .foregroundStyle(.secondary)
@@ -720,10 +723,12 @@ struct LibraryOverviewLayout: View {
                     }
                     attention(broken)
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .top, spacing: 16) {
                     storage(figures.storage)
                     requests
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
         }
@@ -764,7 +769,7 @@ struct LibraryOverviewLayout: View {
             Text(title).font(.headline)
             content()
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: AktarRadius.card))
         .overlay(RoundedRectangle(cornerRadius: AktarRadius.card).strokeBorder(Color.primary.opacity(0.08)))
@@ -805,7 +810,7 @@ struct LibraryOverviewLayout: View {
         let largest = max(1, sums.first?.bytes ?? 1)
         return card("Storage") {
             if sums.isEmpty { Text("No uploads yet").foregroundStyle(.secondary) }
-            ForEach(Array(sums.prefix(6).enumerated()), id: \.offset) { _, entry in
+            ForEach(Array(sums.enumerated()), id: \.offset) { _, entry in
                 HStack(spacing: 12) {
                     Text(verbatim: entry.name).lineLimit(1).frame(width: 110, alignment: .leading)
                     ProgressView(value: Double(entry.bytes), total: Double(largest)).tint(AktarColor.signal)
@@ -876,7 +881,14 @@ struct LibraryStorageLayout: View {
     static let palette: [Color] = [
         Color(red: 0.07, green: 0.36, blue: 1.0), Color(red: 0.55, green: 0.30, blue: 0.78), Color(red: 0.18, green: 0.64, blue: 0.42),
         Color(red: 0.93, green: 0.50, blue: 0.13), Color(red: 0.85, green: 0.25, blue: 0.45), Color(red: 0.10, green: 0.60, blue: 0.68),
+        Color(red: 0.72, green: 0.58, blue: 0.10), Color(red: 0.52, green: 0.38, blue: 0.28),
     ]
+
+    /// A destination's color: one each for as many as the legend names, and
+    /// gray for the ones it folds into "+N more".
+    static func color(_ index: Int) -> Color {
+        index < palette.count ? palette[index] : Color(red: 0.45, green: 0.47, blue: 0.52)
+    }
 
     private var blocks: [Block] {
         split.value(for: context.list.version) {
@@ -941,7 +953,7 @@ struct LibraryStorageLayout: View {
     }
 
     private func color(_ block: Block) -> Color {
-        let base = Self.palette[block.colorIndex % Self.palette.count]
+        let base = Self.color(block.colorIndex)
         let shade: Double = switch block.kind {
         case .video: 1.0
         case .image: 0.78
@@ -1004,7 +1016,7 @@ struct LibraryStorageLayout: View {
             FlowLayout(spacing: 6) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { _, entry in
                     HStack(spacing: 5) {
-                        RoundedRectangle(cornerRadius: 3).fill(Self.palette[entry.1 % Self.palette.count]).frame(width: 12, height: 12)
+                        RoundedRectangle(cornerRadius: 3).fill(Self.color(entry.1)).frame(width: 12, height: 12)
                         Text(verbatim: entry.0).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180, alignment: .leading).fixedSize()
                     }
                     .padding(.trailing, 8)

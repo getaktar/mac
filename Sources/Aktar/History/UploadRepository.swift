@@ -33,6 +33,8 @@ final class UploadRepository {
     /// Told of every new record with the file the upload was made from
     /// (the Finder extension's index, docs/checks-and-extras.md, part 5).
     var onRecorded: ((UploadRecord, URL) -> Void)?
+    /// A new file is at an upload's key (Replace File, Upload Again).
+    var onReplaced: ((UUID) -> Void)?
 
     @discardableResult
     /// `uploadedFileURL` is the file that was actually sent when it isn't
@@ -100,6 +102,7 @@ final class UploadRepository {
             store.remove(for: record.id)
             if destination.thumbnailMode != .off { store.markUnavailable(record.id) }
         }
+        onReplaced?(record.id)
         return record
     }
 

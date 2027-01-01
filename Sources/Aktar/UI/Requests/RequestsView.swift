@@ -27,19 +27,28 @@ struct RequestsListView: View {
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                let listed = requests.filter(\.isOpen) + requests.filter { !$0.isOpen }
                 List(selection: $selection) {
-                    ForEach(requests.filter(\.isOpen) + requests.filter { !$0.isOpen }) { request in
+                    ForEach(listed) { request in
                         RequestRow(request: request)
                             .tag(request.id)
                     }
                 }
+                // The first one's details rather than an empty pane, also
+                // when the one shown is removed.
+                .onChange(of: listed.map(\.id), initial: true) { _, ids in
+                    if selection.map(ids.contains) != true { selection = ids.first }
+                }
             }
         }
-        .navigationTitle("Requests")
-        .toolbar {
-            ToolbarItem {
-                Button("Request Files\u{2026}", systemImage: "plus") { isCreating = true }
-                    .disabled(!appState.destinationStore.destinations.contains { $0.capabilities.fileRequests })
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // With none yet, the page itself has the button.
+            if !requests.isEmpty {
+                LibraryListFooter {
+                    Button("Request Files\u{2026}", systemImage: "plus") { isCreating = true }
+                        .disabled(!appState.destinationStore.destinations.contains { $0.capabilities.fileRequests })
+                    Spacer()
+                }
             }
         }
         .sheet(isPresented: $isCreating) {
@@ -133,7 +142,8 @@ struct RequestDetailView: View {
                         }
                     }
                     if request.isOpen {
-                        HStack {
+                        // Onto a second line in a narrow window, never cut.
+                        FlowLayout(spacing: 8) {
                             Button(service.checking.contains(request.id) ? LocalizedStringKey("Checking\u{2026}") : LocalizedStringKey("Check Now")) {
                                 Task { lastCheck = await service.check(request) }
                             }

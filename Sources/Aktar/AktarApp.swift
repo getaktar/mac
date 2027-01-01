@@ -58,7 +58,8 @@ enum AktarScenes {
                     .modelContext(appDelegate.appState.repository.modelContext)
             }
         }
-        .windowStyle(.hiddenTitleBar)
+        // The page's name and count are in the title bar, next to the toolbar.
+        .windowToolbarStyle(.unified)
         .defaultSize(width: 1100, height: 680)
         .commands {
             CommandGroup(replacing: .appInfo) {

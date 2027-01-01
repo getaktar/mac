@@ -783,19 +783,30 @@ struct LibraryCalendarLayout: View {
                         }
                     }
                 }
-                HStack {
-                    Button {
-                        context.copyLinks(uploads.map(\.record))
-                    } label: {
-                        Label(uploads.count == 1 ? String(localized: "Copy Link") : String(localized: "Copy \(uploads.count) Links"), systemImage: "doc.on.doc")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button("Make Gallery", systemImage: "square.grid.2x2") { context.actions.requestGallery(uploads.map(\.id)) }
+                // Side by side where both titles fit, else one under the other.
+                ViewThatFits(in: .horizontal) {
+                    HStack { dayActions(uploads) }
+                    VStack(alignment: .leading) { dayActions(uploads) }
                 }
             }
         }
         .padding(20)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    @ViewBuilder
+    private func dayActions(_ uploads: [LibraryRow]) -> some View {
+        Button {
+            context.copyLinks(uploads.map(\.record))
+        } label: {
+            Label(uploads.count == 1 ? String(localized: "Copy Link") : String(localized: "Copy \(uploads.count) Links"), systemImage: "doc.on.doc")
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .buttonStyle(.borderedProminent)
+        Button { context.actions.requestGallery(uploads.map(\.id)) } label: {
+            Label("Make Gallery", systemImage: "square.grid.2x2").lineLimit(1).fixedSize()
+        }
     }
 }
 
