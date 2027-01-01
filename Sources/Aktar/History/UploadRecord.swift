@@ -251,12 +251,19 @@ extension ModelContext {
     /// anything when the history can't be read.
     func mayHaveUploaded(byteSize: Int64, destinationID: UUID) -> Bool {
         let size = Int(byteSize)
-        var descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate {
-            $0.destinationID == destinationID && $0.contentHash != nil && $0.remoteDeletedAt == nil && $0.trashedAt == nil
-                && ($0.byteSize == size || $0.byteSize <= 0)
-        })
-        descriptor.fetchLimit = 1
-        return ((try? fetchCount(descriptor)) ?? 1) > 0
+        // Two short predicates and the rest here: CI's Xcode 26.3 can't
+        // type-check all of it in one.
+        let sameSize = #Predicate<UploadRecord> { record in
+            record.destinationID == destinationID && record.byteSize == size && record.contentHash != nil
+        }
+        let noSize = #Predicate<UploadRecord> { record in
+            record.destinationID == destinationID && record.byteSize <= 0 && record.contentHash != nil
+        }
+        for predicate in [sameSize, noSize] {
+            guard let found = try? fetch(FetchDescriptor<UploadRecord>(predicate: predicate)) else { return true }
+            if found.contains(where: { $0.remoteDeletedAt == nil && $0.trashedAt == nil }) { return true }
+        }
+        return false
     }
 
     /// Of the object at `key`.
