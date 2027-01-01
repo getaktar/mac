@@ -368,6 +368,16 @@ final class SyncDatabase: @unchecked Sendable {
         withLock { run("INSERT OR IGNORE INTO sync_pending (type, id) VALUES (?, ?)", [.text(type), .text(id)]) }
     }
 
+    /// The history isn't the one the parts were applied to: none of them
+    /// counts as applied (`k`), and all wait to be again. What's dirty
+    /// stays dirty.
+    func applyAgain() {
+        transaction {
+            exec("UPDATE sync_parts SET k = NULL WHERE type IN ('record', 'tag', 'collection', 'membership') AND part != 'deleted'")
+            exec("INSERT OR IGNORE INTO sync_pending (type, id) SELECT DISTINCT type, id FROM sync_parts WHERE type IN ('record', 'tag', 'collection', 'membership')")
+        }
+    }
+
     func removePending(type: String, id: String) {
         withLock { run("DELETE FROM sync_pending WHERE type = ? AND id = ?", [.text(type), .text(id)]) }
     }

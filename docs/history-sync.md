@@ -591,6 +591,29 @@ the run stops before anything is stamped, no deletion is written and what was
 merged stays pending. What's missing from a failed read must never look like
 uploads deleted here, since a deletion goes to every other device.
 
+### A history that was replaced
+
+The same goes for a history that isn't the one the parts were applied to. On
+the Mac the history and the sync tables are two files, so one can be lost
+without the other: the history's file is missing or empty and a new one is
+made at launch, or an older copy is put back from a backup. What it lacks
+wasn't deleted here.
+
+- The sync tables keep the history store's own id and the highest row number
+  its uploads ever had (`historyStore`, `historyLastRow` in `sync_state`).
+- Before each comparison they're checked. Another id, or a lower row number:
+  no part counts as applied any more (`k` is cleared) and every record, tag,
+  collection and membership is pending, so the history is made again from
+  the parts. Nothing is stamped as deleted; unsent changes stay unsent. What
+  was deleted in the lost history and not synced yet comes back.
+- No mark kept yet (synced before marks existed): the same when the history
+  has no uploads at all and the parts say it had some.
+- The file is gone or is another one while the app has it open: the run stops
+  like one that can't read the history, until the app is opened again.
+
+Desktop and mobile keep both in one database, so they're lost together and
+the device joins as a new one.
+
 ### Bandwidth
 
 An idle sync is two requests (header with ETag, one listing; WebDAV one

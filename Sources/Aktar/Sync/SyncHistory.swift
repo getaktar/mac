@@ -26,6 +26,51 @@ final class SyncHistory {
     init(modelContext: ModelContext, library: LibraryStore?) {
         self.modelContext = modelContext
         self.library = library
+        openedStore = (try? HistoryStoreMark.read(modelContext.container))?.id
+    }
+
+    // MARK: - A history that was replaced
+
+    /// The store `modelContext` has open, as its file said at launch.
+    private var openedStore: String?
+
+    /// Before the history is compared: is it still the one `db` knows? When
+    /// it isn't (its file was missing or empty at launch, or came back from
+    /// an older backup), what it lacks wasn't deleted here. Every part is
+    /// then applied again, which brings the history back, instead of each
+    /// missing upload going to the other devices as a deletion
+    /// (docs/history-sync.md, "A history that was replaced").
+    ///
+    /// Throws when the file can't be read, or was swapped while it's open:
+    /// what the app has open is then not what the next launch finds.
+    func checkStore(db: SyncDatabase) throws {
+        guard let mark = try HistoryStoreMark.read(modelContext.container) else { return }
+        guard mark.id == openedStore ?? mark.id else { throw CocoaError(.fileReadNoSuchFile) }
+        openedStore = mark.id
+        let replaced: Bool
+        if let id = db.string("historyStore") {
+            replaced = !mark.continues(HistoryStoreMark(id: id, lastRow: db.int("historyLastRow")))
+        } else {
+            // Synced before marks were kept: only an empty history tells.
+            try beforeFetch?(UploadRecord.self)
+            replaced = try modelContext.fetchCount(FetchDescriptor<UploadRecord>()) == 0
+                && db.index(type: "record").values.contains { !$0.deleted && ($0.k["file"] ?? nil) != nil }
+        }
+        db.transaction {
+            if replaced { db.applyAgain() }
+            remember(mark, db: db)
+        }
+    }
+
+    /// After merged uploads went into the history: the rows they got.
+    func rememberStore(db: SyncDatabase) {
+        guard let mark = try? HistoryStoreMark.read(modelContext.container), mark.id == openedStore else { return }
+        db.transaction { remember(mark, db: db) }
+    }
+
+    private func remember(_ mark: HistoryStoreMark, db: SyncDatabase) {
+        if db.string("historyStore") != mark.id { db.set("historyStore", mark.id) }
+        if db.int("historyLastRow") != mark.lastRow { db.set("historyLastRow", mark.lastRow) }
     }
 
     // MARK: - Field mapping

@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In Overview, Storage map, Board and Collections, clicking a page in the
   sidebar opens it.
 - Going back from a view without the sidebar no longer makes the window wider.
+- If this Mac's history file is lost, emptied or put back from an older
+  backup, History Sync brings the history back from what it knows instead of
+  deleting it on your other devices.
 
 ## [0.39.1] - 2027-01-01
 

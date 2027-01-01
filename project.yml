@@ -455,6 +455,7 @@ targets:
       - path: Sources/Aktar/Sync/SyncFormat.swift
       - path: Sources/Aktar/Sync/SyncMerge.swift
       - path: Sources/Aktar/Sync/SyncDatabase.swift
+      - path: Sources/Aktar/Sync/HistoryStoreMark.swift
       - path: Sources/Aktar/Sync/SyncHistory.swift
       - path: Sources/Aktar/Sync/SyncStorage.swift
       - path: Sources/Aktar/Sync/SyncEngine.swift

@@ -356,7 +356,10 @@ final class SyncEngine {
 
         // Local changes first, so an edit made here is stamped before the
         // others' are merged over it.
-        try readingHistory { try history.projectPending(db: db, deviceID: myID) }
+        try readingHistory {
+            try history.checkStore(db: db)
+            try history.projectPending(db: db, deviceID: myID)
+        }
         var context = context()
         do {
             try await history.detectChangesInBackground(&context)
@@ -434,6 +437,7 @@ final class SyncEngine {
         // has arrived since) into the history.
         _ = touched
         try readingHistory { try history.projectPending(db: db, deviceID: myID) }
+        history.rememberStore(db: db)
 
         // 5. Write.
         let ownFiles = folders[myID] ?? DeviceFiles()
