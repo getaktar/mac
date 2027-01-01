@@ -31,7 +31,7 @@ final class SyncHistory {
     // MARK: - Field mapping
 
     /// `file.v`'s fields (docs/history-sync.md, the table under `record`).
-    static let fileFields: [String] = [
+    nonisolated static let fileFields: [String] = [
         "localFilename", "objectKey", "publicURL", "destinationID", "destinationName", "mimeType", "byteSize", "createdAt",
         "expiresAt", "remoteDeletedAt", "replacedAt", "contentHash", "sharePageKey", "sharePageClosed", "trashedAt", "trashKey",
         "encryptionKey", "encryptionSalt", "watchedFolderID", "watchedFolderName", "requestID", "requestTitle", "requestNote",
@@ -39,10 +39,10 @@ final class SyncHistory {
         "transcriptKey", "transcriptLang",
     ]
 
-    static func ms(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+    nonisolated static func ms(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
     static func date(_ ms: Int64) -> Date { Date(timeIntervalSince1970: TimeInterval(ms) / 1000) }
 
-    static func fileValue(_ record: UploadRecord) -> SyncJSON {
+    nonisolated static func fileValue(_ record: UploadRecord) -> SyncJSON {
         var object: [String: SyncJSON] = [
             "localFilename": .string(record.localFilename),
             "objectKey": .string(record.objectKey),
@@ -139,7 +139,7 @@ final class SyncHistory {
         record.transcriptLang = string("transcriptLang")
     }
 
-    static func mirrorCopyValue(_ copy: MirrorCopy) -> SyncJSON {
+    nonisolated static func mirrorCopyValue(_ copy: MirrorCopy) -> SyncJSON {
         var object: [String: SyncJSON] = [
             "destinationId": .string(copy.destinationId),
             "destinationName": .string(copy.destinationName),
@@ -165,17 +165,17 @@ final class SyncHistory {
         )
     }
 
-    static func starValue(_ record: UploadRecord) -> SyncJSON? {
+    nonisolated static func starValue(_ record: UploadRecord) -> SyncJSON? {
         guard record.starredAt != nil || record.starUpdatedAt != nil else { return nil }
         return .bool(record.starredAt != nil)
     }
 
-    static func noteValue(_ record: UploadRecord) -> SyncJSON? {
+    nonisolated static func noteValue(_ record: UploadRecord) -> SyncJSON? {
         guard record.note != nil || record.noteUpdatedAt != nil else { return nil }
         return .string(record.note ?? "")
     }
 
-    static func linkValue(_ link: ShortLink) -> SyncJSON {
+    nonisolated static func linkValue(_ link: ShortLink) -> SyncJSON {
         var object: [String: SyncJSON] = [
             "id": .string(link.id.uuidString),
             "provider": .string(link.provider),
@@ -191,26 +191,26 @@ final class SyncHistory {
         return .object(object)
     }
 
-    static func linksValue(_ links: [ShortLink]) -> SyncJSON {
+    nonisolated static func linksValue(_ links: [ShortLink]) -> SyncJSON {
         .array(links.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }.map(linkValue))
     }
 
-    static func groupInfo(name: String, foldedName: String, createdAt: Date, color: String?) -> SyncJSON {
+    nonisolated static func groupInfo(name: String, foldedName: String, createdAt: Date, color: String?) -> SyncJSON {
         var object: [String: SyncJSON] = ["name": .string(name), "foldedName": .string(foldedName), "createdAt": .int(ms(createdAt))]
         if let color { object["color"] = .string(color) }
         return .object(object)
     }
 
-    static func membershipID(kind: String, groupID: UUID, uploadID: UUID) -> String {
+    nonisolated static func membershipID(kind: String, groupID: UUID, uploadID: UUID) -> String {
         "\(kind):\(groupID.uuidString):\(uploadID.uuidString)"
     }
 
-    static func destinationInfo(_ destination: DestinationConfig) -> SyncJSON {
+    nonisolated static func destinationInfo(_ destination: DestinationConfig) -> SyncJSON {
         ["fp": .string(SyncFingerprint.fingerprint(destination)), "name": .string(destination.name), "kind": .string(SyncFingerprint.kind(of: destination.preset.rawValue))]
     }
 
     /// The hash kept in `k`.
-    static func hash(_ value: SyncJSON) -> String {
+    nonisolated static func hash(_ value: SyncJSON) -> String {
         let digest = SHA256.hash(data: value.canonicalData)
         return Data(digest.prefix(16)).syncHex
     }
@@ -234,109 +234,215 @@ final class SyncHistory {
         var destinations: [DestinationConfig]
     }
 
-    private struct LocalPart {
+    private struct LocalPart: Sendable {
         var type: String
         var id: String
         var name: String
         var value: SyncJSON
         var knownFields: [String]?
+        var hash = ""
+    }
+
+    /// What a pass over the whole history found, as plain values: it can be
+    /// made in the background, in a context of its own.
+    private struct Scan: Sendable {
+        /// The parts whose value isn't the one `k` was made from.
+        var changed: [LocalPart] = []
+        /// Records from before sync: they get this device's id.
+        var withoutOrigin: [UUID] = []
+        /// Tags and collections deleted here.
+        var deletedGroups: [(type: String, id: String)] = []
+        /// In the history before (they have a `k`), and not any more.
+        var missingRecords: [String] = []
+        var indexes: [String: [String: SyncDatabase.Index]] = [:]
+    }
+
+    /// Asked before each fetch; tests throw from it to make one fail.
+    nonisolated(unsafe) var beforeFetch: (@Sendable (any PersistentModel.Type) throws -> Void)?
+
+    private func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) throws -> [T] {
+        try beforeFetch?(T.self)
+        return try modelContext.fetch(descriptor)
     }
 
     /// Stamps every history value that changed here since it was last
     /// written or applied (and every one that has no part yet: the first
     /// sync), marking it dirty. Returns how many parts were stamped.
+    ///
+    /// Throws, with nothing stamped, when any of the history can't be read:
+    /// what's missing from a failed fetch would look deleted, and a deletion
+    /// goes to every other device.
     @discardableResult
-    func detectChanges(_ context: inout Context) -> Int {
+    func detectChanges(_ context: inout Context) throws -> Int {
+        let scan = try Self.scan(modelContext, db: context.db, deviceID: context.deviceID, destinations: context.destinations, beforeFetch: beforeFetch)
+        return try stamp(scan, &context)
+    }
+
+    /// The same, with the history read, compared and hashed in the
+    /// background. That only counts when nothing changed here meanwhile:
+    /// then what was read is what the history holds now, and the stamps are
+    /// the ones `detectChanges` would write. When something did, it's read
+    /// again, and the third time on the main actor. Throws
+    /// `DatabaseChanged` when `context.db` was written to meanwhile (a
+    /// device removed, sync turned off): `context` is out of date then.
+    @discardableResult
+    func detectChangesInBackground(_ context: inout Context) async throws -> Int {
+        let container = modelContext.container
+        let (db, deviceID, destinations, hook) = (context.db, context.deviceID, context.destinations, beforeFetch)
+        for _ in 0..<2 {
+            // The other context only sees what's saved.
+            if modelContext.hasChanges { try modelContext.save() }
+            let saves = SaveCounter(modelContext)
+            let written = db.changeCount
+            let scan = try await Task.detached(priority: .utility) {
+                try Self.scan(ModelContext(container), db: db, deviceID: deviceID, destinations: destinations, beforeFetch: hook)
+            }.value
+            guard db.changeCount == written else { throw DatabaseChanged() }
+            if saves.count == 0, !modelContext.hasChanges { return try stamp(scan, &context) }
+        }
+        return try detectChanges(&context)
+    }
+
+    struct DatabaseChanged: Error {}
+
+    /// Counts a context's saves while it's alive.
+    private final class SaveCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var saves = 0
+        private var observer: NSObjectProtocol?
+
+        init(_ context: ModelContext) {
+            observer = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: context, queue: nil) { [weak self] _ in
+                self?.lock.withLock { self?.saves += 1 }
+            }
+        }
+
+        deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+
+        var count: Int { lock.withLock { saves } }
+    }
+
+    /// Reads all of the history and compares it with what `db` last had.
+    nonisolated private static func scan(_ modelContext: ModelContext, db: SyncDatabase, deviceID: String, destinations: [DestinationConfig],
+                                         beforeFetch: (@Sendable (any PersistentModel.Type) throws -> Void)?) throws -> Scan {
+        func all<T: PersistentModel>(_ type: T.Type) throws -> [T] {
+            try beforeFetch?(type)
+            return try modelContext.fetch(FetchDescriptor<T>())
+        }
+        let records = try all(UploadRecord.self)
+        let links = try all(ShortLink.self)
+        let tags = try all(LibraryTag.self)
+        let collections = try all(LibraryCollection.self)
+        let memberships = try all(LibraryMembership.self)
+
+        var scan = Scan()
+        for type in ["record", "tag", "collection", "membership", "destination"] { scan.indexes[type] = db.index(type: type) }
+        let recordIndex = scan.indexes["record"] ?? [:]
+        func add(_ part: LocalPart) {
+            let index = scan.indexes[part.type]?[part.id]
+            if index?.deleted == true { return }
+            var part = part
+            part.hash = hash(part.value)
+            if let stored = index?.k[part.name], stored == part.hash { return }
+            scan.changed.append(part)
+        }
+
+        let linksByUpload = Dictionary(grouping: links, by: \.uploadID)
+        var liveRecordIDs: Set<String> = []
+        var usedDestinations: Set<UUID> = []
+        for record in records {
+            let id = record.id.uuidString
+            liveRecordIDs.insert(id)
+            usedDestinations.insert(record.destinationID)
+            if recordIndex[id]?.deleted == true { continue }
+            var file = fileValue(record)
+            if record.origin == nil {
+                // Records from before sync are this device's.
+                scan.withoutOrigin.append(record.id)
+                if case .object(var fields) = file {
+                    fields["origin"] = .string(deviceID)
+                    file = .object(fields)
+                }
+            }
+            add(LocalPart(type: "record", id: id, name: "file", value: file, knownFields: fileFields))
+            if let star = starValue(record) { add(LocalPart(type: "record", id: id, name: "star", value: star)) }
+            if let note = noteValue(record) { add(LocalPart(type: "record", id: id, name: "note", value: note)) }
+            let links = linksByUpload[record.id] ?? []
+            if !links.isEmpty || recordIndex[id]?.k["links"] != nil {
+                add(LocalPart(type: "record", id: id, name: "links", value: linksValue(links)))
+            }
+        }
+
+        // Tags and collections.
+        for tag in tags {
+            let id = tag.id.uuidString
+            if tag.deletedAt != nil { scan.deletedGroups.append(("tag", id)); continue }
+            add(LocalPart(type: "tag", id: id, name: "info", value: groupInfo(name: tag.name, foldedName: tag.foldedName, createdAt: tag.createdAt, color: tag.color), knownFields: ["name", "foldedName", "createdAt", "color"]))
+        }
+        for collection in collections {
+            let id = collection.id.uuidString
+            if collection.deletedAt != nil { scan.deletedGroups.append(("collection", id)); continue }
+            add(LocalPart(type: "collection", id: id, name: "info", value: groupInfo(name: collection.name, foldedName: collection.foldedName, createdAt: collection.createdAt, color: nil), knownFields: ["name", "foldedName", "createdAt"]))
+        }
+        for membership in memberships {
+            let id = membershipID(kind: membership.kind, groupID: membership.groupID, uploadID: membership.uploadID)
+            add(LocalPart(type: "membership", id: id, name: "state", value: ["removed": .bool(membership.removedAt != nil)], knownFields: ["removed"]))
+        }
+
+        // The directory: this Mac's destinations that have records.
+        for destination in destinations where usedDestinations.contains(destination.id) {
+            add(LocalPart(type: "destination", id: destination.id.uuidString, name: "info", value: destinationInfo(destination), knownFields: ["fp", "name", "kind"]))
+        }
+
+        for (id, index) in recordIndex where !index.deleted && !liveRecordIDs.contains(id) {
+            guard let fileK = index.k["file"], fileK != nil else { continue }
+            scan.missingRecords.append(id)
+        }
+        return scan
+    }
+
+    /// Writes what `scan` found.
+    private func stamp(_ scan: Scan, _ context: inout Context) throws -> Int {
+        if !scan.withoutOrigin.isEmpty {
+            var records: [UploadRecord] = []
+            for chunk in scan.withoutOrigin.chunked(by: ModelContext.idsPerFetch) {
+                records += try fetch(FetchDescriptor<UploadRecord>(predicate: #Predicate { chunk.contains($0.id) }))
+            }
+            for record in records where record.origin == nil { record.origin = context.deviceID }
+            try modelContext.save()
+        }
         var local = context
-        let stamped = context.db.transaction { detect(&local) }
+        let stamped = context.db.transaction { write(scan, &local) }
         context = local
         return stamped
     }
 
-    private func detect(_ context: inout Context) -> Int {
+    private func write(_ scan: Scan, _ context: inout Context) -> Int {
         let db = context.db
         var stamped = 0
-        var locals: [LocalPart] = []
-        var liveRecordIDs: Set<String> = []
-
-        let records = (try? modelContext.fetch(FetchDescriptor<UploadRecord>())) ?? []
-        var linksByUpload: [UUID: [ShortLink]] = [:]
-        for link in (try? modelContext.fetch(FetchDescriptor<ShortLink>())) ?? [] {
-            linksByUpload[link.uploadID, default: []].append(link)
-        }
-        let recordIndex = db.index(type: "record")
-        var changedOrigin = false
-        for record in records {
-            let id = record.id.uuidString
-            liveRecordIDs.insert(id)
-            if recordIndex[id]?.deleted == true { continue }
-            if record.origin == nil {
-                // Records from before sync are this device's.
-                record.origin = context.deviceID
-                changedOrigin = true
-            }
-            locals.append(LocalPart(type: "record", id: id, name: "file", value: Self.fileValue(record), knownFields: Self.fileFields))
-            if let star = Self.starValue(record) { locals.append(LocalPart(type: "record", id: id, name: "star", value: star)) }
-            if let note = Self.noteValue(record) { locals.append(LocalPart(type: "record", id: id, name: "note", value: note)) }
-            let links = linksByUpload[record.id] ?? []
-            if !links.isEmpty || recordIndex[id]?.k["links"] != nil {
-                locals.append(LocalPart(type: "record", id: id, name: "links", value: Self.linksValue(links)))
-            }
-        }
-        if changedOrigin { try? modelContext.save() }
-
-        // Tags and collections.
-        var deletedGroups: [(String, String, Date)] = []
-        for tag in (try? modelContext.fetch(FetchDescriptor<LibraryTag>())) ?? [] {
-            let id = tag.id.uuidString
-            if let deletedAt = tag.deletedAt { deletedGroups.append(("tag", id, deletedAt)); continue }
-            locals.append(LocalPart(type: "tag", id: id, name: "info", value: Self.groupInfo(name: tag.name, foldedName: tag.foldedName, createdAt: tag.createdAt, color: tag.color), knownFields: ["name", "foldedName", "createdAt", "color"]))
-        }
-        for collection in (try? modelContext.fetch(FetchDescriptor<LibraryCollection>())) ?? [] {
-            let id = collection.id.uuidString
-            if let deletedAt = collection.deletedAt { deletedGroups.append(("collection", id, deletedAt)); continue }
-            locals.append(LocalPart(type: "collection", id: id, name: "info", value: Self.groupInfo(name: collection.name, foldedName: collection.foldedName, createdAt: collection.createdAt, color: nil), knownFields: ["name", "foldedName", "createdAt"]))
-        }
-        for membership in (try? modelContext.fetch(FetchDescriptor<LibraryMembership>())) ?? [] {
-            let id = Self.membershipID(kind: membership.kind, groupID: membership.groupID, uploadID: membership.uploadID)
-            locals.append(LocalPart(type: "membership", id: id, name: "state", value: ["removed": .bool(membership.removedAt != nil)], knownFields: ["removed"]))
-        }
-
-        // The directory: this Mac's destinations that have records.
-        let usedDestinations = Set(records.map(\.destinationID))
-        for destination in context.destinations where usedDestinations.contains(destination.id) {
-            locals.append(LocalPart(type: "destination", id: destination.id.uuidString, name: "info", value: Self.destinationInfo(destination), knownFields: ["fp", "name", "kind"]))
-        }
-
-        let indexes = ["record": recordIndex, "tag": db.index(type: "tag"), "collection": db.index(type: "collection"),
-                       "membership": db.index(type: "membership"), "destination": db.index(type: "destination")]
-        for local in locals {
-            let index = indexes[local.type]?[local.id]
-            if index?.deleted == true { continue }
-            let hash = Self.hash(local.value)
-            if let stored = index?.k[local.name], stored == hash { continue }
+        for local in scan.changed {
+            let index = scan.indexes[local.type]?[local.id]
             let rows = index == nil ? [:] : db.rows(type: local.type, id: local.id)
             let raw = rows[local.name]?.part.v
             if let raw, index?.k[local.name] ?? nil == nil, Self.knownSubset(raw, fields: local.knownFields).sameValue(as: local.value) {
                 // Already the same (a part that came from another device
                 // before this Mac had applied it): only remember that.
-                db.setK(type: local.type, id: local.id, name: local.name, k: hash)
+                db.setK(type: local.type, id: local.id, name: local.name, k: local.hash)
                 continue
             }
             let value = Self.merged(raw: raw, local: local.value, knownFields: local.knownFields)
             let part = SyncPart(u: context.clock.stamp(now: context.now), d: context.deviceID, v: value)
-            db.put(type: local.type, id: local.id, name: local.name, part: part, dirty: true, k: hash)
+            db.put(type: local.type, id: local.id, name: local.name, part: part, dirty: true, k: local.hash)
             stamped += 1
         }
 
         // Deletions: a group deleted here, or a record that was in the
         // history (it has a `k`) and isn't any more.
-        for (type, id, _) in deletedGroups where indexes[type]?[id]?.deleted != true {
+        for (type, id) in scan.deletedGroups where scan.indexes[type]?[id]?.deleted != true {
             writeDeleted(type: type, id: id, v: nil, context: &context)
             stamped += 1
         }
-        for (id, index) in recordIndex where !index.deleted && !liveRecordIDs.contains(id) {
-            guard let fileK = index.k["file"], fileK != nil else { continue }
+        for id in scan.missingRecords {
             writeDeleted(type: "record", id: id, v: nil, context: &context)
             stamped += 1
         }
@@ -363,76 +469,92 @@ final class SyncHistory {
     /// Brings entities that changed in `sync_parts` into the history. Ones
     /// that can't be shown yet (a membership whose upload hasn't arrived)
     /// stay pending. Returns the ids of records that were added.
+    ///
+    /// Throws when the history couldn't be read or saved: what that kept
+    /// from being applied stays pending for the next run.
     @discardableResult
-    func project(_ entities: [SyncEntity], db: SyncDatabase, deviceID: String) -> [UUID] {
-        db.transaction { projectAll(entities, db: db) }
+    func project(_ entities: [SyncEntity], db: SyncDatabase, deviceID: String) throws -> [UUID] {
+        let (added, failure) = try db.transaction { try projectAll(entities, db: db) }
+        if let failure { throw failure }
+        return added
     }
 
-    private func projectAll(_ entities: [SyncEntity], db: SyncDatabase) -> [UUID] {
+    /// `failure`: some entities couldn't be looked up; the others are done.
+    private func projectAll(_ entities: [SyncEntity], db: SyncDatabase) throws -> (added: [UUID], failure: Error?) {
         var added: [UUID] = []
+        var failure: Error?
         var touchedLibrary = false
         // Records and groups before the memberships that point at them.
         let order = ["record": 0, "tag": 1, "collection": 1, "membership": 2]
         let entities = entities.sorted { (order[$0.type] ?? 3) < (order[$1.type] ?? 3) }
-        // One fetch for many records instead of one per record.
+        // One fetch for many records instead of one per record. When it
+        // fails nothing is applied: every record would look new.
         if entities.count > 20 {
-            let all = (try? modelContext.fetch(FetchDescriptor<UploadRecord>())) ?? []
+            let all = try fetch(FetchDescriptor<UploadRecord>())
             recordCache = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
         defer { recordCache = nil }
         for entity in entities {
-            switch entity.type {
-            case "record":
-                if let id = projectRecord(entity, db: db) { added.append(id) }
-                db.removePending(type: entity.type, id: entity.id)
-            case "tag", "collection":
-                projectGroup(entity, db: db)
-                touchedLibrary = true
-                db.removePending(type: entity.type, id: entity.id)
-            case "membership":
-                if projectMembership(entity, db: db) {
+            // Each looks up what it needs before it changes anything.
+            do {
+                switch entity.type {
+                case "record":
+                    if let id = try projectRecord(entity, db: db) { added.append(id) }
+                    db.removePending(type: entity.type, id: entity.id)
+                case "tag", "collection":
+                    try projectGroup(entity, db: db)
+                    touchedLibrary = true
+                    db.removePending(type: entity.type, id: entity.id)
+                case "membership":
+                    if try projectMembership(entity, db: db) {
+                        db.removePending(type: entity.type, id: entity.id)
+                    }
+                    touchedLibrary = true
+                default:
                     db.removePending(type: entity.type, id: entity.id)
                 }
-                touchedLibrary = true
-            default:
-                db.removePending(type: entity.type, id: entity.id)
+            } catch {
+                failure = failure ?? error
             }
         }
-        try? modelContext.save()
+        // Not saved: `k` must not say the history has them, or a record
+        // that never got there would look deleted here.
+        try modelContext.save()
         if touchedLibrary || !added.isEmpty { library?.syncApplied() }
-        return added
+        return (added, failure)
     }
 
-    /// Entities still waiting (a crash between the two stores, or a
-    /// membership that arrived before its upload).
-    func projectPending(db: SyncDatabase, deviceID: String) {
+    /// Entities still waiting (a crash between the two stores, a history
+    /// that couldn't be read, or a membership that arrived before its
+    /// upload).
+    func projectPending(db: SyncDatabase, deviceID: String) throws {
         let pending = db.pending()
         guard !pending.isEmpty else { return }
         var entities: [SyncEntity] = []
         for (type, id) in pending {
             if let entity = db.entity(type: type, id: id) { entities.append(entity) } else { db.removePending(type: type, id: id) }
         }
-        project(entities, db: db, deviceID: deviceID)
+        try project(entities, db: db, deviceID: deviceID)
     }
 
     private var recordCache: [UUID: UploadRecord]?
 
-    private func record(id: UUID) -> UploadRecord? {
+    private func record(id: UUID) throws -> UploadRecord? {
         if let recordCache { return recordCache[id] }
-        let descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == id })
-        return try? modelContext.fetch(descriptor).first
+        return try fetch(FetchDescriptor<UploadRecord>(predicate: #Predicate { $0.id == id })).first
     }
 
-    private func projectRecord(_ entity: SyncEntity, db: SyncDatabase) -> UUID? {
+    private func projectRecord(_ entity: SyncEntity, db: SyncDatabase) throws -> UUID? {
         guard let uuid = UUID(uuidString: entity.id) else { return nil }
-        let existing = record(id: uuid)
+        let existing = try record(id: uuid)
         if let deleted = entity.parts["deleted"] {
             if let existing {
                 // Only the record: a tombstone never deletes anything from
                 // storage.
+                let memberships = try fetch(FetchDescriptor<LibraryMembership>(predicate: #Predicate { $0.uploadID == uuid && $0.removedAt == nil }))
                 modelContext.delete(existing)
                 recordCache?[uuid] = nil
-                removeMemberships(of: uuid, db: db)
+                remove(memberships, db: db)
                 onRecordRemoved?(uuid)
             }
             if let target = deleted.v?["mergedInto"]?.stringValue.flatMap(UUID.init(uuidString:)) {
@@ -441,6 +563,7 @@ final class SyncHistory {
             return nil
         }
         guard let file = entity.parts["file"], let required = Self.required(file.v), let v = file.v else { return nil }
+        let currentLinks = entity.parts["links"] == nil ? [] : try fetch(FetchDescriptor<ShortLink>(predicate: #Predicate { $0.uploadID == uuid }))
         var added: UUID?
         let record: UploadRecord
         if let existing {
@@ -468,7 +591,7 @@ final class SyncHistory {
             if let value = Self.noteValue(record) { db.setK(type: "record", id: entity.id, name: "note", k: Self.hash(value)) }
         }
         if let links = entity.parts["links"] {
-            let value = applyLinks(links.v?.arrayValue ?? [], uploadID: uuid)
+            let value = applyLinks(links.v?.arrayValue ?? [], uploadID: uuid, current: currentLinks)
             db.setK(type: "record", id: entity.id, name: "links", k: Self.hash(value))
         }
         return added
@@ -476,9 +599,7 @@ final class SyncHistory {
 
     /// Replaces the upload's short links with the merged list; click counts
     /// stay this device's own.
-    private func applyLinks(_ items: [SyncJSON], uploadID: UUID) -> SyncJSON {
-        let descriptor = FetchDescriptor<ShortLink>(predicate: #Predicate { $0.uploadID == uploadID })
-        let current = (try? modelContext.fetch(descriptor)) ?? []
+    private func applyLinks(_ items: [SyncJSON], uploadID: UUID, current: [ShortLink]) -> SyncJSON {
         var byID = Dictionary(current.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var kept: Set<UUID> = []
         for item in items {
@@ -507,17 +628,17 @@ final class SyncHistory {
         return Self.linksValue(byID.values.filter { kept.contains($0.id) })
     }
 
-    private func projectGroup(_ entity: SyncEntity, db: SyncDatabase) {
+    private func projectGroup(_ entity: SyncEntity, db: SyncDatabase) throws {
         guard let uuid = UUID(uuidString: entity.id) else { return }
         let isTag = entity.type == "tag"
         if let deleted = entity.parts["deleted"] {
             let at = Self.date(deleted.u)
             if isTag {
                 let descriptor = FetchDescriptor<LibraryTag>(predicate: #Predicate { $0.id == uuid })
-                if let tag = try? modelContext.fetch(descriptor).first, tag.deletedAt == nil { tag.deletedAt = at; tag.updatedAt = at }
+                if let tag = try fetch(descriptor).first, tag.deletedAt == nil { tag.deletedAt = at; tag.updatedAt = at }
             } else {
                 let descriptor = FetchDescriptor<LibraryCollection>(predicate: #Predicate { $0.id == uuid })
-                if let collection = try? modelContext.fetch(descriptor).first, collection.deletedAt == nil { collection.deletedAt = at; collection.updatedAt = at }
+                if let collection = try fetch(descriptor).first, collection.deletedAt == nil { collection.deletedAt = at; collection.updatedAt = at }
             }
             return
         }
@@ -528,7 +649,7 @@ final class SyncHistory {
         if isTag {
             let descriptor = FetchDescriptor<LibraryTag>(predicate: #Predicate { $0.id == uuid })
             let tag: LibraryTag
-            if let existing = try? modelContext.fetch(descriptor).first {
+            if let existing = try fetch(descriptor).first {
                 tag = existing
             } else {
                 tag = LibraryTag(id: uuid, name: name, now: createdAt)
@@ -544,7 +665,7 @@ final class SyncHistory {
         } else {
             let descriptor = FetchDescriptor<LibraryCollection>(predicate: #Predicate { $0.id == uuid })
             let collection: LibraryCollection
-            if let existing = try? modelContext.fetch(descriptor).first {
+            if let existing = try fetch(descriptor).first {
                 collection = existing
             } else {
                 collection = LibraryCollection(id: uuid, name: name, now: createdAt)
@@ -561,7 +682,7 @@ final class SyncHistory {
 
     /// False while the membership can't be shown yet (its upload or group
     /// hasn't arrived).
-    private func projectMembership(_ entity: SyncEntity, db: SyncDatabase) -> Bool {
+    private func projectMembership(_ entity: SyncEntity, db: SyncDatabase) throws -> Bool {
         let parts = entity.id.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 3, let kind = LibraryGroupKind(rawValue: String(parts[0])),
               let groupID = UUID(uuidString: String(parts[1])), let uploadID = UUID(uuidString: String(parts[2])) else { return true }
@@ -574,7 +695,7 @@ final class SyncHistory {
             sortBy: [SortDescriptor(\.addedAt)]
         )
         let at = Self.date(state.u)
-        if let row = try? modelContext.fetch(descriptor).first {
+        if let row = try fetch(descriptor).first {
             row.removedAt = removed ? at : nil
             row.updatedAt = at
             if !removed, row.removedAt == nil { row.addedAt = min(row.addedAt, at) }
@@ -585,27 +706,28 @@ final class SyncHistory {
             let recordIndex = db.rows(type: "record", id: uploadID.uuidString)
             let groupRows = db.rows(type: kind.rawValue, id: groupID.uuidString)
             if recordIndex["deleted"] != nil || groupRows["deleted"] != nil { return true }
-            guard record(id: uploadID) != nil, groupExists(kind, groupID) else { return false }
+            guard try record(id: uploadID) != nil, try groupExists(kind, groupID) else { return false }
             modelContext.insert(LibraryMembership(kind: kind, groupID: groupID, uploadID: uploadID, now: at))
         }
         db.setK(type: "membership", id: entity.id, name: "state", k: Self.hash(["removed": .bool(removed)]))
         return true
     }
 
-    private func groupExists(_ kind: LibraryGroupKind, _ id: UUID) -> Bool {
+    private func groupExists(_ kind: LibraryGroupKind, _ id: UUID) throws -> Bool {
         switch kind {
         case .tag:
-            return ((try? modelContext.fetchCount(FetchDescriptor<LibraryTag>(predicate: #Predicate { $0.id == id }))) ?? 0) > 0
+            try beforeFetch?(LibraryTag.self)
+            return try modelContext.fetchCount(FetchDescriptor<LibraryTag>(predicate: #Predicate { $0.id == id })) > 0
         case .collection:
-            return ((try? modelContext.fetchCount(FetchDescriptor<LibraryCollection>(predicate: #Predicate { $0.id == id }))) ?? 0) > 0
+            try beforeFetch?(LibraryCollection.self)
+            return try modelContext.fetchCount(FetchDescriptor<LibraryCollection>(predicate: #Predicate { $0.id == id })) > 0
         }
     }
 
-    /// A record removed by a merged tombstone: its memberships are removed
-    /// here too, without new stamps (the other devices do the same).
-    private func removeMemberships(of uploadID: UUID, db: SyncDatabase) {
-        let descriptor = FetchDescriptor<LibraryMembership>(predicate: #Predicate { $0.uploadID == uploadID && $0.removedAt == nil })
-        for row in (try? modelContext.fetch(descriptor)) ?? [] {
+    /// The live memberships of a record removed by a merged tombstone are
+    /// removed here too, without new stamps (the other devices do the same).
+    private func remove(_ memberships: [LibraryMembership], db: SyncDatabase) {
+        for row in memberships {
             row.removedAt = .now
             row.updatedAt = .now
             let id = Self.membershipID(kind: row.kind, groupID: row.groupID, uploadID: row.uploadID)

@@ -640,7 +640,8 @@ struct MenuBarView: View {
         var watchedWaiting = 0
         for job in appState.uploadManager.jobs {
             let watched = job.input.watch != nil
-            switch job.state {
+            // The rows follow their own progress.
+            switch job.phase {
             case .uploading:
                 rows.append(job)
             case .waiting where watched:

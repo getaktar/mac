@@ -13,6 +13,32 @@ final class BucketCleanupTests: XCTestCase {
         BucketCleanup.RecordInfo(id: UUID(), objectKey: key, filename: (key as NSString).lastPathComponent, sharePageKey: page, contentHash: hash, trashKey: trash, isGone: gone)
     }
 
+    // MARK: - Filters
+
+    func testFilters() {
+        let day = 86_400.0
+        let now = Date(timeIntervalSince1970: 100 * day)
+        let files = [
+            object("a/old big.mov", 20_000_000, at: 10 * day), object("a/new.png", 10, at: 99 * day),
+            object("b/old.png", 20, at: 10 * day), BucketObject(key: "b/no date", size: 30, lastModified: nil),
+        ]
+        func keys(_ filter: BucketCleanup.Filter) -> [String] {
+            filter.matches(files, now: now) { $0 == "b/old.png" }.map(\.key)
+        }
+        XCTAssertEqual(keys(.init()), ["a/old big.mov", "b/no date", "b/old.png", "a/new.png"])
+        XCTAssertEqual(keys(.init(folder: "b/")), ["b/no date", "b/old.png"])
+        XCTAssertEqual(keys(.init(olderThanDays: 30)), ["a/old big.mov", "b/no date", "b/old.png"])
+        XCTAssertEqual(keys(.init(largerThanMB: 20)), ["a/old big.mov"])
+        XCTAssertEqual(keys(.init(onlyNotInLibrary: true)), ["a/old big.mov", "b/no date", "a/new.png"])
+    }
+
+    func testBenchmarkFilters() {
+        let files = (0..<100_000).map { object("\($0 % 40)/file \($0).png", Int64(($0 * 7_919) % 1_000_003)) }
+        let filter = BucketCleanup.Filter(folder: "1", largerThanMB: 0)
+        let time = ContinuousClock().measure { _ = filter.matches(files) { _ in false } }
+        print("BENCH clean up filter, 100000 files: \(time) each time it is worked out")
+    }
+
     // MARK: - Duplicates
 
     func testPlainMD5ETagsDecideIdenticalGroups() {

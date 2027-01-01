@@ -356,9 +356,18 @@ final class SyncEngine {
 
         // Local changes first, so an edit made here is stamped before the
         // others' are merged over it.
-        history.projectPending(db: db, deviceID: myID)
+        try readingHistory { try history.projectPending(db: db, deviceID: myID) }
         var context = context()
-        history.detectChanges(&context)
+        do {
+            try await history.detectChangesInBackground(&context)
+        } catch is SyncHistory.DatabaseChanged {
+            // A device was removed, or sync turned off, while reading.
+            guard isEnabled, self.syncID == syncID, self.deviceID == myID else { throw SyncFailure.notEnabled }
+            context = self.context()
+            try readingHistory { try history.detectChanges(&context) }
+        } catch {
+            throw SyncFailure.storage(error.localizedDescription)
+        }
         save(context)
 
         // Removed by another device?
@@ -424,7 +433,7 @@ final class SyncEngine {
         // Everything merged (and what waited for an upload or group that
         // has arrived since) into the history.
         _ = touched
-        history.projectPending(db: db, deviceID: myID)
+        try readingHistory { try history.projectPending(db: db, deviceID: myID) }
 
         // 5. Write.
         let ownFiles = folders[myID] ?? DeviceFiles()
@@ -457,6 +466,17 @@ final class SyncEngine {
         db.set("lastSyncAt", nowMS)
         db.set("lastError", nil as String?)
         return report
+    }
+
+    /// The history on this Mac couldn't be read or saved: the run stops
+    /// before anything is stamped or written, and is tried again later like
+    /// one whose storage couldn't be reached.
+    private func readingHistory(_ body: () throws -> Void) throws {
+        do {
+            try body()
+        } catch {
+            throw SyncFailure.storage(error.localizedDescription)
+        }
     }
 
     private func recordCount() -> Int {
@@ -570,8 +590,10 @@ final class SyncEngine {
             report.clockAhead[stamp.d] = Swift.max(report.clockAhead[stamp.d] ?? 0, hours)
         }
         self.clock = clock
-        let added = history.project(changed, db: db, deviceID: myID)
-        report.recordsAdded += added.count
+        // What can't be brought into the history now stays pending; the run
+        // tries once more after the last file, and stops when that fails.
+        let added = try? history.project(changed, db: db, deviceID: myID)
+        report.recordsAdded += added?.count ?? 0
         return .ok
     }
 

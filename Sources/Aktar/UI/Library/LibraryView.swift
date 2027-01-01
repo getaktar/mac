@@ -1061,8 +1061,8 @@ private struct LibraryWindow: View {
         }
     }
 
-    /// Reads every job's state: only for when there's no history to show, so
-    /// an upload's progress doesn't update the whole Library.
+    /// Reads every job's phase: only for when there's no history to show, so
+    /// uploads starting and ending don't update the whole Library.
     private var hasActiveJobs: Bool {
         appState.uploadManager.jobs.contains(where: \.isListedInLibrary)
     }
@@ -1315,14 +1315,24 @@ struct OnOpenMenu<Items: View>: View {
     var body: some View { items() }
 }
 
-/// The uploads in progress, above the history. A view of its own: a job's
-/// progress changes several times a second, and only this may follow it.
+/// The uploads in progress, above the history. A view of its own: what's
+/// going up changes often, and only this may follow it. A watched folder's
+/// waiting files are one line: a drop of thousands there made a row each.
 private struct ActiveUploadRows: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        ForEach(appState.uploadManager.jobs.filter(\.isListedInLibrary)) { job in
+        let jobs = appState.uploadManager.jobs.filter(\.isListedInLibrary)
+        let watchedWaiting = jobs.count(where: \.isWatchedWaiting)
+        ForEach(watchedWaiting == 0 ? jobs : jobs.filter { !$0.isWatchedWaiting }) { job in
             ActiveUploadRow(job: job)
+                .selectionDisabled()
+        }
+        if watchedWaiting > 0 {
+            Label(String(localized: "Watched: \(watchedWaiting) waiting"), systemImage: "eye")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 2)
                 .selectionDisabled()
         }
     }
@@ -1331,11 +1341,10 @@ private struct ActiveUploadRows: View {
 private extension UploadJob {
     /// Cancelled jobs stay for a moment so the row can say so.
     var isListedInLibrary: Bool {
-        switch state {
-        case .waiting, .uploading, .failed, .offline, .cancelled: return true
-        case .succeeded: return false
-        }
+        phase != .succeeded
     }
+
+    var isWatchedWaiting: Bool { phase == .waiting && input.watch != nil }
 }
 
 private struct ActiveUploadRow: View {

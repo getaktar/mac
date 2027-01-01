@@ -16,6 +16,7 @@ final class FinderIndexWriter {
     /// Record ID to the path it was uploaded from.
     private var paths: [UUID: String] = [:]
     private var pending: Task<Void, Never>?
+    private var changes = ChangeDebounce(quiet: .seconds(1), most: .seconds(5))
     private var pendingPaths: Task<Void, Never>?
     private var pathsChanged = false
     /// A hash of the last index: the file is left alone while it's the same.
@@ -118,10 +119,10 @@ final class FinderIndexWriter {
         if let data = try? JSONEncoder().encode(stored) { try? data.write(to: pathsURL, options: .atomic) }
     }
 
-    /// The jobs change while uploading: the clocks follow them.
+    /// Uploads start and end: the clocks follow them.
     private func observeJobs() {
         withObservationTracking {
-            for job in uploadManager.jobs { _ = job.state }
+            for job in uploadManager.jobs { _ = job.phase }
             _ = watchService.folders
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -131,17 +132,23 @@ final class FinderIndexWriter {
         }
     }
 
-    /// Writes within a second of the last change.
+    /// Writes a second after the last change, and every five while they keep
+    /// coming (a watched folder with thousands of files). One at a time, and
+    /// one that started isn't stopped by what changes meanwhile: that's in
+    /// the next.
     func scheduleWrite() {
-        let previous = pending
-        previous?.cancel()
+        changes.changed()
+        guard pending == nil else { return }
         pending = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            // Never two at once, or the older one could end up in the file.
-            await previous?.value
-            guard !Task.isCancelled else { return }
-            await self?.write()
+            while let self, let due = changes.due {
+                if due > .now {
+                    try? await Task.sleep(until: due, clock: .continuous)
+                } else {
+                    changes.take()
+                    await write()
+                }
+            }
+            self?.pending = nil
         }
     }
 
@@ -151,8 +158,6 @@ final class FinderIndexWriter {
         guard let url = FinderIndex.url else { return }
         let paths = paths
         let found = await HistoryDigest.read(repository.modelContext.container) { HistoryDigest.localFiles(paths, in: $0) }
-        // Something changed meanwhile: the next write has it.
-        guard !Task.isCancelled else { return }
         forget(found.missing)
         var canLink: [UUID: Bool] = [:]
         var entries = found.files.map { file in

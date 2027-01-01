@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Small files don't wait for big ones: while three large uploads are going, a
+  screenshot or another small file you upload starts right away. Up to six
+  small files go up at once to R2, S3 and other S3-compatible storage.
+- A new file starts uploading at once instead of being read through first to
+  see if it was uploaded before.
+- A watched folder's waiting files are one line in the Library, and thousands
+  of them no longer slow the app down or hold back the Finder badges.
+- Searching a large bucket, deleting many files from it, Clean Up's filters,
+  History Sync, uploading a folder with its structure and finishing a long
+  scrolling capture no longer make Aktar stutter.
+
+### Fixed
+
+- Two files with the same name uploaded at the same moment could get the same
+  link; the second one is numbered now.
+- If the history can't be read during a sync, the sync stops and tries again
+  later instead of taking the missing uploads for deleted ones.
+- A file changed while it's being uploaded is no longer remembered as the
+  version from before the change.
+
 ## [0.39.0] - 2026-12-30
 
 ### Added

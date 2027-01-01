@@ -327,6 +327,7 @@ targets:
       - path: Sources/Aktar/Storage/PCloudBackend.swift
       - path: Sources/Aktar/Storage/LocalFolderBackend.swift
       - path: Sources/Aktar/Storage/FreeKeys.swift
+      - path: Sources/Aktar/Storage/BucketSearchIndex.swift
       - path: Sources/Aktar/Storage/FTPBackend.swift
       - path: Sources/Aktar/Storage/SCPBackend.swift
       - path: build/sftp-core/swift/AktarSFTP.swift
@@ -376,6 +377,11 @@ targets:
       - path: Sources/Aktar/Transcripts/Transcript.swift
       - path: Sources/Aktar/Upload/ImagePixelLimit.swift
       - path: Sources/Aktar/Upload/DuplicateReuse.swift
+      - path: Sources/Aktar/Upload/HashTiming.swift
+      - path: Sources/Aktar/Upload/UploadSlots.swift
+      - path: Sources/Aktar/Upload/UploadInput.swift
+      - path: Sources/Aktar/Upload/UploadJob.swift
+      - path: Sources/Aktar/Integration/ChangeDebounce.swift
       - path: Sources/Aktar/Upload/PublicURLResolver.swift
       - path: Sources/Aktar/Upload/ContentTypeResolver.swift
       - path: Sources/Aktar/Upload/ContainerMetadata.swift

@@ -82,15 +82,21 @@ final class SyncDatabase: @unchecked Sendable {
     private var depth = 0
 
     /// Runs `body` in one transaction (nested calls join the outer one).
-    func transaction<T>(_ body: () -> T) -> T {
-        withLock {
-            if depth == 0 { exec("BEGIN") }
-            depth += 1
-            defer {
-                depth -= 1
-                if depth == 0 { exec("COMMIT") }
-            }
-            return body()
+    /// When it throws, everything it wrote is rolled back.
+    func transaction<T>(_ body: () throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        if depth == 0 { exec("BEGIN") }
+        depth += 1
+        do {
+            let result = try body()
+            depth -= 1
+            if depth == 0 { exec("COMMIT") }
+            return result
+        } catch {
+            depth -= 1
+            if depth == 0 { exec("ROLLBACK") }
+            throw error
         }
     }
 
@@ -462,6 +468,9 @@ final class SyncDatabase: @unchecked Sendable {
         defer { sqlite3_finalize(statement) }
         while sqlite3_step(statement) == SQLITE_ROW { row(statement) }
     }
+
+    /// Goes up with every row written or deleted.
+    var changeCount: Int64 { withLock { db.map(sqlite3_total_changes64) ?? 0 } }
 
     private func scalarInt(_ sql: String) -> Int64? {
         var result: Int64?

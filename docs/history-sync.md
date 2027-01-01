@@ -586,6 +586,11 @@ startup schedules in `lib.rs`; mobile on `AppState` `active`.
 Failures retry with backoff 1, 5, 15, 15... min (network errors, 5xx, 429),
 reset by a success or Sync Now. Offline: "Waiting for the network".
 
+A history on this device that can't be read or saved is such a failure too:
+the run stops before anything is stamped, no deletion is written and what was
+merged stays pending. What's missing from a failed read must never look like
+uploads deleted here, since a deletion goes to every other device.
+
 ### Bandwidth
 
 An idle sync is two requests (header with ETag, one listing; WebDAV one

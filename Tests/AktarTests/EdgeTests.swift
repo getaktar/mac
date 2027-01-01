@@ -290,7 +290,7 @@ final class EdgeTests: XCTestCase {
         .json(["success": false, "errors": [["code": 1, "message": message]], "result": NSNull()], status: status)
     }
 
-    private static let info = RESTStub.Answer.json(["app": "aktar-edge", "version": "1.0.1", "schema": 1, "features": ["stats"]])
+    private static let info = RESTStub.Answer.json(["app": "aktar-edge", "version": "1.1.0", "schema": 1, "features": ["stats"]])
 
     func testInstallInRouteMode() async throws {
         RESTStub.shared.reset { request in
@@ -312,7 +312,7 @@ final class EdgeTests: XCTestCase {
             case ("PUT", "files.example.com", "/_aktar/v1/admin/config"):
                 return .json(["notifyUrl": NSNull(), "notifyFormat": "json", "notifyKinds": [], "turnstileSiteKey": "0x4AAAAAAA-site", "hasTurnstileSecret": true])
             case ("GET", "files.example.com", "/_aktar/v1/admin/status"):
-                return .json(["app": "aktar-edge", "version": "1.0.1", "config": [:]])
+                return .json(["app": "aktar-edge", "version": "1.1.0", "config": [:]])
             default:
                 return Self.failed("unexpected \(request.method) \(request.url)", status: 400)
             }
@@ -331,7 +331,7 @@ final class EdgeTests: XCTestCase {
         XCTAssertEqual(result.edge.zoneId, "zone-1")
         XCTAssertEqual(result.edge.routeId, "route-new")
         XCTAssertEqual(result.edge.turnstileSiteKey, "0x4AAAAAAA-site")
-        XCTAssertEqual(result.edge.version, "1.0.1")
+        XCTAssertEqual(result.edge.version, "1.1.0")
         XCTAssertFalse(result.turnstileSkipped)
 
         let requests = RESTStub.shared.requests
@@ -371,7 +371,7 @@ final class EdgeTests: XCTestCase {
             case ("POST", "/client/v4/accounts/acc/workers/scripts/aktar-edge-aktar/subdomain"): return Self.ok([:])
             case ("POST", "/client/v4/accounts/acc/challenges/widgets"): return Self.failed("Authentication error", status: 403)
             case ("GET", "/_aktar/v1/info"): return Self.info
-            case ("GET", "/_aktar/v1/admin/status"): return .json(["app": "aktar-edge", "version": "1.0.1", "config": [:]])
+            case ("GET", "/_aktar/v1/admin/status"): return .json(["app": "aktar-edge", "version": "1.1.0", "config": [:]])
             default: return Self.failed("unexpected \(request.method) \(request.url)", status: 400)
             }
         }
@@ -484,7 +484,7 @@ final class EdgeTests: XCTestCase {
             case ("GET", "/_aktar/v1/admin/status"):
                 steps.add("status")
                 if steps.count("status") <= failures { return failure }
-                return .json(["app": "aktar-edge", "version": "1.0.1", "config": [:]])
+                return .json(["app": "aktar-edge", "version": "1.1.0", "config": [:]])
             default: return Self.failed("unexpected \(request.method) \(request.url)", status: 400)
             }
         }
@@ -529,7 +529,7 @@ final class EdgeTests: XCTestCase {
             let steps = Steps()
             stubInstall(steps: steps, failures: 2, failure: failure)
             let result = try await installer.install(account: account, bucket: "aktar", r2: true, plan: Self.workersDev, existingKey: nil, existing: nil, script: Data("x".utf8))
-            XCTAssertEqual(result.edge.version, "1.0.1")
+            XCTAssertEqual(result.edge.version, "1.1.0")
             XCTAssertEqual(steps.count("config"), 3, "config tried again after \(failure.status)")
             XCTAssertEqual(steps.count("status"), 3, "status tried again after \(failure.status)")
         }
@@ -580,10 +580,10 @@ final class EdgeTests: XCTestCase {
             case ("GET", "/_aktar/v1/info"):
                 return .json(["app": "aktar-edge", "version": lock.withLock { answered }, "schema": 1, "features": []])
             case ("PUT", "/client/v4/accounts/acc/workers/scripts/aktar-edge-aktar"):
-                lock.withLock { answered = "1.0.1" }
+                lock.withLock { answered = "1.1.0" }
                 return Self.ok([:])
             case ("GET", "/_aktar/v1/admin/status"):
-                return .json(["app": "aktar-edge", "version": "1.0.1", "config": [:]])
+                return .json(["app": "aktar-edge", "version": "1.1.0", "config": [:]])
             default:
                 return Self.failed("unexpected \(request.method) \(request.path)", status: 400)
             }
@@ -591,7 +591,7 @@ final class EdgeTests: XCTestCase {
         var edge = Self.sampleEdge
         edge.accountId = "acc"
         let version = try await installer().update(edge: edge, bucket: "aktar", r2: true, edgeKey: key, script: Data("new".utf8))
-        XCTAssertEqual(version, "1.0.1")
+        XCTAssertEqual(version, "1.1.0")
         let upload = try XCTUnwrap(RESTStub.shared.requests.first { $0.method == "PUT" })
         XCTAssertTrue(upload.bodyText.contains(EdgeBundle.metadata(databaseId: "db-1", bucket: "aktar", edgeKey: key)))
         XCTAssertFalse(RESTStub.shared.requests.contains { $0.path.contains("/d1/") || $0.path.contains("/routes") })

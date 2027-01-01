@@ -245,6 +245,20 @@ extension ModelContext {
         return (try? fetch(descriptor)) ?? []
     }
 
+    /// Whether an earlier upload to the destination may be a file of
+    /// `byteSize`, as far as its size says: the size in history is that of
+    /// the bytes its hash is of. One without a size may be, and so may
+    /// anything when the history can't be read.
+    func mayHaveUploaded(byteSize: Int64, destinationID: UUID) -> Bool {
+        let size = Int(byteSize)
+        var descriptor = FetchDescriptor<UploadRecord>(predicate: #Predicate {
+            $0.destinationID == destinationID && $0.contentHash != nil && $0.remoteDeletedAt == nil && $0.trashedAt == nil
+                && ($0.byteSize == size || $0.byteSize <= 0)
+        })
+        descriptor.fetchLimit = 1
+        return ((try? fetchCount(descriptor)) ?? 1) > 0
+    }
+
     /// Of the object at `key`.
     func uploads(key: String, destinationID: UUID) -> [UploadRecord] {
         let descriptor = FetchDescriptor<UploadRecord>(

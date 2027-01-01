@@ -212,7 +212,7 @@ extension S3Provider {
                 query: [("partNumber", String(partNumber)), ("uploadId", uploadId)]
             )
             let delegate = UploadProgressDelegate(onProgress: progress)
-            let (data, response) = try await Self.transferSession.upload(for: request, from: body, delegate: delegate)
+            let (data, response) = try await Self.partSession.upload(for: request, from: body, delegate: delegate)
             let http = try check(data, response)
             guard let eTag = http.value(forHTTPHeaderField: "ETag"), !eTag.isEmpty else {
                 throw StorageError.unknown(String(localized: "The provider didn't confirm part \(partNumber) of the upload."))
@@ -247,7 +247,12 @@ extension S3Provider {
 
     // MARK: - Requests
 
-    private static let transferSession: URLSession = {
+    private static let transferSession = makeSession()
+    /// The parts of big files have connections of their own: three of them
+    /// ask for more than there are, and a small file would wait for a part.
+    private static let partSession = makeSession()
+
+    private static func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.default
         // Per request, while no bytes move; a big body can take as long as
         // it needs.
@@ -256,7 +261,7 @@ extension S3Provider {
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: configuration)
-    }()
+    }
 
     private func signedRequest(method: HTTPMethod, key: String, query: [(String, String)] = [], headers: [String: String] = [:]) throws -> URLRequest {
         guard var components = URLComponents(string: config.endpoint.contains("://") ? config.endpoint : "https://\(config.endpoint)"),

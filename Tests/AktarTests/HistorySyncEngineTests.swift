@@ -208,6 +208,51 @@ final class HistorySyncEngineTests: XCTestCase {
         XCTAssertEqual(report.filesRead, 0)
     }
 
+    /// A run that can't read the history stops like one that can't reach
+    /// its storage, and the next one goes on as if nothing had happened.
+    func testARunThatCantReadTheHistoryIsTriedAgain() async throws {
+        struct ReadFailed: Error {}
+        let (a, b) = try await pair()
+        let kept = a.upload("kept.png", destinationID: destinationID)
+        _ = try await a.engine.run()
+        _ = try await b.engine.run()
+        XCTAssertEqual(b.records().count, 1)
+
+        a.history.beforeFetch = { _ in throw ReadFailed() }
+        do {
+            _ = try await a.engine.run()
+            XCTFail("expected a storage failure")
+        } catch SyncFailure.storage {}
+        a.history.beforeFetch = nil
+        XCTAssertEqual(a.db.dirtyCount, 0)
+
+        // B can't bring what A sent into its history: pending, not lost.
+        a.upload("late.png", destinationID: destinationID)
+        _ = try await a.engine.run()
+        let reads = Reads()
+        b.history.beforeFetch = { type in
+            // The pass itself can be read; bringing the merged parts in can't.
+            if type == UploadRecord.self, reads.next() > 1 { throw ReadFailed() }
+        }
+        do {
+            _ = try await b.engine.run()
+            XCTFail("expected a storage failure")
+        } catch SyncFailure.storage {}
+        b.history.beforeFetch = nil
+        XCTAssertEqual(b.records().map(\.id), [kept.id])
+        _ = try await b.engine.run()
+        _ = try await a.engine.run()
+        XCTAssertEqual(b.records().count, 2)
+        XCTAssertEqual(a.records().count, 2)
+        XCTAssertEqual(b.db.pending().count, 0)
+    }
+
+    private final class Reads: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func next() -> Int { lock.withLock { count += 1; return count } }
+    }
+
     func testDeleteWinsOverALaterEdit() async throws {
         let (a, b) = try await pair()
         let shot = a.upload("a.png", destinationID: destinationID)

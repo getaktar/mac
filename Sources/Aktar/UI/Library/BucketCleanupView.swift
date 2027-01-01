@@ -42,7 +42,7 @@ final class BucketCleanupModel {
         let noteLinks: Int
     }
 
-    private(set) var library: [String: LibraryInfo] = [:]
+    private(set) var library: [String: LibraryInfo] = [:] { didSet { version += 1 } }
     var folderFilter: String? { didSet { selectFiltered() } }
     var olderThanDays: Int? { didSet { selectFiltered() } }
     var largerThanMB: Int? { didSet { selectFiltered() } }
@@ -58,17 +58,37 @@ final class BucketCleanupModel {
         })).sorted()
     }
 
-    var filtered: [BucketObject] {
-        let now = Date.now
-        return files.filter { file in
-            if let folderFilter, !file.key.hasPrefix(folderFilter) { return false }
-            if let olderThanDays, let date = file.lastModified, date > now.addingTimeInterval(-Double(olderThanDays) * 86_400) { return false }
-            if let largerThanMB, file.size < Int64(largerThanMB) * 1_000_000 { return false }
-            if onlyNotInLibrary, library[file.key] != nil { return false }
-            if let kindFilter, LibraryViewKind.of(filename: file.name) != kindFilter { return false }
-            return true
+    private struct FilterKey: Equatable {
+        let filter: BucketCleanup.Filter
+        let kind: LibraryViewKind?
+        let version: Int
+    }
+
+    /// `linked`: the ones a note in the Library has a link to.
+    private typealias Filtered = (rows: [BucketObject], linked: [BucketObject])
+
+    /// Worked out once: the view asks several times each time it's drawn,
+    /// and a file ticked draws it.
+    @ObservationIgnored private let filterMemo = LibraryMemo<FilterKey, Filtered>()
+    /// Bumped with `files` and `library`.
+    private var version = 0
+
+    private var filteredRows: Filtered {
+        let filter = BucketCleanup.Filter(folder: folderFilter, olderThanDays: olderThanDays, largerThanMB: largerThanMB, onlyNotInLibrary: onlyNotInLibrary)
+        let kind = kindFilter
+        return filterMemo.value(for: FilterKey(filter: filter, kind: kind, version: version)) {
+            let library = library
+            var rows = filter.matches(files) { library[$0] != nil }
+            if let kind { rows.removeAll { LibraryViewKind.of(filename: $0.name) != kind } }
+            return (rows, rows.filter { (library[$0.key]?.noteLinks ?? 0) > 0 })
         }
-        .sorted { $0.size > $1.size }
+    }
+
+    var filtered: [BucketObject] { filteredRows.rows }
+
+    /// The first selected file whose link is in a note.
+    var firstLinkedSelection: BucketObject? {
+        filteredRows.linked.first { selectedKeys.contains($0.key) }
     }
 
     /// The filter's matches, starred ones left out.
@@ -91,7 +111,7 @@ final class BucketCleanupModel {
         }
         return result
     }
-    private(set) var files: [BucketObject] = []
+    private(set) var files: [BucketObject] = [] { didSet { version += 1 } }
     private(set) var groups: [BucketCleanup.DuplicateGroup] = []
     private(set) var orphans: [BucketObject] = []
     private(set) var missing: [BucketCleanup.RecordInfo] = []
@@ -432,7 +452,6 @@ struct BucketCleanupView: View {
 
     private var filters: some View {
         let rows = model.filtered
-        let linked = rows.filter { model.selectedKeys.contains($0.key) && (model.library[$0.key]?.noteLinks ?? 0) > 0 }
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 chip(model.folderFilter.map { String(localized: "Folder: \($0)") } ?? String(localized: "Folder: All"), active: model.folderFilter != nil) {
@@ -465,7 +484,7 @@ struct BucketCleanupView: View {
                 ForEach(rows) { object in filterRow(object) }
             }
             .overlay { if rows.isEmpty { emptyText("Nothing matches these filters.") } }
-            if let first = linked.first {
+            if let first = model.firstLinkedSelection {
                 let notes = model.library[first.key]?.noteLinks ?? 0
                 Label(notes == 1
                       ? String(localized: "Deleting breaks these links for good. \(first.name) is linked from a note in your Library.")

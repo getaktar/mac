@@ -987,10 +987,12 @@ Not verified, to check while building:
 - **suppaftp**: that data connections resume the control connection's
   TLS session (needed by vsftpd and FileZilla Server); that
   `rustls-platform-verifier` builds with ring only.
-- **Commons Net on Android**: Java's `SSLSocket` doesn't reuse the
-  control session for data connections; servers that require it may
-  fail on Android (a known Commons Net limitation, usually worked around
-  by reflection on the session cache, which may not work with Conscrypt).
+- **Commons Net on Android** (checked 2026-12-31 with ProFTPD and vsftpd,
+  API 28 and 36): data connections resume the control session when their
+  socket goes by the control connection's host and port, no reflection
+  needed. Android offers TLS 1.2 first and 1.3 only when the server has
+  nothing else: a 1.3 session resumes once, and ProFTPD gives no new one
+  after an upload.
 - **Nextcloud**: `<share url>/download` (from ShareX's source, not the
   docs), `cloud/user` returning `id`, how an admin-enforced share
   password answers, that deleting a file removes its shares.

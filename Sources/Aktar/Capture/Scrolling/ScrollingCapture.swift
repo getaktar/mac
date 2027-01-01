@@ -368,13 +368,17 @@ final class ScrollingCaptureSession: NSObject {
 
     private func done() {
         guard !finished else { return }
-        let image = page.compose(scale: 1)
+        let (shownPage, frame, pageScale, pastes) = (page, screenFrame, scale, paste)
         close()
-        guard let image else {
-            NSSound.beep()
-            return
+        // Off the main thread: up to 30,000 pixels.
+        Task { @MainActor in
+            let image = await Task.detached(priority: .userInitiated) { shownPage.compose(scale: 1) }.value
+            guard let image else {
+                NSSound.beep()
+                return
+            }
+            AktarCapture.deliver(AktarCapture.Outcome(image: image, action: .defaultAction, screenFrame: frame, scale: Double(pageScale)), paste: pastes)
         }
-        AktarCapture.deliver(AktarCapture.Outcome(image: image, action: .defaultAction, screenFrame: screenFrame, scale: Double(scale)), paste: paste)
     }
 
     private func cancel() {

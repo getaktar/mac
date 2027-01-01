@@ -952,11 +952,18 @@ sheet follows ("Set Up Aktar Edge…").
   one-time link opened twice; a 1-year link; comments with Turnstile; a move
   from R2 to B2 with a link opened mid-move; a Zipline import with redirects.
 
+## Caching (1.1.0)
+
+On the user's own domain, complete public files of up to 8 MB stay in
+Cloudflare's cache for at most 60 seconds, never longer than their own
+`Cache-Control` allows. Limited, signed, encrypted and expiring files, HTML,
+JSON and dot folders are never cached, and nothing is on workers.dev. A file
+that was deleted or replaced may stay visible for up to 60 seconds. The rules
+are in `src/cache.ts` of the edge repository.
+
 ## Not in v1
 
 - Push notifications without ntfy/webhook (APNs/FCM need a server).
-- Caching Worker responses in Cloudflare's cache (every request reads the
-  bucket; R2 reads are free up to 10 million a month).
 - Re-signing share pages for long links; comments on pages served outside
   the Worker; a moderation queue.
 - Workers Custom Domains (a new host for a private bucket); route and

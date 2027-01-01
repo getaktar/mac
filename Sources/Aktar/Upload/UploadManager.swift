@@ -3,13 +3,14 @@ import Observation
 
 /// Coordinates the upload pipeline: validate -> generate object key -> upload
 /// -> resolve public URL -> store history -> format output -> copy clipboard
-/// -> notify. Runs up to `maxConcurrent` jobs at once.
+/// -> notify. How many jobs run at once: `UploadSlots`.
 @MainActor
 @Observable
 final class UploadManager {
     var jobs: [UploadJob] = []
-    private var activeCount = 0
-    private let maxConcurrent = 3
+    /// The jobs running now, by id.
+    @ObservationIgnored private var running: [UUID: UploadSlots.Load] = [:]
+    @ObservationIgnored private let keyClaims = KeyClaims()
     /// Folders uploaded with their structure that still have files going:
     /// what's been copied so far, by position in the folder.
     /// Each link as its destination's "Copy as" formats it: the files of a
@@ -309,14 +310,31 @@ final class UploadManager {
         upload(grouped, to: destination)
     }
 
-    private func startUpload(_ inputs: [UploadInput], to destination: DestinationConfig?, expiryDays: Int?, paste: PasteRequest?, clipboardBefore: CapturedClipboard?) {
+    private func startUpload(_ inputs: [UploadInput], to destination: DestinationConfig?, expiryDays: Int?, paste: PasteRequest?, clipboardBefore: CapturedClipboard?, listed: [URL: FolderListing]? = nil) {
+        // A folder uploaded with its structure is listed first, in the
+        // background: a big one, or one on a server, held the app up.
+        // Everything else is queued before this returns.
+        if listed == nil {
+            let folders = inputs.filter { input in
+                guard input.objectKey == nil, input.folderKey == nil, !input.asZip, FolderUpload.isFolder(input.fileURL),
+                      let destination = destination ?? routedDestination(for: input) else { return false }
+                return Self.keepsStructure(input, on: destination)
+            }
+            if !folders.isEmpty {
+                Task { @MainActor [weak self] in
+                    let listed = await Self.list(folders)
+                    self?.startUpload(inputs, to: destination, expiryDays: expiryDays, paste: paste, clipboardBefore: clipboardBefore, listed: listed)
+                }
+                return
+            }
+        }
         let action = inputs.contains { $0.watch == nil && !$0.isCollected } ? newAction(paste: paste) : nil
         if let action, let clipboardBefore {
             action.snapshot = clipboardBefore.snapshot
             action.tookSnapshot = true
         }
         if let destination {
-            enqueue(inputs, to: destination, expiryDays: expiryDays, action: action)
+            enqueue(inputs, to: destination, expiryDays: expiryDays, action: action, listed: listed ?? [:])
             return
         }
         var routed = inputs.compactMap { input in routedDestination(for: input).map { (input: input, destination: $0) } }
@@ -346,7 +364,7 @@ final class UploadManager {
         }
         for id in order {
             let entries = routed.filter { $0.destination.id == id }
-            enqueue(entries.map(\.input), to: entries[0].destination, expiryDays: expiryDays, action: action)
+            enqueue(entries.map(\.input), to: entries[0].destination, expiryDays: expiryDays, action: action, listed: listed ?? [:])
         }
     }
 
@@ -368,7 +386,7 @@ final class UploadManager {
         )
     }
 
-    private func enqueue(_ inputs: [UploadInput], to destination: DestinationConfig, expiryDays: Int?, action: UploadAction?) {
+    private func enqueue(_ inputs: [UploadInput], to destination: DestinationConfig, expiryDays: Int?, action: UploadAction?, listed: [URL: FolderListing]) {
         // A page or file link is copied as it is, so no short link is made
         // for it, unless the upload asks for one (the local API's short=1).
         let inputs = inputs.map { input in
@@ -379,7 +397,7 @@ final class UploadManager {
         let rulesActive = ExpiryRuleStore.shared.isActive(destination.id)
         let days = rulesActive ? expiryDays ?? self.expiryDays(for: destination) : 0
         // Keep in step with `jobExpiryDays(for:)`.
-        let prompted = askPasswords(groupedForSharing(expandingFolders(inputs, for: destination), destination: destination), for: destination)
+        let prompted = askPasswords(groupedForSharing(expandingFolders(inputs, for: destination, listed: listed), destination: destination), for: destination)
         let newJobs = prompted.map { input, password in
             // An imported file stays: no Delete After (docs/aktar-edge.md, N4).
             let jobDays: Int? = if input.imported != nil {
@@ -475,40 +493,54 @@ final class UploadManager {
         }
     }
 
+    private typealias FolderListing = Result<[FolderUpload.Entry], any Error>
+
+    /// Whether a folder goes up as its files. An encrypted upload's key
+    /// ignores the path, so a folder's structure can't be kept there: it
+    /// goes up as one ZIP.
+    private static func keepsStructure(_ input: UploadInput, on destination: DestinationConfig) -> Bool {
+        !input.asZip && destination.encryption == nil && (destination.folderUpload ?? .default) == .keepStructure
+    }
+
+    private static func list(_ folders: [UploadInput]) async -> [URL: FolderListing] {
+        let folders = folders.map { ($0.fileURL, $0.leftOutPaths) }
+        return await Task.detached(priority: .userInitiated) {
+            var listed: [URL: FolderListing] = [:]
+            for (url, leftOut) in folders { listed[url] = FolderListing { try FolderUpload.files(in: url, excluding: leftOut) } }
+            return listed
+        }.value
+    }
+
     /// Folders become one ZIP input (zipped when its turn comes, so a big
     /// folder doesn't hold up the UI) or one input per file, depending on
     /// the destination. Exact keys (the bucket browser) are left alone.
-    private func expandingFolders(_ inputs: [UploadInput], for destination: DestinationConfig) -> [UploadInput] {
+    private func expandingFolders(_ inputs: [UploadInput], for destination: DestinationConfig, listed: [URL: FolderListing]) -> [UploadInput] {
         inputs.flatMap { input -> [UploadInput] in
             guard input.objectKey == nil, input.folderKey == nil, FolderUpload.isFolder(input.fileURL) else { return [input] }
             // The folder's own name, or the one it was given before upload.
             let name = input.originalFilename
-            // An encrypted upload's key ignores the path, so a folder's
-            // structure can't be kept: it goes up as one ZIP.
-            switch input.asZip || destination.encryption != nil ? .zip : destination.folderUpload ?? .default {
-            case .zip:
+            guard Self.keepsStructure(input, on: destination) else {
                 var zipped = input
                 zipped.originalFilename = name + ".zip"
                 return [zipped]
-            case .keepStructure:
-                do {
-                    let entries = try FolderUpload.files(in: input.fileURL, excluding: input.leftOutPaths)
-                    let prefix = FolderUpload.keyPrefix(template: destination.objectPathTemplate, folderName: name)
-                    let groupID = UUID()
-                    openGroups[groupID] = [:]
-                    if destination.writesSharePages { galleryEntries[groupID] = [:] }
-                    return entries.enumerated().map { index, entry in
-                        var file = UploadInput(fileURL: entry.fileURL, originalFilename: entry.fileURL.lastPathComponent, source: input.source)
-                        file.folderKey = prefix + entry.relativePath
-                        file.folderPath = entry.relativePath
-                        file.group = UploadGroup(id: groupID, name: name, index: index, count: entries.count, isGallery: destination.writesSharePages)
-                        return file
-                    }
-                } catch {
-                    let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                    NotificationService.notifyUploadFailed(filename: name, reason: message)
-                    return []
+            }
+            do {
+                let entries = try listed[input.fileURL]?.get() ?? FolderUpload.files(in: input.fileURL, excluding: input.leftOutPaths)
+                let prefix = FolderUpload.keyPrefix(template: destination.objectPathTemplate, folderName: name)
+                let groupID = UUID()
+                openGroups[groupID] = [:]
+                if destination.writesSharePages { galleryEntries[groupID] = [:] }
+                return entries.enumerated().map { index, entry in
+                    var file = UploadInput(fileURL: entry.fileURL, originalFilename: entry.fileURL.lastPathComponent, source: input.source)
+                    file.folderKey = prefix + entry.relativePath
+                    file.folderPath = entry.relativePath
+                    file.group = UploadGroup(id: groupID, name: name, index: index, count: entries.count, isGallery: destination.writesSharePages)
+                    return file
                 }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                NotificationService.notifyUploadFailed(filename: name, reason: message)
+                return []
             }
         }
     }
@@ -816,8 +848,8 @@ final class UploadManager {
     /// Jobs waiting to start, in order: what the user uploads goes ahead
     /// of a watched folder's files, so a drop of thousands of files there
     /// never holds up a screenshot pasted by hand.
-    @ObservationIgnored private var manualQueue = JobQueue()
-    @ObservationIgnored private var watchedQueue = JobQueue()
+    @ObservationIgnored private var manualQueue = UploadQueue<UploadJob>()
+    @ObservationIgnored private var watchedQueue = UploadQueue<UploadJob>()
 
     func enqueueForStart(_ job: UploadJob) {
         if job.input.watch != nil {
@@ -829,15 +861,48 @@ final class UploadManager {
 
     /// Starts waiting jobs while there's room; each job is looked at once.
     func drainQueue() {
-        while activeCount < maxConcurrent, let job = manualQueue.pop() ?? watchedQueue.pop() {
-            // Cancelled or started meanwhile.
-            guard case .waiting = job.state else { continue }
+        while let job = nextJob() {
             start(job: job, destination: job.destination)
         }
     }
 
+    private func nextJob() -> UploadJob? {
+        // Cancelled or started meanwhile.
+        while let job = manualQueue.first, job.phase != .waiting { manualQueue.remove() }
+        while let job = watchedQueue.first, job.phase != .waiting { watchedQueue.remove() }
+        switch UploadSlots.next(manual: manualQueue, watched: watchedQueue, running: Array(running.values), load: Self.load) {
+        case .manual(let index)?: return manualQueue.remove(at: index)
+        case .watched?: return watchedQueue.remove()
+        case nil: return nil
+        }
+    }
+
+    private static func load(of job: UploadJob) -> UploadSlots.Load {
+        let destination = job.destination
+        // A folder's or a copied link's size isn't known yet, and a
+        // recording partly sent goes on in parts.
+        let isSmall = job.phase == .waiting && job.input.remote == nil && job.multipartSession == nil
+            && (job.fileSize.map { $0 <= S3Provider.multipartThreshold } ?? false)
+        let converts = destination.imageProcessing != nil || destination.videoProcessing != nil || destination.audioProcessing != nil
+            || destination.beforeUploadScript != nil
+        let key = job.earlyLink?.objectKey ?? job.input.objectKey ?? job.input.folderKey
+        return UploadSlots.Load(isSmall: isSmall, canGoAlong: destination.kind == .s3 && !converts,
+                                target: key.map { storageID(of: destination) + "\u{0}" + $0 })
+    }
+
+    /// Two destinations with the same one share their keys.
+    private static func storageID(of destination: DestinationConfig) -> String {
+        [destination.kind.rawValue, destination.accountID ?? "", destination.endpoint, destination.bucket].joined(separator: "\u{0}")
+    }
+
+    /// The job's task is over, one way or another: the next can start.
+    private func ended(_ job: UploadJob) {
+        running[job.id] = nil
+        keyClaims.release(job.id)
+    }
+
     private func start(job: UploadJob, destination: DestinationConfig) {
-        activeCount += 1
+        running[job.id] = Self.load(of: job)
         job.state = .uploading(progress: 0)
         job.resuming = false
         job.reused = false
@@ -1009,9 +1074,22 @@ final class UploadManager {
                     || (!encrypting && isCopy && fileSize > S3Provider.multipartThreshold)
                     || (!isCopy && watch?.wantsContentHash == true)
                 let known = isCopy ? nil : watch?.sha256
+                // Only for the history, for all that's known now: it's read
+                // while the file goes up.
+                let hashTiming = HashTiming(
+                    inPath: generatesKey && (ObjectKeyGenerator.usesMD5(template) || ObjectKeyGenerator.usesSHA256(template)),
+                    isWatched: watch != nil,
+                    isReplace: job.input.replacing != nil,
+                    isMultipart: destination.capabilities.multipart && (fileSize > S3Provider.multipartThreshold || job.multipartSession != nil),
+                    canAskStorage: canCheckKeys,
+                    mayBeThere: canReuse && repository.modelContext.mayHaveUploaded(byteSize: fileSize, destinationID: destination.id)
+                )
+                let hashesMeanwhile = wantsSHA256 && !hashTiming.waits
                 var hashes = try await offMain {
-                    try ContentHasher.hashes(of: uploadURL, md5: wantsMD5, sha256: wantsSHA256 && known == nil)
+                    try ContentHasher.hashes(of: uploadURL, md5: wantsMD5, sha256: wantsSHA256 && known == nil && !hashesMeanwhile)
                 }
+                let parallelHash = hashesMeanwhile ? ParallelHash(of: uploadURL) : nil
+                defer { parallelHash?.cancel() }
                 if wantsSHA256, let known { hashes.sha256 = known }
                 job.originalContentHash = isCopy ? nil : hashes.sha256
 
@@ -1034,7 +1112,7 @@ final class UploadManager {
                     // not the converted one: number it rather than replace
                     // a file that already has that name.
                     if objectKey != exact {
-                        objectKey = try await Self.freeKey(objectKey, provider: provider)
+                        objectKey = try await self.freeKey(objectKey, for: job, destination: destination, provider: provider)
                     }
                 } else {
                     objectKey = UploadExpiry.key(
@@ -1101,11 +1179,13 @@ final class UploadManager {
                 // key that may not list the bucket uploads as before.
                 if canCheckKeys, pinnedKey == nil, generatesKey, !encrypting, job.input.folderKey == nil, !ObjectKeyGenerator.hasUniqueToken(template) {
                     do {
-                        objectKey = try await Self.freeKey(objectKey, provider: provider)
+                        objectKey = try await self.freeKey(objectKey, for: job, destination: destination, provider: provider)
                     } catch StorageError.accessDenied {
                         // Keeps the generated key.
                     }
                 }
+                // Other uploads don't take it while this one is on its way.
+                if hasKeys { self.keyClaims.claim(objectKey, in: Self.storageID(of: destination), for: job.id) }
 
                 var sendURL = uploadURL
                 var sendSize = fileSize
@@ -1397,7 +1477,16 @@ final class UploadManager {
                         )
                 }
 
-                try await self.takeBackIfCancelled(job, objectKey: objectKey, provider: provider, shortening: shortening, destination: destination, deletionURL: deletionURL, remote: result.remote)
+                // Before the last look at Cancel: a copy can take a while
+                // when it can't be a clone.
+                let staged = await self.stage(fileURL, filename: filename, for: job, encrypted: encrypting)
+                if let parallelHash { hashes.sha256 = await parallelHash.value() }
+                do {
+                    try await self.takeBackIfCancelled(job, objectKey: objectKey, provider: provider, shortening: shortening, destination: destination, deletionURL: deletionURL, remote: result.remote)
+                } catch {
+                    staged.remove()
+                    throw error
+                }
                 if let shareFailure {
                     NotificationService.notifySharePageFailed(filename: filename, reason: shareFailure)
                 }
@@ -1407,7 +1496,7 @@ final class UploadManager {
                 if share == nil, !encrypting, job.input.group?.isGallery == true, job.input.edgeLimit == nil {
                     galleryThumbnailKey = await self.updateBucketThumbnails(thumbnail, objectKey: result.objectKey, destination: destination, provider: provider)
                 }
-                self.finish(job: job, result: result, destination: destination, link: link, shortening: shortening, uploadedFileURL: fileURL, filename: filename, contentHash: encrypting || job.input.edgeLimit != nil ? nil : hashes.sha256, thumbnail: thumbnail?.data, share: share, galleryThumbnailKey: galleryThumbnailKey)
+                self.finish(job: job, result: result, destination: destination, link: link, shortening: shortening, uploadedFileURL: fileURL, filename: filename, contentHash: encrypting || job.input.edgeLimit != nil ? nil : hashes.sha256, thumbnail: thumbnail?.data, staged: staged, share: share, galleryThumbnailKey: galleryThumbnailKey)
                 if job.input.edgeLimit != nil, let recordID = job.recordID {
                     // Listed in the record's Edge links with what's left.
                     EdgeLinkStore.shared.add(EdgeLinkEntry(recordId: recordID, kind: .limit, key: result.objectKey, url: result.publicURL.absoluteString,
@@ -1510,21 +1599,9 @@ final class UploadManager {
         return session
     }
 
-    /// `key`, or "name 2.ext", "name 3.ext"... when it's taken, numbered the
-    /// way the bucket browser numbers its uploads.
-    private static func freeKey(_ key: String, provider: any StorageBackend) async throws -> String {
-        let directory = (key as NSString).deletingLastPathComponent
-        let name = (key as NSString).lastPathComponent
-        let base = (name as NSString).deletingPathExtension
-        let ext = (name as NSString).pathExtension
-        var candidate = key
-        var counter = 2
-        while try await provider.objectExists(key: candidate), counter < 1000 {
-            let numbered = ext.isEmpty ? "\(base) \(counter)" : "\(base) \(counter).\(ext)"
-            candidate = directory.isEmpty ? numbered : directory + "/" + numbered
-            counter += 1
-        }
-        return candidate
+    /// `key`, or a numbered one when it's taken; see `KeyClaims`.
+    private func freeKey(_ key: String, for job: UploadJob, destination: DestinationConfig, provider: any StorageBackend) async throws -> String {
+        try await keyClaims.freeKey(key, in: Self.storageID(of: destination), for: job.id) { try await provider.objectExists(key: $0) }
     }
 
     /// The key `template` gives. A file from a watched folder that keeps its
@@ -1554,7 +1631,7 @@ final class UploadManager {
     private func stopped(job: UploadJob) {
         TempFiles.removeIfOwned(job.input.fileURL)
         reportWatched(job, .cancelled)
-        activeCount -= 1
+        ended(job)
         drainQueue()
     }
 
@@ -1614,25 +1691,49 @@ final class UploadManager {
             }
             closePanelIfWanted()
         }
-        activeCount -= 1
+        ended(job)
         drainQueue()
+    }
+
+    /// Copies of what was uploaded, waiting for `finish`.
+    private struct StagedCopies: Sendable {
+        var image: URL?
+        var media: URL?
+
+        func remove() {
+            for url in [image, media].compactMap({ $0 }) { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    /// The bytes that were uploaded, kept for the text in images index
+    /// (docs/library.md, part 5) and for a transcript
+    /// (docs/local-transcripts.md) before the temporary file goes or a
+    /// watched folder moves its file.
+    private func stage(_ fileURL: URL, filename: String, for job: UploadJob, encrypted: Bool) async -> StagedCopies {
+        guard !encrypted else { return StagedCopies() }
+        let images = textIndex?.stagingFolder
+        let media = job.input.request == nil ? transcripts?.stagingFolder : nil
+        guard images != nil || media != nil else { return StagedCopies() }
+        let replacing = job.input.replacing != nil
+        return await Task.detached(priority: .userInitiated) {
+            let mimeType = ContentTypeResolver.resolve(for: fileURL)
+            var staged = StagedCopies()
+            if let images, TextIndexEligibility.isImage(mimeType: mimeType, filename: filename) {
+                staged.image = TextIndexQueue.stage(fileURL, in: images)
+            }
+            if let media, TranscriptEligibility.isMedia(mimeType: mimeType, filename: filename) {
+                staged.media = TranscriptQueue.stage(fileURL, in: media, replacing: replacing)
+            }
+            return staged
+        }.value
     }
 
     /// `link` is what's copied: the public URL, or a temporary link when
     /// the destination is set to one, unless `shortening` made a short
     /// link for it. History keeps the public URL. `filename` is the name
     /// the upload goes by, with the extension of a converted photo.
-    private func finish(job: UploadJob, result: UploadResult, destination: DestinationConfig, link: URL, shortening: ShortLinkService.Attempt, uploadedFileURL: URL, filename: String, contentHash: String?, thumbnail: Data?, share: ShareOutcome? = nil, galleryThumbnailKey: String? = nil) {
+    private func finish(job: UploadJob, result: UploadResult, destination: DestinationConfig, link: URL, shortening: ShortLinkService.Attempt, uploadedFileURL: URL, filename: String, contentHash: String?, thumbnail: Data?, staged: StagedCopies, share: ShareOutcome? = nil, galleryThumbnailKey: String? = nil) {
         job.state = .succeeded(publicURLString: result.publicURL.absoluteString)
-        // The bytes that were uploaded, kept for the text in images index
-        // before the temporary file goes (docs/library.md, part 5).
-        let staged = textIndex != nil && share?.isEncrypted != true
-            && TextIndexEligibility.isImage(mimeType: ContentTypeResolver.resolve(for: uploadedFileURL), filename: filename)
-            ? TextIndexQueue.stage(uploadedFileURL, in: textIndex!.stagingFolder) : nil
-        // And for a transcript (docs/local-transcripts.md).
-        let mediaStaged = transcripts != nil && share?.isEncrypted != true && job.input.request == nil
-            && TranscriptEligibility.isMedia(mimeType: ContentTypeResolver.resolve(for: uploadedFileURL), filename: filename)
-            ? TranscriptQueue.stage(uploadedFileURL, in: transcripts!.stagingFolder, replacing: job.input.replacing != nil) : nil
         TempFiles.removeIfOwned(job.input.fileURL)
         var input = job.input
         input.originalFilename = filename
@@ -1673,14 +1774,14 @@ final class UploadManager {
         }
         if share != nil || job.fallbackTry != nil || job.input.request != nil || result.deletionURL != nil || result.thumbnailURL != nil || result.remote != nil { try? repository.modelContext.save() }
         if let textIndex {
-            textIndex.uploaded(record, staged: staged, replaced: job.input.replacing != nil)
-        } else if let staged {
-            try? FileManager.default.removeItem(at: staged)
+            textIndex.uploaded(record, staged: staged.image, replaced: job.input.replacing != nil)
+        } else if let image = staged.image {
+            try? FileManager.default.removeItem(at: image)
         }
         if let transcripts {
-            transcripts.uploaded(record, staged: mediaStaged, replaced: job.input.replacing != nil)
-        } else if let mediaStaged {
-            try? FileManager.default.removeItem(at: mediaStaged)
+            transcripts.uploaded(record, staged: staged.media, replaced: job.input.replacing != nil)
+        } else if let media = staged.media {
+            try? FileManager.default.removeItem(at: media)
         }
         // A move's Undo would leave nothing: the original goes below.
         if job.input.replacing == nil, job.input.movingFrom == nil, let action = job.actionID.flatMap({ actions[$0] }) {
@@ -1777,7 +1878,7 @@ final class UploadManager {
         }
         if let action = job.actionID.flatMap({ actions[$0] }) { extendUndo(action) }
 
-        activeCount -= 1
+        ended(job)
         drainQueue()
     }
 
@@ -2007,7 +2108,7 @@ final class UploadManager {
         // when the fallback was the one that failed, both reasons are told
         // and the job goes back to its own destination for Retry.
         if let fallback = fallbackDestination(for: job, error: error, destination: destination) {
-            activeCount -= 1
+            ended(job)
             startFallback(job, to: fallback, primaryError: message)
             drainQueue()
             return
@@ -2024,7 +2125,7 @@ final class UploadManager {
                 noteNotification(for: job)
             }
             scheduleOfflineRetry()
-            activeCount -= 1
+            ended(job)
             drainQueue()
             return
         }
@@ -2040,7 +2141,7 @@ final class UploadManager {
         }
         if let group = job.input.group { finishGroupIfDone(group) }
 
-        activeCount -= 1
+        ended(job)
         drainQueue()
     }
 }
@@ -2241,28 +2342,6 @@ extension UploadManager {
         input.asZip = true
         input.replacing = ReplaceTarget(recordID: recordID)
         return input
-    }
-}
-
-/// A first-in, first-out list of jobs that pops in constant time.
-private struct JobQueue {
-    private var items: [UploadJob] = []
-    private var head = 0
-
-    mutating func push(_ job: UploadJob) {
-        items.append(job)
-    }
-
-    mutating func pop() -> UploadJob? {
-        guard head < items.count else { return nil }
-        let job = items[head]
-        head += 1
-        // Drops what was popped once it's most of the array.
-        if head > 256, head * 2 > items.count {
-            items.removeFirst(head)
-            head = 0
-        }
-        return job
     }
 }
 

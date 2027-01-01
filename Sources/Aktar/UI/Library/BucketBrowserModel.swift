@@ -44,26 +44,23 @@ final class BucketBrowserModel {
     /// Bumped when the index is thrown away (Refresh), so a search that's
     /// showing restarts on fresh data.
     private(set) var searchGeneration = 0
-    static let maxSearchResults = 2000
+    nonisolated static let maxSearchResults = 2000
     /// An error from an action (delete, rename, new folder), shown as an alert.
     var actionError: String?
 
     @ObservationIgnored private var provider: (any StorageBackend)?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var temporaryURLs: [String: (url: URL, expires: Date)] = [:]
-    @ObservationIgnored private var searchIndex: SearchIndex?
+    @ObservationIgnored private var searchIndex: BucketSearchIndex?
+    /// Bumped when the index changes other than by its next page.
+    @ObservationIgnored private var searchRevision = 0
+    /// Deleted, and still in the lists.
+    @ObservationIgnored private var goneKeys: Set<String> = []
+    @ObservationIgnored private var forgetTask: Task<Void, Never>?
     @ObservationIgnored private var appliedQuery = ""
     @ObservationIgnored private var uploadsTask: Task<Void, Never>?
     /// Uploads that finished while the folder was being listed.
     @ObservationIgnored private var arrived: [BucketObject] = []
-
-    private struct SearchIndex {
-        let prefix: String
-        var objects: [BucketObject] = []
-        var folders: Set<String> = []
-        var nextContinuationToken: String?
-        var isComplete = false
-    }
 
     init(destination: DestinationConfig, thumbnailPrefixes: @escaping @MainActor () -> [String] = { [] }) {
         self.destination = destination
@@ -148,6 +145,7 @@ final class BucketBrowserModel {
     /// Reloads the open folder and forgets what search has listed so far.
     func refresh() {
         searchIndex = nil
+        searchRevision += 1
         searchGeneration += 1
         reload()
     }
@@ -217,6 +215,8 @@ final class BucketBrowserModel {
     /// was a request and a new list every time.
     func uploadFinished(objectKey: String, byteSize: Int64) {
         let object = BucketObject(key: objectKey, size: byteSize, lastModified: .now)
+        // One deleted a moment ago can be back.
+        forgetGone()
         addToSearchIndex(object)
         guard Self.parent(ofKey: objectKey) == prefix, hasLoaded || isLoading,
               !ThumbnailKeys.isThumbnail(objectKey, prefixes: thumbnailPrefixes() + [SyncLayout.rootPrefix]),
@@ -250,35 +250,27 @@ final class BucketBrowserModel {
         }
         let scopePrefix = searchPrefix
         if searchIndex?.prefix != scopePrefix {
-            searchIndex = SearchIndex(prefix: scopePrefix)
+            searchIndex = BucketSearchIndex(prefix: scopePrefix)
+            searchRevision += 1
         }
         searchError = nil
-        applySearch(query)
-        guard searchIndex?.isComplete == false else {
-            isSearching = false
-            return
-        }
-
         isSearching = true
+        guard await searchListed(query) else { return }
+
         do {
             // Only the token is taken out: a copy of the index would make
             // each page copy everything listed so far.
             while searchIndex?.prefix == scopePrefix, searchIndex?.isComplete == false {
                 let token = searchIndex?.nextContinuationToken
-                let page = try await storage().listRecursively(prefix: scopePrefix, continuationToken: token)
-                guard !Task.isCancelled, searchIndex?.prefix == scopePrefix,
-                      searchIndex?.nextContinuationToken == token else { return }
+                let listing = try await storage().listRecursively(prefix: scopePrefix, continuationToken: token)
                 // History sync's folder is hidden like thumbnail folders.
                 let hidden = thumbnailPrefixes() + [SyncLayout.rootPrefix]
-                let objects = page.objects.filter { !ThumbnailKeys.isThumbnail($0.key, prefixes: hidden) && !Trash.isTrashKey($0.key) }
-                searchIndex?.objects += objects
-                searchIndex?.folders.formUnion(page.folders.filter { !ThumbnailKeys.isHiddenFolder($0, prefixes: hidden) && !Trash.isTrashKey($0) })
-                for object in objects {
-                    searchIndex?.folders.formUnion(Self.folders(containing: object.key, under: scopePrefix))
-                }
-                searchIndex?.nextContinuationToken = page.nextContinuationToken
-                searchIndex?.isComplete = page.nextContinuationToken == nil
-                applySearch(query, newObjects: objects)
+                let page = await Task.detached(priority: .userInitiated) {
+                    BucketSearchIndex.page(listing, under: scopePrefix, hidden: hidden, query: query)
+                }.value
+                guard !Task.isCancelled, searchIndex?.prefix == scopePrefix,
+                      searchIndex?.nextContinuationToken == token, let found = searchIndex?.add(page) else { return }
+                show(found)
             }
         } catch {
             guard !Task.isCancelled else { return }
@@ -287,52 +279,79 @@ final class BucketBrowserModel {
         if !Task.isCancelled { isSearching = false }
     }
 
-    /// Matches `query` against the index. With `newObjects`, only that page
-    /// is matched and appended, so a long scan doesn't rescan what it has.
-    private func applySearch(_ query: String, newObjects: [BucketObject]? = nil) {
-        guard let index = searchIndex else { return }
-        let matches: (BucketObject) -> Bool = { $0.name.localizedStandardContains(query) }
-        if let newObjects, query == appliedQuery {
-            let room = Self.maxSearchResults - searchResults.count
-            if room > 0 { searchResults += newObjects.lazy.filter(matches).prefix(room) }
-        } else {
-            searchResults = Array(index.objects.lazy.filter(matches).prefix(Self.maxSearchResults))
+    /// Matches `query` against everything listed so far, in the background.
+    /// False when this search isn't the one being shown any more.
+    private func searchListed(_ query: String) async -> Bool {
+        while let index = searchIndex {
+            let revision = searchRevision
+            let found = await Task.detached(priority: .userInitiated) { index.search(query, limit: Self.maxSearchResults) }.value
+            guard !Task.isCancelled else { return false }
+            // Files came or went meanwhile: once more.
+            guard revision == searchRevision else { continue }
+            searchResults = found.objects
+            searchFolderResults = found.folders
+            appliedQuery = query
+            updateSearchCounts()
+            return true
         }
-        appliedQuery = query
-        searchFolderResults = index.folders
-            .filter { Self.displayName(ofFolder: $0).localizedStandardContains(query) }
-            .sorted()
-        searchScannedCount = index.objects.count
-        searchComplete = index.isComplete
+        return false
+    }
+
+    /// What one more page brought: only that is matched and added, so a
+    /// long scan doesn't look again at what it has.
+    private func show(_ found: BucketSearchIndex.Found) {
+        let room = Self.maxSearchResults - searchResults.count
+        if room > 0, !found.objects.isEmpty { searchResults += found.objects.prefix(room) }
+        if !found.folders.isEmpty { searchFolderResults = BucketSearchIndex.merge(searchFolderResults, found.folders) }
+        updateSearchCounts()
+    }
+
+    private func updateSearchCounts() {
+        searchScannedCount = searchIndex?.objects.count ?? 0
+        searchComplete = searchIndex?.isComplete ?? false
     }
 
     private func addToSearchIndex(_ object: BucketObject) {
-        guard var index = searchIndex, object.key.hasPrefix(index.prefix) else { return }
-        index.objects.removeAll { $0.key == object.key }
-        index.objects.append(object)
-        index.folders.formUnion(Self.folders(containing: object.key, under: index.prefix))
-        searchIndex = index
-        if isSearchActive { applySearch(searchQuery) }
+        guard let prefix = searchIndex?.prefix, object.key.hasPrefix(prefix) else { return }
+        searchIndex?.add(object)
+        searchRevision += 1
+        guard isSearchActive else { return }
+        searchResults.removeAll { $0.key == object.key }
+        var found = BucketSearchIndex.Found()
+        if object.name.localizedStandardContains(appliedQuery) { found.objects = [object] }
+        found.folders = BucketSearchIndex.folders(containing: object.key, under: prefix).filter(isNewResult)
+        show(found)
     }
 
-    private func removeFromSearchIndex(key: String) {
-        searchIndex?.objects.removeAll { $0.key == key }
-        searchResults.removeAll { $0.key == key }
-        searchScannedCount = searchIndex?.objects.count ?? 0
+    private func isNewResult(folder: String) -> Bool {
+        BucketSearchIndex.displayName(ofFolder: folder).localizedStandardContains(appliedQuery) && !searchFolderResults.contains(folder)
     }
 
-    /// The folders between `prefix` and `key`, e.g. "a/" and "a/b/" for
-    /// "a/b/c.png" under the bucket root.
-    private static func folders(containing key: String, under prefix: String) -> [String] {
-        guard key.hasPrefix(prefix) else { return [] }
-        var result: [String] = []
-        var running = prefix
-        let components = key.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false).dropLast()
-        for component in components {
-            running += component + "/"
-            result.append(running)
+    /// Takes a deleted object out of the lists. While many are deleted
+    /// they're taken out a few times a second, not each on its own: that
+    /// went through everything listed once per file.
+    private func forget(_ key: String) {
+        goneKeys.insert(key)
+        guard forgetTask == nil else { return }
+        forgetGone()
+        forgetTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            self?.forgetTask = nil
+            self?.forgetGone()
         }
-        return result
+    }
+
+    private func forgetGone() {
+        guard !goneKeys.isEmpty else { return }
+        let gone = goneKeys
+        goneKeys = []
+        objects.removeAll { gone.contains($0.key) }
+        selection.subtract(gone)
+        guard searchIndex != nil else { return }
+        searchIndex?.remove(gone)
+        searchRevision += 1
+        searchResults.removeAll { gone.contains($0.key) }
+        searchScannedCount = searchIndex?.objects.count ?? 0
     }
 
     // MARK: - Links
@@ -438,7 +457,9 @@ final class BucketBrowserModel {
                     let isPackage = (try? fileURL.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
                     if FolderUpload.isFolder(fileURL), !isPackage {
                         let root = targetPrefix + fileURL.lastPathComponent + "/"
-                        dropped.append((root, try FolderUpload.files(in: fileURL).map { entry in
+                        // A big folder, or one on a server, takes a while.
+                        let entries = try await Task.detached(priority: .userInitiated) { try FolderUpload.files(in: fileURL) }.value
+                        dropped.append((root, entries.map { entry in
                             let directory = (entry.relativePath as NSString).deletingLastPathComponent
                             return file(entry.fileURL, in: directory.isEmpty ? root : root + directory + "/")
                         }))
@@ -480,8 +501,9 @@ final class BucketBrowserModel {
                 folders.sort()
             }
             if let index = searchIndex, folder.hasPrefix(index.prefix) {
-                searchIndex?.folders.insert(folder)
-                if isSearchActive { applySearch(searchQuery) }
+                searchIndex?.add(folder: folder)
+                searchRevision += 1
+                if isSearchActive, isNewResult(folder: folder) { show(BucketSearchIndex.Found(folders: [folder])) }
             }
         } catch {
             actionError = Self.message(for: error)
@@ -509,6 +531,7 @@ final class BucketBrowserModel {
         } else {
             await work()
         }
+        forgetGone()
         if let failure { actionError = Self.message(for: failure) }
     }
 
@@ -551,9 +574,7 @@ final class BucketBrowserModel {
             repository.objectDeleted(key: key, destinationID: destination.id)
             if let lost { await galleries?.update(lost: lost) }
         }
-        objects.removeAll { $0.key == key }
-        removeFromSearchIndex(key: key)
-        selection.remove(key)
+        forget(key)
     }
 
     /// The destination's storage, for Clean Up's listing and downloads.
@@ -630,14 +651,14 @@ final class BucketBrowserModel {
                 destination: destination,
                 rulesActive: ExpiryRuleStore.shared.isActive(destination.id)
             )
+            forgetGone()
             addToSearchIndex(BucketObject(key: newKey, size: object.size, lastModified: .now))
             if keepsOld {
                 actionError = String(localized: "The file was copied to \u{201C}\(newKey)\u{201D}, but its short link couldn\u{2019}t be updated, so the original file was kept where it was. The short link may still point there.")
             } else {
                 temporaryURLs[object.key] = nil
-                objects.removeAll { $0.key == object.key }
-                removeFromSearchIndex(key: object.key)
-                selection.remove(object.key)
+                forget(object.key)
+                forgetGone()
             }
             if Self.parent(ofKey: newKey) == prefix {
                 objects.append(BucketObject(key: newKey, size: object.size, lastModified: .now))
@@ -666,7 +687,7 @@ final class BucketBrowserModel {
     }
 
     static func displayName(ofFolder folder: String) -> String {
-        String(folder.dropLast().split(separator: "/", omittingEmptySubsequences: false).last ?? "")
+        BucketSearchIndex.displayName(ofFolder: folder)
     }
 
     static func parent(ofKey key: String) -> String {

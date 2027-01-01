@@ -12,6 +12,19 @@ enum UploadJobState: Equatable {
     case cancelled
 }
 
+private extension UploadJobState {
+    var phase: UploadJob.Phase {
+        switch self {
+        case .waiting: return .waiting
+        case .uploading: return .uploading
+        case .succeeded: return .succeeded
+        case .failed: return .failed
+        case .offline: return .offline
+        case .cancelled: return .cancelled
+        }
+    }
+}
+
 @Observable
 final class UploadJob: Identifiable {
     let id: UUID
@@ -22,7 +35,12 @@ final class UploadJob: Identifiable {
     /// Days until the upload is deleted, or nil to keep it. A fallback try
     /// keeps it only where the fallback has the rule for it.
     var expiryDays: Int?
-    var state: UploadJobState = .waiting
+    var state: UploadJobState = .waiting {
+        didSet { if phase != state.phase { phase = state.phase } }
+    }
+    /// `state` without its progress. What follows this is only told when
+    /// the upload starts, ends or waits, not several times a second.
+    private(set) var phase = Phase.waiting
     var task: Task<Void, Never>?
     /// Continuing a multipart upload started earlier, rather than from
     /// the start.
@@ -75,6 +93,10 @@ final class UploadJob: Identifiable {
     /// listed under its record once that exists.
     var edgeLongLink: EdgeLinkEntry?
 
+    enum Phase {
+        case waiting, uploading, succeeded, failed, offline, cancelled
+    }
+
     struct FallbackTry {
         /// The destination the upload was meant for, as it was then.
         let primary: DestinationConfig
@@ -95,7 +117,7 @@ final class UploadJob: Identifiable {
 
     /// Waiting or uploading: its file is still needed.
     var isActive: Bool {
-        switch state {
+        switch phase {
         case .waiting, .uploading: return true
         case .succeeded, .failed, .offline, .cancelled: return false
         }
@@ -103,7 +125,7 @@ final class UploadJob: Identifiable {
 
     /// Not finished yet: going, waiting to go, or waiting for the network.
     var isPending: Bool {
-        switch state {
+        switch phase {
         case .waiting, .uploading, .offline: return true
         case .succeeded, .failed, .cancelled: return false
         }

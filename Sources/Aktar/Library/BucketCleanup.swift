@@ -24,6 +24,29 @@ enum BucketCleanup {
         var transcriptKey: String? = nil
     }
 
+    // MARK: - Filters
+
+    struct Filter: Equatable, Sendable {
+        var folder: String?
+        var olderThanDays: Int?
+        var largerThanMB: Int?
+        var onlyNotInLibrary = false
+
+        /// The files that match, the largest first.
+        func matches(_ files: [BucketObject], now: Date = .now, isInLibrary: (String) -> Bool) -> [BucketObject] {
+            let newest = olderThanDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
+            let smallest = largerThanMB.map { Int64($0) * 1_000_000 }
+            return files.filter { file in
+                if let folder, !file.key.hasPrefix(folder) { return false }
+                if let newest, let date = file.lastModified, date > newest { return false }
+                if let smallest, file.size < smallest { return false }
+                if onlyNotInLibrary, isInLibrary(file.key) { return false }
+                return true
+            }
+            .sorted { $0.size > $1.size }
+        }
+    }
+
     // MARK: - Scan
 
     /// Keys a scan never looks at: Aktar's own folder (request pages,
